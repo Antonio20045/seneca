@@ -71,7 +71,7 @@ public struct SenecaStand: Codable, Equatable, Sendable {
         public var id: String?; public var name: String; public var zustand: String; public var satz: String?; public var seit: Double?
         public var projekt: String?; public var rest_min: Double?; public var zuletzt: Zuletzt?
         public var auftrag_id: String?; public var schritte: [Zuletzt]?; public var ruht_seit: Double?; public var titel: String?
-        public var arbeit: Arbeit?; public var teil: Teil?; public var ruecklauf: Zuletzt?
+        public var arbeit: Arbeit?; public var teil: Teil?; public var ruecklauf: Zuletzt?; public var ort: String?
         public struct Teil: Codable, Equatable, Sendable { public var satz: String; public var um: Double; public var beleg: String? }
     }
     public struct Werkzeug: Codable, Equatable, Sendable { public var um: Double; public var werkzeug: String?; public var satz: String?; public var ms: Double? }
@@ -89,7 +89,7 @@ public struct SenecaStand: Codable, Equatable, Sendable {
         public var body_battery: Double?; public var zeit: Double?; public var stress: Double?; public var schritte: Double?
         public var morgens: Double?; public var titel: String?; public var hinweis: String?; public var schlaf: Schlaf?
     }
-    public struct Erledigt: Codable, Equatable, Sendable, Identifiable { public var id: String; public var titel: String; public var wer: String?; public var pruefer: Bool?; public var min: Double?; public var kosten_cent: Double? }
+    public struct Erledigt: Codable, Equatable, Sendable, Identifiable { public var id: String; public var titel: String; public var wer: String?; public var pruefer: Bool?; public var um: Double?; public var min: Double?; public var kosten_cent: Double? }
     public struct Notiz: Codable, Equatable, Sendable { public var satz: String; public var um: Double }
     public struct Termin: Codable, Equatable, Sendable, Identifiable {
         public var uid: String
@@ -201,6 +201,17 @@ public struct SenecaStand: Codable, Equatable, Sendable {
     public var offeneFragen: [Frage] { alleFragen.filter { $0.antwort == nil } }
     public var team: [Mitglied]?
     public var heute_erledigt: [Erledigt]?
+    public var uebersicht: Uebersicht?
+    public struct Uebersicht: Codable, Equatable, Sendable {
+        public struct Eintrag: Codable, Equatable, Sendable, Identifiable {
+            public var id: String; public var wer: String; public var titel: String; public var grund: String?; public var nach: String?; public var ab: Double?; public var erstellt: Double?; public var seit: Double?
+        }
+        public struct Bahn: Codable, Equatable, Sendable, Identifiable {
+            public var issue: String; public var ort: String; public var zustand: String; public var phase: String; public var grund: String; public var seit: Double
+            public var id: String { issue }
+        }
+        public var haelt: [Eintrag]; public var naechstes: [Eintrag]; public var bahnen: [Bahn]; public var mac: Bool
+    }
     public var auftraege_neu: [AuftragNeu]?
     public var termine: [Termin]?
     public var wochenplan: Wochenplan?

@@ -87,7 +87,7 @@ function team(db: Register, jetzt: number) {
     const teil = l && ereignisse(db, { art: "befund", auftrag_id: String(l.auftrag_id) }).find((e) => JSON.parse(String(e.daten)).art === "teilergebnis");
     const pruef = l && kinder(db, String(l.auftrag_id)).filter((k) => k.arbeitsart === "pruefen" && k.zustand === "erledigt").sort((x, y) => Number(y.geaendert) - Number(x.geaendert))[0];
     const urteil = JSON.parse(String(pruef?.ergebnis ?? "{}"));
-    return { name, zustand: l ? (l.zustand === "haengt" ? "hängt" : "arbeitet") : ruht ? "ruht" : "frei", satz: l?.letzter_schritt ?? null, seit: l?.gestartet ?? null,
+    return { name, zustand: l ? (l.zustand === "haengt" ? "hängt" : "arbeitet") : ruht ? "ruht" : "frei", satz: l?.letzter_schritt ?? null, seit: l?.gestartet ?? null, ort: l?.ort ?? null,
       projekt: l ? projektVon(db, l.auftrag_id) : null, rest_min: l ? restMin(db, l, jetzt) : null,
       zuletzt: zuletzt ? { satz: getan(db, zuletzt), um: zuletzt.beendet_um, art: zuletzt.arbeitsart } : null, auftrag_id: l?.auftrag_id ?? null, titel: l ? hole(db, "auftrag", String(l.auftrag_id))?.titel ?? null : null,
       schritte: l ? ereignisse(db, { art: "lauf.schritt", auftrag_id: String(l.auftrag_id), seit: Number(l.gestartet), grenze: regelZahl("team_schritte") }).reverse().map((e) => ({ um: e.zeit, satz: e.satz })) : [],
@@ -172,6 +172,20 @@ function wartetSatz(db: Register, offen: Zeile[]): string | null {
   return `${((ZAHLWORT[fs.length] ?? String(fs.length)).replace(/^./, (c) => c.toUpperCase()))} ${fs.length === 1 ? "Frage" : "Fragen"}${von.length === 1 ? ` von ${von[0]}` : ""} ${fs.length === 1 ? "wartet" : "warten"} noch.${wo.length ? ` ${wo.join(", ")}.` : ""}`;
 }
 
+function uebersicht(db: Register) {
+  const titel = (id: string) => String(hole(db, "auftrag", id)?.titel ?? "");
+  const eintrag = (a: Zeile, mehr: object) => ({ id: a.id, wer: a.verantwortlich, titel: a.titel, erstellt: a.erstellt, seit: a.geaendert, ...mehr });
+  const offen = auftraege(db, ["wartet", "bereit"]).filter((a) => a.quelle !== "dauerauftrag"), woran = (a: Zeile) => String(a.wartet_auf ?? "");
+  const haengt = aktiveLaeufe(db).filter((l) => l.zustand === "haengt").map((l) => ({ id: l.auftrag_id, wer: l.mitarbeiter, titel: titel(String(l.auftrag_id)), grund: `Kein neuer Schritt${l.letzter_schritt ? `, zuletzt: ${l.letzter_schritt}` : ""}`,
+    erstellt: hole(db, "auftrag", String(l.auftrag_id))?.erstellt, seit: ereignisse(db, { art: "lauf.schritt", lauf_id: String(l.id), grenze: 1 })[0]?.zeit ?? l.gestartet }));
+  return {
+    haelt: [...haengt, ...offen.filter((a) => a.zustand === "wartet" && !/^(frage|auftrag):/.test(woran(a))).map((a) => eintrag(a, { grund: a.letzter_stand || woran(a) }))],
+    naechstes: offen.filter((a) => a.zustand === "bereit" || woran(a).startsWith("auftrag:")).slice(0, regelZahl("uebersicht_max"))
+      .map((a) => eintrag(a, { nach: woran(a).startsWith("auftrag:") ? titel(woran(a).slice(8)) : null, ab: a.naechster_anlass })),
+    ...JSON.parse(wert(db, "bahnen:stand")?.wert ?? '{"mac":false,"bahnen":[]}'),
+  };
+}
+
 export function stand(db: Register, eingabe: { geraet: string; revision?: number }, jetzt: number) {
   const rev = revision(db);
   if (eingabe.revision === rev) return { schema: SCHEMA, revision: rev, jetzt, unveraendert: true };
@@ -197,13 +211,14 @@ export function stand(db: Register, eingabe: { geraet: string; revision?: number
     projekte: projekte(db, jetzt, ruhe(db, jetzt)?.grund === "fokus"),
     entscheiden: entscheiden(db, braucht.length + b.fragen.length, b.abnahmen.length > 0, tagBeginn, jetzt),
     team: team(db, jetzt).map((t) => ({ ...t, id: t.name, name: anzeigeName(t.name) })),
+    uebersicht: uebersicht(db),
     gelernt: ereignisse(db, { art: "korrektur", seit: tagBeginn }).filter((e) => !zurueckgenommen(db, Number(e.nr))).map((e) => ({ nr: e.nr, zeile: e.satz, zeit: e.zeit })),
     auftraege_neu: auftraege(db, ["bereit", "laeuft", "wartet"]).filter((a) => a.auftraggeber === "antonio" && jetzt - Number(a.erstellt) < regelMs("auftrag_quittung_min"))
       .map((a) => ({ id: a.id, titel: a.titel, ziel: a.ziel, wer: a.verantwortlich, pruefer: !!a.pruefer_noetig, erteilt: a.erstellt,
         bis: a.schaetzung_min ? Number(a.erstellt) + msAusMinuten(Number(a.schaetzung_min)) : null, dauer_min: a.schaetzung_min,
         danach: a.abnahme_durch === "antonio" ? `${a.pruefer_noetig ? "Prüfer schaut drüber, dann kommt es" : "Es kommt"} als Abnahme ins Fenster um ${regelText("fenster").split(" ")[0]}` : "Fertig ohne Abnahme" })),
     heute_erledigt: auftraege(db, ["erledigt"]).filter((a) => Number(a.geaendert) >= tagBeginn).map((a) => ({ id: a.id, titel: a.titel, ergebnis: JSON.parse(String(a.ergebnis ?? "null")),
-      wer: anzeigeName(String(a.verantwortlich)), pruefer: !!a.pruefer_noetig, min: Math.round((Number(a.geaendert) - Number(a.erstellt)) / 60000), kosten_cent: kostenSeit(db, 0, { auftrag_id: String(a.id) }) })),
+      wer: anzeigeName(String(a.verantwortlich)), pruefer: !!a.pruefer_noetig, um: a.geaendert, min: Math.round((Number(a.geaendert) - Number(a.erstellt)) / 60000), kosten_cent: kostenSeit(db, 0, { auftrag_id: String(a.id) }) })),
     termine: termineAm(db, jetzt).map((t) => ({ ...terminSicht(db, t), weg: weg(db, t).kurz })),
     wochenplan: wochenplan(db, jetzt),
     verlauf: verlauf(db, tagBeginn, jetzt),

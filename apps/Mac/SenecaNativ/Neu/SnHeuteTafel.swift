@@ -21,6 +21,7 @@ struct SnHeuteTafel: View {
     var handle: (String, String, String?) -> Void = { _, _, _ in }
     var zumChat: (SenecaStand.Frage) -> Void = { _ in }
     var zumMeeting: (SenecaStand.Termin) -> Void = { _ in }
+    var zumStand: () -> Void = {}
     var neu: Set<String> = []
     var laeuft = true
 
@@ -66,6 +67,11 @@ struct SnHeuteTafel: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("\(L.datumZeile(jetzt)) · \(L.uhr(jetzt))").font(Schrift.mono(13)).tracking(0.4).foregroundStyle(TafelFarbe.zweit).rein(an, 0.05)
             lage(jetzt).padding(.top, 18).rein(an, 0.12)
+            if let z = SnStandLogik.zeile(stand) {
+                Button(action: zumStand) { Text(z + "  →").font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.zweit) }
+                    .buttonStyle(.plain).padding(.top, 16).rein(an, 0.16).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { snProbeOrte["heute-zum-stand"] = $0 }
+                    .accessibilityIdentifier("heute-zum-stand")
+            }
             if let f = frage { frageKarte(f).padding(.top, 30).rein(an, 0.22) }
             todos(jetzt).padding(.top, 34).rein(an, 0.36)
         }

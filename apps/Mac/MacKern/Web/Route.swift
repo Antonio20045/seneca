@@ -1,7 +1,7 @@
 import Foundation
 
 enum Seite: String, CaseIterable {
-    case heute, entscheidungen, projekte, kalender, chat, statistik
+    case heute, entscheidungen, projekte, kalender, chat, statistik, stand
 
     static let leiste: [Seite] = [.heute, .kalender, .entscheidungen, .projekte]
 
@@ -12,6 +12,7 @@ enum Seite: String, CaseIterable {
         case .entscheidungen: return "Entscheiden"
         case .projekte: return "Projekte"
         case .statistik: return "Statistik"
+        case .stand: return "Stand"
         }
     }
 

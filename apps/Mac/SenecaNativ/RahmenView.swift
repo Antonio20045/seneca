@@ -61,6 +61,9 @@ struct RahmenView: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .task { await SnBilder.laufe(modell: modell) }
+        #if DEBUG
+        .task { await SnStandProbe.laufe(modell: modell) }
+        #endif
         .task { versionsHinweis.starte() }
         .background(FensterHalter(modell: modell))
         .inspector(isPresented: Binding(get: { ansichten.panel != nil }, set: { if !$0 { ansichten.schliesse() } })) {
@@ -113,6 +116,7 @@ struct RahmenView: View {
         case .kalender: SnKalenderEcht(modell: modell, store: modell.store)
         case .entscheidungen: SnEntscheidenEcht(store: modell.store)
         case .statistik: SnStatistikEcht(store: modell.store)
+        case .stand: SnStandEcht(modell: modell, store: modell.store)
         } }
         .environment(\.mehrZu) { modell.zeigeMehr($0) }
     }

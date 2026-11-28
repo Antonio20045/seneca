@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
-BUDGET=("plugin/src/register|637" "plugin/src/arbeitsdienst|834" "plugin/src/pforte|1212" "plugin/src/ausgang|250" "plugin/src/mitarbeiter|50"
+BUDGET=("plugin/src/register|637" "plugin/src/arbeitsdienst|836" "plugin/src/pforte|1226" "plugin/src/ausgang|250" "plugin/src/mitarbeiter|50"
   "plugin/src/lernen|120" "plugin/src/zugang|310" "plugin/src/quellen|400" "plugin/src/index.ts plugin/src/regeln.ts plugin/src/team.ts|363"
-  "plugin/src|4089" "plugin/pruefffaelle|1567" ".github/pruefen.sh|150" ".github/workflows|150"
+  "plugin/src|4105" "plugin/pruefffaelle|1571" ".github/pruefen.sh|150" ".github/workflows|150"
   "apps/Mac|28737" "apps/iPhone|20658" "apps/SenecaKern|11092")
 TRY_BESTAND=602
 ERLAUBT=" openclaw typescript @types/node typebox yaml "

@@ -16,7 +16,7 @@ enum SnOrt: CaseIterable {
 
     static func von(_ s: Seite) -> SnOrt? {
         switch s {
-        case .heute: .heute
+        case .heute, .stand: .heute
         case .projekte: .projekte
         case .entscheidungen: .fragen
         case .kalender: .kalender

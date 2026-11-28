@@ -252,10 +252,10 @@ struct SnKopf: View {
     var zeit: Double?
     var body: some View {
         HStack(spacing: 0) {
-            Text(name.uppercased())
+            Text(name)
             if let z = zeit, z > 0 { Text(" · " + Formate.hhmm(z)).transition(.opacity) }
         }
-        .font(Schrift.mono(11)).kerning(1).foregroundStyle(TafelFarbe.leise)
+        .font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise)
         .animation(Kurve.sn(0.2), value: zeit)
     }
 }

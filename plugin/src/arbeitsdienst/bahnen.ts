@@ -6,7 +6,7 @@ import { auftragAnlegen, auftragSetzen, befund, uebergang, wertSetzen } from "..
 import { regelMs, regelText, regelZahl } from "../regeln.ts";
 import { mandat } from "../team.ts";
 
-type Bahn = { issue: string; ort: "Server" | "Mac"; zustand: "laeuft" | "halt" | "vergessen" | "fertig"; grund: string; schluessel: string };
+type Bahn = { issue: string; ort: "Server" | "Mac"; zustand: "laeuft" | "halt" | "vergessen" | "fertig" | "wartet"; phase: string; grund: string; seit: number; schluessel: string };
 
 const lies = (d: string, f: string): string => { try { return readFileSync(join(d, f), "utf8").trim(); } catch { return ""; } };
 const zeit = (d: string, f: string): number => { try { return statSync(join(d, f)).mtimeMs; } catch { return 0; } };
@@ -25,10 +25,10 @@ export function bahnen(ordner: string, jetzt: number, macOrdner: string, mac: st
     let p: { phase?: string; pid?: number };
     try { p = JSON.parse(lies(d, "phase")); } catch { return []; }
     if (!p.phase || jetzt - seit > regelMs("bahnen_alt_tage") || zeit(s, "abgelegt.txt") >= seit) return [];
-    const ort = aufMac ? "Mac" : "Server", bahn = (zustand: Bahn["zustand"], grund: string): Bahn[] => [{ issue, ort, zustand, grund, schluessel: `${issue}:${p.phase}:${seit}` }];
+    const ort = aufMac ? "Mac" : "Server", bahn = (zustand: Bahn["zustand"], grund: string): Bahn[] => [{ issue, ort, zustand, phase: String(p.phase), grund, seit, schluessel: `${issue}:${p.phase}:${seit}` }];
     if (aufMac ? mac?.includes(issue) : p.pid && lebt(p.pid)) return bahn("laeuft", String(p.phase));
     if (p.phase === "fertig") return bahn("fertig", "");
-    if (p.phase === "wartet-platz") return schlange.includes(issue) || aufMac ? [] : bahn("vergessen", "wartet auf einen Platz, steht aber nicht in der Warteschlange");
+    if (p.phase === "wartet-platz") return schlange.includes(issue) || aufMac ? bahn("wartet", "wartet auf einen Platz") : bahn("vergessen", "wartet auf einen Platz, steht aber nicht in der Warteschlange");
     if (p.phase === "halt") return bahn("halt", lies(d, "halt.txt").split("\n").at(-1)?.slice(0, 200) || "ohne Grund");
     return bahn("halt", `Kette ist in der Phase ${p.phase} stehen geblieben`);
   });
@@ -53,6 +53,8 @@ function wecke(db: Register, wer: string, text: string, jetzt: number): boolean 
 export function bahnenJob(db: Register, ordner = regelText("bahnen_ordner"), macOrdner = regelText("bahnen_mac_ordner")): void {
   if (!existsSync(ordner)) return;
   const jetzt = uhr.jetzt(), mac = macLaeuft(macOrdner, jetzt), alle = bahnen(ordner, jetzt, macOrdner, mac);
+  const sicht = JSON.stringify({ mac: !!mac, bahnen: alle.map(({ schluessel, ...b }) => b) });
+  if (sicht !== wert(db, "bahnen:stand")?.wert) wertSetzen(db, "bahnen:stand", sicht, "arbeitsdienst");
   const laeuft = alle.filter((b) => b.zustand === "laeuft"), offen = alle.filter((b) => b.zustand === "halt" || b.zustand === "vergessen");
   const aufMac = laeuft.filter((b) => b.ort === "Mac").length, macMax = mac ? regelZahl("bahnen_mac_max") : 0, platz = regelZahl("bahnen_max") + macMax;
   const frei = Math.max(0, platz - laeuft.length);

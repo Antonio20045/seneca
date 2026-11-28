@@ -94,7 +94,7 @@ enum SnBedienProbe {
         try? (protokoll.joined(separator: "\n") + "\n").write(toFile: "\(ordner)/ablauf-heute.txt", atomically: true, encoding: .utf8)
     }
 
-    private static func wisch(_ f: NSWindow, dx: CGFloat, dy: CGFloat) async {
+    static func wisch(_ f: NSWindow, dx: CGFloat, dy: CGFloat) async {
         let schritte = 12
         let invertiert = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:))?.isDirectionInvertedFromDevice ?? true
         for i in 0...schritte + 1 {

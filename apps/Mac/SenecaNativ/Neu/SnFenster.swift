@@ -467,7 +467,7 @@ struct SnHeuteMitFenster: View {
                     } else if let s = store.stand {
                         SnHeuteTafel(stand: s, wartend: store.wartendeTodos, erledige: { store.erledige(todo: $0) }, notiere: { store.addTodoHeute($0) },
                                      antworte: { store.antworte(frage: $0, wahl: $1) }, handle: { store.handle($0, ziel: $1, text: $2) },
-                                     zumChat: { modell.zeigeMehr($0) }, zumMeeting: { modell.meetingTermin = $0.uid }, neu: frischNeu)
+                                     zumChat: { modell.zeigeMehr($0) }, zumMeeting: { modell.meetingTermin = $0.uid }, zumStand: { modell.gehe(Route(.stand)) }, neu: frischNeu)
                     } else {
                         SnHeuteSkelett()
                     }
