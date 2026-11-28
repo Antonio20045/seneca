@@ -19,7 +19,7 @@ struct SnStandZeile: Identifiable, Equatable {
 }
 
 enum SnStandLogik {
-    static let phasen = ["bau": "baut", "ci": "wartet auf die Prüfung", "merge": "führt zusammen", "entscheiden": "entscheidet", "wartet-pr": "wartet auf einen anderen PR",
+    static let phasen = ["bau": "baut", "ci": "wird geprüft", "merge": "wird zusammengeführt", "entscheiden": "entscheidet", "wartet-pr": "wartet auf einen anderen PR",
                          "pruefer": "wird geprüft", "wartet-platz": "wartet auf einen Platz", "fertig": "fertig", "halt": "hält"]
 
     static func kurz(_ ms: Double?, _ jetzt: Double) -> String {
@@ -36,6 +36,8 @@ enum SnStandLogik {
         teile.compactMap { t in t.1.map { "\(t.0) \(kurz($0, jetzt))" } ?? (t.0.contains(" ") ? t.0 : nil) }
     }
 
+    static func bahnWort(_ b: SenecaStand.Uebersicht.Bahn) -> String { b.phase == "wartet-pr" ? "wartet auf \(b.auf ?? "einen anderen PR")" : phasen[b.phase] ?? b.phase }
+
     static func zeilen(_ s: SenecaStand) -> [SnStandZeile] {
         let team = s.team ?? [], u = s.uebersicht, j = s.jetzt
         let id: (String) -> String? = { n in team.first { $0.name == n }?.id }
@@ -49,29 +51,29 @@ enum SnStandLogik {
                          weg: weg([("angelegt", e.erstellt), ("hält", e.seit)], j))
         }
         z += (u?.bahnen ?? []).filter { $0.zustand == "halt" || $0.zustand == "vergessen" }.map { b in
-            SnStandZeile(id: "b\(b.issue)", art: .haelt, wer: "Hermes", werId: "produkt", titel: "Paket \(b.issue)", unter: b.grund, seit: b.seit, ort: b.ort,
-                         weg: weg([("Phase \(phasen[b.phase] ?? b.phase), seit", b.seit)], j))
+            SnStandZeile(id: "b\(b.issue)", art: .haelt, wer: "Hermes", werId: "produkt", titel: b.titel ?? "Paket \(b.issue)", unter: b.grund, seit: b.seit, ort: b.ort,
+                         weg: weg([("Paket \(b.issue), \(bahnWort(b)), seit", b.seit)], j))
         }
         z += team.filter { $0.zustand == "arbeitet" }.map { m in
             SnStandZeile(id: "l\(m.auftrag_id ?? m.name)", art: .laeuft, wer: m.name, werId: m.id, titel: m.titel ?? m.satz ?? "arbeitet", unter: nil, seit: m.seit, ort: ortWort(m.ort),
                          weg: weg([("angelegt", m.arbeit?.erteilt), ("begonnen", m.seit)], j))
         }
         z += (u?.bahnen ?? []).filter { $0.zustand == "laeuft" }.map { b in
-            SnStandZeile(id: "bl\(b.issue)", art: .laeuft, wer: "Hermes", werId: "produkt", titel: "Paket \(b.issue) · \(phasen[b.grund] ?? b.grund)", seit: b.seit, ort: b.ort,
-                         weg: weg([("Phase \(phasen[b.phase] ?? b.phase), seit", b.seit)], j))
+            SnStandZeile(id: "bl\(b.issue)", art: .laeuft, wer: "Hermes", werId: "produkt", titel: b.titel ?? "Paket \(b.issue)", unter: bahnWort(b), seit: b.seit, ort: b.ort,
+                         weg: weg([("Paket \(b.issue), seit", b.seit)], j))
         }
         z += (u?.naechstes ?? []).map { e in
             SnStandZeile(id: "n\(e.id)", art: .naechstes, wer: name(e.wer), werId: e.wer, titel: e.titel, unter: e.nach.map { "nach „\($0)“" } ?? e.ab.map { "ab \(kurz($0, j))" },
                          weg: weg([("angelegt", e.erstellt)], j))
         }
         z += (u?.bahnen ?? []).filter { $0.zustand == "wartet" }.map { b in
-            SnStandZeile(id: "bn\(b.issue)", art: .naechstes, wer: "Hermes", werId: "produkt", titel: "Paket \(b.issue)", unter: "wartet auf einen Platz", ort: b.ort, weg: [])
+            SnStandZeile(id: "bn\(b.issue)", art: .naechstes, wer: "Hermes", werId: "produkt", titel: b.titel ?? "Paket \(b.issue)", unter: "wartet auf einen Platz", ort: b.ort, weg: [])
         }
         z += (s.heute_erledigt ?? []).map { e in
             SnStandZeile(id: "e\(e.id)", art: .fertig, wer: e.wer ?? "", werId: id(e.wer ?? ""), titel: e.titel, seit: e.um, weg: weg([("fertig", e.um)], j))
         }
         z += (u?.bahnen ?? []).filter { $0.zustand == "fertig" && $0.seit >= (s.tag_beginn ?? 0) }.map { b in
-            SnStandZeile(id: "bf\(b.issue)", art: .fertig, wer: "Hermes", werId: "produkt", titel: "Paket \(b.issue)", seit: b.seit, ort: b.ort, weg: weg([("fertig", b.seit)], j))
+            SnStandZeile(id: "bf\(b.issue)", art: .fertig, wer: "Hermes", werId: "produkt", titel: b.titel ?? "Paket \(b.issue)", seit: b.seit, ort: b.ort, weg: weg([("Paket \(b.issue), fertig", b.seit)], j))
         }
         return z
     }

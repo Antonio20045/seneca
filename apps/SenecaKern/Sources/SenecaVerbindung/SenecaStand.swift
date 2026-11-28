@@ -207,7 +207,7 @@ public struct SenecaStand: Codable, Equatable, Sendable {
             public var id: String; public var wer: String; public var titel: String; public var grund: String?; public var nach: String?; public var ab: Double?; public var erstellt: Double?; public var seit: Double?
         }
         public struct Bahn: Codable, Equatable, Sendable, Identifiable {
-            public var issue: String; public var ort: String; public var zustand: String; public var phase: String; public var grund: String; public var seit: Double
+            public var issue: String; public var ort: String; public var zustand: String; public var phase: String; public var grund: String; public var seit: Double; public var titel: String?; public var auf: String?
             public var id: String { issue }
         }
         public var haelt: [Eintrag]; public var naechstes: [Eintrag]; public var bahnen: [Bahn]; public var mac: Bool

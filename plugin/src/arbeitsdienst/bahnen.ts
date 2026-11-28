@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { auftraege, uhr, wert } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
@@ -6,7 +7,7 @@ import { auftragAnlegen, auftragSetzen, befund, uebergang, wertSetzen } from "..
 import { regelMs, regelText, regelZahl } from "../regeln.ts";
 import { mandat } from "../team.ts";
 
-type Bahn = { issue: string; ort: "Server" | "Mac"; zustand: "laeuft" | "halt" | "vergessen" | "fertig" | "wartet"; phase: string; grund: string; seit: number; schluessel: string };
+type Bahn = { issue: string; ort: "Server" | "Mac"; zustand: "laeuft" | "halt" | "vergessen" | "fertig" | "wartet"; phase: string; grund: string; seit: number; schluessel: string; titel?: string; auf?: string };
 
 const lies = (d: string, f: string): string => { try { return readFileSync(join(d, f), "utf8").trim(); } catch { return ""; } };
 const zeit = (d: string, f: string): number => { try { return statSync(join(d, f)).mtimeMs; } catch { return 0; } };
@@ -17,15 +18,18 @@ export function macLaeuft(macOrdner: string, jetzt: number): string[] | null {
   return alt > regelMs("bahnen_mac_min") ? null : [...lies(macOrdner, "mac-prozesse.txt").matchAll(/paket\.sh (\d+)/g)].map((m) => m[1]);
 }
 
+export const titelKurz = (t: string): string => { const k = t.replace(/^\s*[A-Z][A-Z0-9-]*(\s+[A-Z]\d+)?\s*:\s*/, "").trim(), w = k.length > 60 ? k.slice(0, 60).replace(/\s+\S*$/, "") + " …" : k; return w.charAt(0).toUpperCase() + w.slice(1); };
+const ghTitel = (issue: string): string => { try { return execFileSync("gh", ["issue", "view", issue, "-R", "sundartha/hermes", "--json", "title", "-q", ".title"], { encoding: "utf8", timeout: 8000 }).trim(); } catch { return ""; } };
+
 export function bahnen(ordner: string, jetzt: number, macOrdner: string, mac: string[] | null): Bahn[] {
   const schlange = lies(ordner, "paket-warteschlange.txt").split("\n").map((z) => z.split(" ")[0]);
   return readdirSync(ordner).filter((n) => /^paket-\d+$/.test(n)).flatMap((n): Bahn[] => {
     const s = join(ordner, n), m = join(macOrdner, "mac-ketten", n), issue = n.slice(6);
     const aufMac = zeit(m, "phase") > zeit(s, "phase") || (zeit(s, "auf-mac.txt") > 0 && zeit(s, "auf-mac.txt") >= zeit(s, "phase")), d = zeit(m, "phase") > zeit(s, "phase") ? m : s, seit = zeit(d, "phase");
-    let p: { phase?: string; pid?: number };
+    let p: { phase?: string; pid?: number; wartet_auf?: string };
     try { p = JSON.parse(lies(d, "phase")); } catch { return []; }
     if (!p.phase || jetzt - seit > regelMs("bahnen_alt_tage") || zeit(s, "abgelegt.txt") >= seit) return [];
-    const ort = aufMac ? "Mac" : "Server", bahn = (zustand: Bahn["zustand"], grund: string): Bahn[] => [{ issue, ort, zustand, phase: String(p.phase), grund, seit, schluessel: `${issue}:${p.phase}:${seit}` }];
+    const ort = aufMac ? "Mac" : "Server", titel = lies(s, "titel.txt") ? titelKurz(lies(s, "titel.txt")) : undefined, auf = p.phase === "wartet-pr" ? p.wartet_auf : undefined, bahn = (zustand: Bahn["zustand"], grund: string): Bahn[] => [{ issue, ort, zustand, phase: String(p.phase), grund, seit, schluessel: `${issue}:${p.phase}:${seit}`, titel, auf }];
     if (aufMac ? mac?.includes(issue) : p.pid && lebt(p.pid)) return bahn("laeuft", String(p.phase));
     if (p.phase === "fertig") return bahn("fertig", "");
     if (p.phase === "wartet-platz") return schlange.includes(issue) || aufMac ? bahn("wartet", "wartet auf einen Platz") : bahn("vergessen", "wartet auf einen Platz, steht aber nicht in der Warteschlange");
@@ -50,9 +54,13 @@ function wecke(db: Register, wer: string, text: string, jetzt: number): boolean 
   return true;
 }
 
-export function bahnenJob(db: Register, ordner = regelText("bahnen_ordner"), macOrdner = regelText("bahnen_mac_ordner")): void {
+export function bahnenJob(db: Register, ordner = regelText("bahnen_ordner"), macOrdner = regelText("bahnen_mac_ordner"), holeTitel = ghTitel): void {
   if (!existsSync(ordner)) return;
-  const jetzt = uhr.jetzt(), mac = macLaeuft(macOrdner, jetzt), alle = bahnen(ordner, jetzt, macOrdner, mac);
+  const jetzt = uhr.jetzt(), mac = macLaeuft(macOrdner, jetzt);
+  let alle = bahnen(ordner, jetzt, macOrdner, mac);
+  const fehlt = alle.filter((b) => !b.titel).slice(0, 3);
+  for (const b of fehlt) { const t = holeTitel(b.issue); if (t) writeFileSync(join(ordner, `paket-${b.issue}`, "titel.txt"), t + "\n"); }
+  if (fehlt.length) alle = bahnen(ordner, jetzt, macOrdner, mac);
   const sicht = JSON.stringify({ mac: !!mac, bahnen: alle.map(({ schluessel, ...b }) => b) });
   if (sicht !== wert(db, "bahnen:stand")?.wert) wertSetzen(db, "bahnen:stand", sicht, "arbeitsdienst");
   const laeuft = alle.filter((b) => b.zustand === "laeuft"), offen = alle.filter((b) => b.zustand === "halt" || b.zustand === "vergessen");
