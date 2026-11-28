@@ -123,7 +123,18 @@ export function naechsteFaelligkeit(db: Register): number | undefined {
 }
 
 export function faelligeWirkungen(db: Register, jetzt: number): Zeile[] {
-  return alle(db, "SELECT * FROM frage WHERE zustand = 'beantwortet' AND wirkt_ab <= ? AND id NOT IN (SELECT frage_id FROM ereignis WHERE art = 'frage.wirkt' AND frage_id IS NOT NULL)", jetzt);
+  return alle(db, "SELECT * FROM frage WHERE zustand = 'beantwortet' AND wirkt_ab <= ? AND NOT EXISTS (SELECT 1 FROM ereignis e WHERE e.art = 'frage.wirkt' AND e.frage_id = frage.id AND e.zeit >= frage.antwort_um)", jetzt);
+}
+
+export function unbestaetigt(db: Register, auftragId: string): Zeile | undefined {
+  return alle(db, "SELECT w.* FROM ereignis w WHERE w.art = 'antwort.erwartet' AND w.auftrag_id = ? AND NOT EXISTS (SELECT 1 FROM ereignis v WHERE v.art = 'antwort.verstanden' AND v.frage_id = w.frage_id AND v.nr > w.nr) ORDER BY w.nr DESC LIMIT 1", auftragId)[0];
+}
+
+export function antwortSatz(db: Register, frageId: string): string {
+  const f = hole(db, "frage", frageId), o = JSON.parse(String(f.optionen)) as { wert: string; titel?: string; text: string; folge: string }[];
+  const name = (x: (typeof o)[number]) => [x.titel, x.text].filter(Boolean).join(": "), wahl = o.find((x) => x.wert === f.antwort), wort = ereignisse(db, { art: "entscheidung", frage_id: frageId, schluessel: String(f.antwort_kennung), grenze: 1 })[0]?.satz;
+  const um = new Date(Number(f.antwort_um)).toTimeString().slice(0, 5);
+  return `Antwort auf deine Frage (Kennung ${frageId}, Auftrag „${hole(db, "auftrag", String(f.auftrag_id)).titel}“): „${f.text}“. Angeboten hattest du: ${o.map((x) => `„${name(x)}“`).join(", ")}. Antonio ${wort ? `sagt „${wort}“` : wahl ? `wählt „${name(wahl)}“` : `antwortet „${f.antwort}“`}.${wahl ? ` Folge laut deiner Frage: ${wahl.folge}` : ""} Das war ${um} am Gerät ${f.antwort_geraet}. Bestätige das zuerst mit seneca_verstanden (deutung: was du verstanden hast, satz: was du jetzt tust), bevor du weiterarbeitest.`;
 }
 
 export function kalenderTag(t: number): string {

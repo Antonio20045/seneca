@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { auftraege, ereignisse, fragen, hole, laufZurSitzung, ruht, uhr, wert } from "../register/lesen.ts";
+import { antwortSatz, auftraege, ereignisse, fragen, hole, laufZurSitzung, ruht, uhr, unbestaetigt, wert } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { auftragAnlegen, befund, ereignis, frageBeantworten, frageStellen } from "../register/schreiben.ts";
 import { regelListe, regelText } from "../regeln.ts";
@@ -96,6 +96,8 @@ function starten(db: Register, a: Aufruf, schluessel: string, daten: Daten): Urt
 }
 
 function vorWerkzeug(db: Register, a: Aufruf, n?: Nachricht): Urteil {
+  const lauf = laufZurSitzung(db, a.sitzung), offen = lauf && ["startet", "laeuft", "haengt"].includes(String(lauf.zustand)) && a.werkzeug !== "seneca_verstanden" ? unbestaetigt(db, String(lauf.auftrag_id)) : undefined;
+  if (offen) return sperre(db, a, antwortSatz(db, String(offen.frage_id)), String(lauf?.auftrag_id));
   if (gesperrt(a)) return sperre(db, a, "Dieses Werkzeug ist gesperrt.");
   const ziel = zielAgent(a);
   if (ziel !== undefined) return unteragent(db, a, ziel);

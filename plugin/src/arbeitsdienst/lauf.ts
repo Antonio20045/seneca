@@ -1,4 +1,4 @@
-import { aktiveLaeufe, ereignisse, hole, kinder, kostenSeit, laeufe, laufZurSitzung, uhr, wert, type Zeile } from "../register/lesen.ts";
+import { aktiveLaeufe, antwortSatz, ereignisse, hole, kinder, kostenSeit, laeufe, laufZurSitzung, uhr, unbestaetigt, wert, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { auftragAnlegen, auftragSetzen, befund, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, type NeueFrage } from "../register/schreiben.ts";
 import { naechsteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
@@ -87,16 +87,12 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
   return "gestartet";
 }
 
-const zeit = (t: number): string => new Date(t).toTimeString().slice(0, 5);
-
 function anlassSatz(db: Register, a: Zeile): string {
   const wirkt = ereignisse(db, { art: "frage.wirkt", auftrag_id: String(a.id), grenze: 1 })[0];
   const kind = { kind_haengt: "Ein Unterauftrag hängt (siehe Unteraufträge). Arbeite an dem weiter, was nicht davon abhängt.", kind_fertig: "Ein Unterauftrag ist fertig (siehe Unteraufträge). Nimm ihn ab; fehlt nur Antonios Freigabe, frag ihn danach. Dann prüf, welches offene Paket jetzt ohne Antwort geht.", kind_antwort: "Antonio hat eine Frage an einem Unterauftrag beantwortet (siehe Unteraufträge). Mach dort weiter." }[String(a.anlass)];
   if (kind) return `Anlass: ${kind}`;
   if (!wirkt || !["antwort", "freigabe"].includes(String(a.anlass))) return `Anlass: ${a.anlass}.`;
-  const f = hole(db, "frage", String(wirkt.frage_id));
-  const o = (JSON.parse(String(f.optionen)) as { wert: string; titel?: string; text: string; folge: string }[]).find((x) => x.wert === f.antwort);
-  return `Anlass: Antwort auf deine Frage ${zeit(Number(f.gestellt))} „${f.text}“: ${o ? `Antonio wählt „${[o.titel, o.text].filter(Boolean).join(": ")}“. Folge laut deiner Frage: ${o.folge}` : f.antwort}, ${zeit(Number(f.antwort_um))} am Gerät ${f.antwort_geraet}.`;
+  return `Anlass: ${antwortSatz(db, String(wirkt.frage_id))}`;
 }
 
 export function kontext(db: Register, sitzung: string, skill: SkillLeser): string | undefined {
@@ -208,8 +204,16 @@ export function werkzeugFrage(db: Register, sitzung: string, f: NeueFrage): stri
 export function werkzeugAntwort(db: Register, sitzung: string, frageId: string, antwort: string, kennung?: string) {
   const n = antonios(sitzung, kennung);
   if (!n) throw new Error("Eine Antwort trägt nur Antonios Nachricht ein.");
-  const frei = !(JSON.parse(String(hole(db, "frage", frageId).optionen)) as { wert: string }[]).some((o) => o.wert === antwort), r = frageBeantworten(db, { frage_id: frageId, antwort: frei ? "anders" : antwort, frei, geraet: "gespraech", kennung: n.kennung, nachricht_kennung: n.kennung });
-  return (frei && r.ergebnis === "angenommen" && ereignis(db, { art: "entscheidung", frage_id: frageId, geraet: "gespraech", schluessel: n.kennung, satz: antwort, daten: { text: antwort, art: "frage.antwort" } }), r);
+  const frei = !(JSON.parse(String(hole(db, "frage", frageId).optionen)) as { wert: string }[]).some((o) => o.wert === antwort);
+  return frageBeantworten(db, { frage_id: frageId, antwort: frei ? "anders" : antwort, frei, geraet: "gespraech", kennung: n.kennung, nachricht_kennung: n.kennung, text: frei ? antwort : undefined });
+}
+
+export function werkzeugVerstanden(db: Register, sitzung: string, deutung: string, satz: string): string {
+  const l = laufender(db, sitzung), w = unbestaetigt(db, String(l.auftrag_id));
+  if (!w) return "Nichts zu bestätigen.";
+  if (!deutung.trim() || !satz.trim()) throw new Error("verstanden braucht deutung (was Antonio gemeint hat) und satz (was du jetzt tust).");
+  ereignis(db, { art: "antwort.verstanden", frage_id: String(w.frage_id), auftrag_id: String(l.auftrag_id), satz: `verstanden: ${deutung.trim()} ${satz.trim()}` });
+  return "Bestätigt. Arbeite weiter.";
 }
 
 export function werkzeugProtokoll(db: Register, sitzung: string, werkzeug: string, params: Record<string, unknown>, ms?: number): void {

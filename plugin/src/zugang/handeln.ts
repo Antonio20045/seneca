@@ -25,7 +25,7 @@ function antwort(db: Register, h: Handlung): string {
   }
   const alt = jetzt - (h.zeit_geraet ?? jetzt) > regelMs("antwort_max_alter_min");
   if (alt && hole(db, "frage", String(h.ziel)).wirkung_aussen !== "keine") return "abgelehnt:zu_alt_neu_fragen";
-  const r = frageBeantworten(db, { frage_id: String(h.ziel), antwort: String(w.wahl), geraet: h.geraet, kennung: h.kennung, lokal: !!w.lokal, inhalt_hash: w.inhalt_hash as string | undefined });
+  const r = frageBeantworten(db, { frage_id: String(h.ziel), antwort: String(w.wahl), geraet: h.geraet, kennung: h.kennung, lokal: !!w.lokal, inhalt_hash: w.inhalt_hash as string | undefined, text: typeof w.text === "string" ? w.text : undefined, frei: w.wahl === "anders" && !!w.text });
   if (r.ergebnis === "schon_beantwortet") return `schon_beantwortet:${r.wahl},${r.geraet},${r.um}`;
   return r.ergebnis === "abgelehnt" ? `abgelehnt:${r.grund}` : "angenommen";
 }
@@ -74,6 +74,7 @@ const ARTEN: Record<string, (db: Register, h: Handlung) => string> = {
   "frage.antwort": antwort,
   "frage.gesehen": ja((db, h) => ereignis(db, { art: "zustellung", frage_id: h.ziel, geraet: h.geraet, daten: { was: "gesehen" } })),
   rueckgaengig,
+  "frage.stimmt_nicht": (db, h) => (frageZuruecknehmen(db, String(h.ziel), true) === "angenommen" ? "angenommen" : "abgelehnt:keine_antwort"),
   "abnahme.passt": auftrag("erledigt"),
   "abnahme.nachbessern": auftrag("bereit", () => ({ naechster_anlass: uhr.jetzt() })),
   "abnahme.ueberspringen": ja((db, h) => auftragSetzen(db, String(h.ziel), { naechster_anlass: uhr.jetzt() }, "Im Bündel übersprungen.")),

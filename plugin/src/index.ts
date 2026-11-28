@@ -8,7 +8,7 @@ import { bahnenJob } from "./arbeitsdienst/bahnen.ts";
 import { knotenJob } from "./arbeitsdienst/rechenknoten.ts";
 import type { Starter } from "./arbeitsdienst/lauf.ts";
 import { faelligeAuftraegeJob, faelligeWirkungenJob, gespraecheJob, kalenderWacheJob, laeufePruefenJob, nachNeustart, pflegenJob, type Befehl } from "./arbeitsdienst/jobs.ts";
-import { agentEnde, fragenZurueckziehen, laufGestoppt, werkzeugProtokoll, kontext, merkeNachricht, nachrichtVon, werkzeugAntwort, werkzeugAuftrag, werkzeugFortschreiben, werkzeugFrage, type AuftragEingabe, type Fortschreibung } from "./arbeitsdienst/lauf.ts";
+import { agentEnde, fragenZurueckziehen, laufGestoppt, werkzeugProtokoll, kontext, merkeNachricht, nachrichtVon, werkzeugAntwort, werkzeugAuftrag, werkzeugFortschreiben, werkzeugFrage, werkzeugVerstanden, type AuftragEingabe, type Fortschreibung } from "./arbeitsdienst/lauf.ts";
 import { takt } from "./arbeitsdienst/takt.ts";
 import { lesenWerkzeug, ruhe, stand, uhrStand } from "./pforte/stand.ts";
 import { planenJob } from "./pforte/planen.ts";
@@ -61,6 +61,8 @@ const WERKZEUGE: [string, string, TSchema, Ausfuehren][] = [
       abnahme: O(Type.Object({ urteil: O(S), kursiv: O(S), transkript: O(S), geaendert: O(S), vorher: O(S), vorher_s: O(Z), unterschied: O(Type.Array(S)), dateien: O(Z), folge: O(S), ergebnis: O(S) })),
       checkliste: O(Type.Array(Type.Object({ text: S, fertig: Type.Boolean() }))), bericht: O(S) }),
     (db, k, p) => werkzeugFortschreiben(db, k.sitzung, p as Fortschreibung)],
+  ["seneca_verstanden", "Pflicht, nachdem Antonio deine Frage beantwortet hat und bevor du weiterarbeitest: deutung = was du verstanden hast (seine Antwort oder Rückfrage in deinen Worten), satz = was du jetzt tust.",
+    Type.Object({ deutung: S, satz: S }), (db, k, p) => werkzeugVerstanden(db, k.sitzung, String(p.deutung), String(p.satz))],
   ["seneca_frage", "Frage zurückziehen (art zurueckziehen, frage_id, text: ein Satz, was jetzt passiert), Frage an Antonio stellen (text: kurze Überschrift, höchstens eine Zeile bis zwei Sätze; je Option text: Knopfwort, höchstens 3 Wörter wie „Du führst sie“, den langen Satz in folge; mit Kontext, Folge, Empfehlung, grund: warum du das empfiehlst, kurz: „Testanruf freigeben?“, zeit_fuer: „den Anruf“, wenn er danach Zeit braucht, lage: ein Satz, worauf du wartest, haengt: was daran hängt mit Zeitpunkt, rueckfragen: drei kurze Fragen, die Antonio dir stellen könnte, zusatz: was es ihn kostet in wenigen Worten, „zwei Minuten, nur Staging“) oder seine Antwort eintragen (art antwort, frage_id, antwort: Wert des Knopfs; passt keiner, seine Worte, dann ist die Frage mit seiner Antwort geschlossen). Fassungen zur Wahl: je Option titel („Fassung A · klar“), preis, einheit, text.",
     Type.Object({ art: S, auftrag_id: O(S), text: O(S), was_passiert_ist: O(S), wenn_nichts: O(S), empfehlung: O(S), fragenart: O(S),
       optionen: O(Type.Array(Type.Object({ wert: S, text: S, folge: S, titel: O(S), preis: O(S), einheit: O(S) }))), frist: O(Z), frage_id: O(S), antwort: O(S), nachricht_kennung: O(S), kurz: O(S), zeit_fuer: O(S),

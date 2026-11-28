@@ -200,7 +200,7 @@ export function fristNachtragen(db: Register, f: Zeile, jetzt: number): Zeile {
   return { ...f, frist };
 }
 
-export type Antwort = { frage_id: string; antwort: string; geraet: string; kennung: string; lokal?: boolean; inhalt_hash?: string; nachricht_kennung?: string; frei?: boolean };
+export type Antwort = { frage_id: string; antwort: string; geraet: string; kennung: string; lokal?: boolean; inhalt_hash?: string; nachricht_kennung?: string; frei?: boolean; text?: string };
 type AntwortErgebnis = { ergebnis: "angenommen" } | { ergebnis: "schon_beantwortet"; wahl: string; geraet: string; um: number } | { ergebnis: "abgelehnt"; grund: string };
 
 export function frageBeantworten(db: Register, a: Antwort): AntwortErgebnis {
@@ -220,21 +220,22 @@ export function frageBeantworten(db: Register, a: Antwort): AntwortErgebnis {
     uebergang(db, "frage", a.frage_id, "beantwortet", "antwort", {
       antwort: a.antwort, antwort_geraet: a.geraet, antwort_um: t, antwort_kennung: a.kennung, wirkt_ab: a.lokal ? t : t + regelMs("rueckgaengig_s"),
     });
+    if (a.text) ereignis(db, { art: "entscheidung", frage_id: a.frage_id, auftrag_id: String(f.auftrag_id), geraet: a.geraet, schluessel: a.kennung, satz: a.text, daten: { text: a.text, art: "frage.antwort" } });
     return { ergebnis: "angenommen" };
   });
 }
 
-export function frageZuruecknehmen(db: Register, frageId: string): "angenommen" | "zu_spaet" {
+export function frageZuruecknehmen(db: Register, frageId: string, stimmtNicht = false): "angenommen" | "zu_spaet" {
   return schritt(db, () => {
     const f = hole(db, "frage", frageId);
-    if (f.zustand !== "beantwortet" || uhr.jetzt() >= Number(f.wirkt_ab) || hatWirkung(db, frageId)) return "zu_spaet";
-    uebergang(db, "frage", frageId, "offen", "rueckgaengig", { antwort: null, antwort_geraet: null, antwort_um: null, antwort_kennung: null, wirkt_ab: null });
+    if (f.zustand !== "beantwortet" || (!stimmtNicht && (uhr.jetzt() >= Number(f.wirkt_ab) || hatWirkung(db, frageId)))) return "zu_spaet";
+    uebergang(db, "frage", frageId, "offen", stimmtNicht ? "stimmt_nicht" : "rueckgaengig", { antwort: null, antwort_geraet: null, antwort_um: null, antwort_kennung: null, wirkt_ab: null });
     return "angenommen";
   });
 }
 
 function hatWirkung(db: Register, frageId: string): boolean {
-  return !!db.prepare("SELECT 1 FROM ereignis WHERE art = 'frage.wirkt' AND frage_id = ?").get(frageId);
+  return !!db.prepare("SELECT 1 FROM ereignis e JOIN frage f ON f.id = e.frage_id WHERE e.art = 'frage.wirkt' AND f.id = ? AND e.zeit >= COALESCE(f.antwort_um, 0)").get(frageId);
 }
 
 export function frageVertagen(db: Register, frageId: string, bis: number, geraet: string): void {

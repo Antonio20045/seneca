@@ -63,6 +63,7 @@ function wirkung(db: Register, f: Zeile, a: Zeile, jetzt: number): void {
   }
   const jetztA = hole(db, "auftrag", id);
   if (anhalten && ["bereit", "laeuft", "wartet"].includes(String(jetztA.zustand))) return uebergang(db, "auftrag", id, "geparkt", "anhalten");
+  if (f.von === jetztA.verantwortlich) ereignis(db, { art: "antwort.erwartet", frage_id: String(f.id), auftrag_id: id });
   if (jetztA.zustand === "wartet") uebergang(db, "auftrag", id, "bereit", ["freigabe", "ausfuehrliches_ja"].includes(String(f.art)) ? "freigabe" : "antwort", { naechster_anlass: jetzt });
   else if (jetztA.eltern_id && hole(db, "auftrag", String(jetztA.eltern_id)).zustand === "wartet") uebergang(db, "auftrag", String(jetztA.eltern_id), "bereit", "kind_antwort", { naechster_anlass: jetzt });
 }
