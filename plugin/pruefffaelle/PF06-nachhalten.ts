@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { bahnenJob } from "../src/arbeitsdienst/bahnen.ts";
 import { faelligeAuftraegeJob, pflegenJob } from "../src/arbeitsdienst/jobs.ts";
 import { lesenWerkzeug } from "../src/pforte/stand.ts";
-import { auftraege, fragen, hole, laeufe } from "../src/register/lesen.ts";
+import { auftraege, ereignisse, fragen, hole, laeufe } from "../src/register/lesen.ts";
 import { anzeigeSetzen, auftragSetzen, ereignis, frageBeantworten, frageVertagen, laufAnlegen, laufEnde, laufSchritt, uebergang, wertSetzen } from "../src/register/schreiben.ts";
-import { auftragVonAntonio, frischesRegister, jaNeinFrage, ladePlugin, nurWach, um } from "./aufbau.ts";
+import { auftragVonAntonio, frischesRegister, jaNeinFrage, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
 
 test("PF06 wartet nur mit Folge und Nachfasszeit", () => {
   const db = frischesRegister();
@@ -74,4 +78,35 @@ test("PF06 Rundgang findet Feststeckendes, fasst nach, schlägt Regeln vor und l
   const mitNummer = await p.werkzeug("seneca_frage", sitzung, "seneca", { art: "stellen", text: "Auftrag 0mwzi3exd83233c9b freigeben?", was_passiert_ist: "Lauf 46098083410 ist fertig", wenn_nichts: "Wartet", empfehlung: "Ja", optionen: [{ wert: "ja", text: "Ja", folge: "Weiter" }] });
   assert.match(String(mitNummer.fehler), /interne Nummer/);
   assert.match(String((await p.werkzeug("seneca_fortschreiben", sitzung, "seneca", { letzter_stand: "Stand 9f2c1ab7e0 gemergt", naechster_schritt: "x", ergebnis: "weiter" })).fehler), /interne Nummer/);
+});
+
+test("PF06 Ende oder Halt einer Kette weckt Produkt, freie Plätze und vergessene Pakete stehen im Anlass", () => {
+  const db = frischesRegister();
+  const t = um("10:00");
+  const ordner = mkdtempSync(join(tmpdir(), "bahnen-"));
+  const bahn = (n: string, phase: object, mehr: Record<string, string> = {}) => {
+    mkdirSync(join(ordner, `paket-${n}`));
+    writeFileSync(join(ordner, `paket-${n}`, "phase"), JSON.stringify({ seit: 1, ...phase }));
+    for (const [f, text] of Object.entries(mehr)) writeFileSync(join(ordner, `paket-${n}`, f), text);
+  };
+  bahn("1", { phase: "bau", pid: process.pid });
+  bahn("2", { phase: "halt", pid: 999999 }, { "halt.txt": "Bau ohne PR-Nummer" });
+  bahn("3", { phase: "wartet-platz", pid: 999999 });
+  bahn("4", { phase: "fertig", pid: 999999 });
+  bahnenJob(db, ordner);
+  const a = auftraege(db, ["bereit"]).find((x) => x.arbeitsart === "bahnen");
+  assert.ok(a && a.verantwortlich === "produkt");
+  const satz = (id: string) => ereignisse(db, { art: "befund", auftrag_id: id }).map((e) => String(e.satz)).join("\n");
+  assert.match(satz(String(a.id)), /1 von 5 Plätzen belegt.*4 frei[\s\S]*#2, Bau ohne PR-Nummer[\s\S]*#3, wartet auf einen Platz, steht aber nicht in der Warteschlange/);
+  assert.doesNotMatch(satz(String(a.id)), /#4/);
+  const n = ereignisse(db, { art: "befund", auftrag_id: String(a.id) }).length;
+  spaeter(60000);
+  bahnenJob(db, ordner);
+  assert.equal(ereignisse(db, { art: "befund", auftrag_id: String(a.id) }).length, n, "nichts Neues, kein zweites Wecken");
+  uebergang(db, "auftrag", String(a.id), "wartet", "test", { wartet_auf: "extern:kette", folge: "Läuft", naechster_anlass: t + 86400000 });
+  writeFileSync(join(ordner, "paket-1", "phase"), JSON.stringify({ phase: "fertig", seit: 2, pid: 999999 }));
+  bahnenJob(db, ordner);
+  assert.equal(hole(db, "auftrag", String(a.id)).zustand, "bereit", "Ende einer Kette weckt den wartenden Auftrag");
+  assert.equal(hole(db, "auftrag", String(a.id)).anlass, "bahnen");
+  assert.match(satz(String(a.id)), /Gerade zu Ende: #1, fertig/);
 });

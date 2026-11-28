@@ -225,3 +225,9 @@ meeting_teilnehmer_min 1
 meeting_nachher_h 24
 meeting_recherche_von recherche
 meeting_zeichen 140
+bahnen_ordner /home/ubuntu/.openclaw/seneca/ketten
+bahnen_von produkt
+bahnen_pruefen_min 5
+bahnen_nachfassen_min 60
+bahnen_max 5
+bahnen_alt_tage 3
