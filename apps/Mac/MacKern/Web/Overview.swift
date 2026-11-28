@@ -91,7 +91,6 @@ final class OverviewStore: ObservableObject {
         daten.rows[i] = z
     }
 
-    /// Komplette Liste: nur beim Start, nach eigenen Handlungen und nach langer Pause.
     func aktualisiereSitzungen() async {
         guard verbunden(), let r = await lies("sessions.list", ["limit": 200, "configuredAgentsOnly": true, "includeDerivedTitles": true]) else { return }
         var d = daten
@@ -102,7 +101,6 @@ final class OverviewStore: ObservableObject {
         stelleUhr()
     }
 
-    /// Nur Sitzungen, die in den letzten Minuten etwas getan haben (ca. 2 bis 25 KB statt 455 KB), werden eingemischt.
     func aktualisiereAenderungen(minuten: Int) async {
         guard verbunden() else { return }
         guard daten.geladen, !daten.rows.isEmpty else { await aktualisiereSitzungen(); return }
@@ -116,7 +114,6 @@ final class OverviewStore: ObservableObject {
         setze(d)
     }
 
-    /// Meldung des Servers „Sitzungen geändert“: höchstens alle 20 s eine kleine Abfrage, nur bei sichtbarem Fenster.
     func sitzungenGeaendert() {
         guard fensterSichtbar() else { return }
         if ereignisWartet { return }
@@ -137,7 +134,6 @@ final class OverviewStore: ObservableObject {
         await aktualisiereSitzungen()
     }
 
-    /// Ein einziger Takt pro Minute, nur bei sichtbarem Fenster. Nach einer Pause wird nur das Verpasste nachgeholt.
     func takteEinmal() async {
         ticks += 1
         stelleUhr()

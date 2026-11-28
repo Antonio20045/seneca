@@ -489,7 +489,6 @@ final class DiktatDienst: ObservableObject {
 
     private var ladeLauf: Task<Void, Never>?
 
-    /// Modell wird erst gebraucht geladen (erste Aufnahme, erstes Meeting), nicht beim Start. Mehrfach-Aufrufe teilen sich einen Lauf.
     func waermeVor() async {
         if modellBereit { return }
         if let l = ladeLauf { await l.value; return }
