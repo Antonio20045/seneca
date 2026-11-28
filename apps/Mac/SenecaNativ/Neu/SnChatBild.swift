@@ -250,7 +250,7 @@ private struct SnChatBildInhalt: View {
                 HStack(spacing: 14) {
                     SnAnZeile(name: name, seneca: seneca)
                     SnMehrzeilenFeld(text: $eingabe, maxZeilen: 8, fokusAnfrage: 0, senden: { senden(eingabe) }, escape: {}, einfuegenAnhang: { _ in false })
-                        .overlay(alignment: .topLeading) { if eingabe.isEmpty { SnAnZeile.platzhalter(seneca: seneca).allowsHitTesting(false) } }
+                        .overlay(alignment: .topLeading) { if eingabe.isEmpty { SnAnZeile.platzhalter(name: name).allowsHitTesting(false) } }
                     Image(systemName: "arrow.up").font(.system(size: 14, weight: .medium)).foregroundStyle(eingabe.isEmpty ? Color.white : TafelFarbe.aufHimmel)
                         .frame(width: 34, height: 34).background(Circle().fill(eingabe.isEmpty ? Color.white.opacity(0.12) : TafelFarbe.himmel))
                 }

@@ -392,7 +392,7 @@ struct SnChatEingabe: View {
                              einfuegenAnhang: { steuerung.versucheAnhangAusZwischenablage($0) })
                 .overlay(alignment: .topLeading) {
                     if stand.text.isEmpty {
-                        SnAnZeile.platzhalter(seneca: seneca, anhang: !steuerung.anhaenge.isEmpty).allowsHitTesting(false)
+                        SnAnZeile.platzhalter(name: gegenueber.name, anhang: !steuerung.anhaenge.isEmpty).allowsHitTesting(false)
                     }
                 }
             if laeuft {
@@ -422,10 +422,10 @@ struct SnChatEingabe: View {
 struct SnAnZeile: View {
     var name: String
     var seneca: Bool
-    var body: some View { Text("an \(name)").font(Schrift.mono(12)).foregroundStyle(seneca ? TafelFarbe.himmel : TafelFarbe.gruen).fixedSize() }
+    var body: some View { EmptyView() }
 
-    static func platzhalter(seneca: Bool, anhang: Bool = false) -> some View {
-        Text(anhang ? "Dazu schreiben …" : seneca ? "Schreib an Seneca …" : "Antworte oder gib einen neuen Auftrag …")
+    static func platzhalter(name: String, anhang: Bool = false) -> some View {
+        Text(anhang ? "Dazu schreiben …" : "An \(name) …")
             .font(Schrift.grotesk(16)).foregroundStyle(TafelFarbe.leise).lineLimit(1)
     }
 }

@@ -20,7 +20,7 @@ struct SnGespraechLeiste: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             eintrag(id: Hauptagent.id, name: "Seneca", zeilen: [], punkt: nil, hilfe: senecaHilfe).padding(.vertical, 2)
-            etikett("DEIN TEAM").padding(.horizontal, 14).padding(.top, 26).padding(.bottom, 8)
+            Spacer().frame(height: 22)
             ForEach(stand.map(GL.leiste) ?? [], id: \.m.name) { e in
                 let fragtHier = fragt?.von == e.m.name
                 eintrag(id: e.m.id ?? e.m.name.lowercased(), name: e.m.name, zeilen: [], punkt: fragtHier ? .wartet : e.punkt,
@@ -110,7 +110,7 @@ struct SnLeistePunkt: View {
         switch punkt {
         case .arbeitet: Circle().fill(TafelFarbe.gruen).frame(width: 8, height: 8).background(Circle().fill(TafelFarbe.gruen.opacity(0.18)).frame(width: 16, height: 16))
         case .wartet: Circle().fill(TafelFarbe.bernstein).frame(width: 8, height: 8)
-        case .fertig: Circle().strokeBorder(TafelFarbe.himmel, lineWidth: 1.5).frame(width: 8, height: 8)
+        case .fertig: Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(TafelFarbe.himmel).frame(width: 8, height: 8)
         case .ruht: Circle().fill(Color.white.opacity(0.18)).frame(width: 8, height: 8)
         }
     }
@@ -232,7 +232,7 @@ struct SnGespraecheBild: View {
                 SnGespraechRand(stand: stand, agent: agent, frage: f, zuProjekten: {}).padding(.leading, g.size.width - 40 - sp.rand).padding(.top, 108)
                 HStack(spacing: 14) {
                     SnAnZeile(name: m?.name ?? "Seneca", seneca: agent == Hauptagent.id)
-                    SnAnZeile.platzhalter(seneca: agent == Hauptagent.id)
+                    SnAnZeile.platzhalter(name: m?.name ?? "Seneca")
                     Spacer()
                     Image(systemName: "arrow.up").font(.system(size: 14, weight: .medium)).foregroundStyle(Color.white).frame(width: 34, height: 34).background(Circle().fill(Color.white.opacity(0.12)))
                 }

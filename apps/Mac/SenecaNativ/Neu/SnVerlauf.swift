@@ -345,17 +345,14 @@ struct SnWortwechsel: View, Equatable {
     @ViewBuilder private func eigene(_ text: String, pending: Bool, ts: Double?) -> some View {
         let teile = ChatAnhang.zerlege(text)
         let wartet = pending && (offline ?? (lauf?.chat.store?.isConnected == false))
-        let form = UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 6, topTrailingRadius: 18, style: .continuous)
         VStack(alignment: .trailing, spacing: 6) {
             VStack(alignment: .trailing, spacing: 6) {
                 ForEach(Array(teile.namen.enumerated()), id: \.offset) { _, n in SnAnhangChip(name: n) }
                 if !teile.text.isEmpty || teile.namen.isEmpty {
                     Text(klar: teile.text, nummern: false)
-                        .font(Schrift.grotesk(15)).foregroundStyle(Color.white).lineHeight(.exact(points: 22))
+                        .font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.zweit.opacity(wartet || zustand == .fehlgeschlagen ? 0.6 : 1)).lineHeight(.exact(points: 22))
+                        .multilineTextAlignment(.trailing)
                         .textSelection(.enabled)
-                        .padding(.horizontal, 16).padding(.vertical, 11)
-                        .background(Color(hex: 0x142B4C).opacity(wartet ? 0 : 1), in: form)
-                        .overlay { if wartet || zustand == .fehlgeschlagen { form.strokeBorder(Color.white.opacity(0.4), style: StrokeStyle(lineWidth: 1.2, dash: [4, 4])) } }
                 }
             }
             .frame(maxWidth: 520, alignment: .trailing)
@@ -618,12 +615,12 @@ struct SnFrageAnhang: View {
     @State private var gewaehlt: (wert: String, text: String, um: Date)?
     @State private var ruecknahme = false
 
-    private struct Wahl: Identifiable { var wert: String; var text: String; var id: String { wert } }
+    private struct Wahl: Identifiable { var wert: String; var text: String; var folge: String? = nil; var id: String { wert } }
 
     private var optionen: [Wahl] {
         (frage.optionen ?? []).compactMap { o in
             guard let w = o.wert ?? o.text, w != "spaeter" else { return nil }
-            return Wahl(wert: w, text: GL.ohneNummern(o.knopf ?? o.titel ?? o.text ?? w))
+            return Wahl(wert: w, text: GL.ohneNummern(o.knopf ?? o.titel ?? o.text ?? w), folge: o.folge)
         }
     }
 
@@ -645,11 +642,10 @@ struct SnFrageAnhang: View {
 
     @ViewBuilder private var offen: some View {
         let o = optionen
-        let kurz = o.count <= 3 && !o.contains { GL.langesEtikett($0.text) }
+        let kurz = o.count <= 1
         let empfohlen = frage.empfehlung ?? o.first?.wert
-        Text("FRAGT DICH").font(Schrift.mono(10.5, .medium)).kerning(1.3).foregroundStyle(TafelFarbe.bernstein)
         let titel = frage.kurz ?? GL.ersterSatz(frage.text)
-        Text(klar: titel).font(Schrift.grotesk(16, .medium)).lineHeight(.exact(points: 23)).foregroundStyle(Color.white)
+        Text(klar: titel).font(Schrift.serif(22)).lineHeight(.exact(points: 26)).foregroundStyle(Color.white)
             .lineLimit(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         if let w = frage.kontext?.worum ?? (frage.text.count > titel.count + 2 ? String(frage.text.dropFirst(titel.count)).trimmingCharacters(in: .whitespaces) : nil), !w.isEmpty, w != titel {
             Text(klar: w).font(Schrift.grotesk(14)).lineHeight(.exact(points: 21)).foregroundStyle(TafelFarbe.zweit).lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -664,6 +660,7 @@ struct SnFrageAnhang: View {
                                 .overlay { if an { Circle().fill(TafelFarbe.himmel).padding(3.5) } }.padding(.top, 3)
                             Text(w.text).font(Schrift.grotesk(14)).lineHeight(.exact(points: 20)).foregroundStyle(an ? Color.white : TafelFarbe.zweit)
                                 .lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                            if an, let fo = w.folge ?? frage.folge { Text(klar: fo).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).lineLimit(2).multilineTextAlignment(.trailing).frame(maxWidth: 220, alignment: .trailing) }
                         }
                         .padding(.vertical, 5).contentShape(Rectangle())
                     }
