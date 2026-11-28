@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bahnenJob } from "../src/arbeitsdienst/bahnen.ts";
+import { bahnenJob, macLaeuft } from "../src/arbeitsdienst/bahnen.ts";
 import { faelligeAuftraegeJob, pflegenJob } from "../src/arbeitsdienst/jobs.ts";
 import { lesenWerkzeug } from "../src/pforte/stand.ts";
-import { auftraege, ereignisse, fragen, hole, laeufe } from "../src/register/lesen.ts";
+import { auftraege, ereignisse, fragen, hole, laeufe, uhr } from "../src/register/lesen.ts";
 import { anzeigeSetzen, auftragSetzen, ereignis, frageBeantworten, frageVertagen, laufAnlegen, laufEnde, laufSchritt, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { auftragVonAntonio, frischesRegister, jaNeinFrage, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
 
@@ -97,7 +97,7 @@ test("PF06 Ende oder Halt einer Kette weckt Produkt, freie Plätze und vergessen
   const a = auftraege(db, ["bereit"]).find((x) => x.arbeitsart === "bahnen");
   assert.ok(a && a.verantwortlich === "produkt");
   const satz = (id: string) => ereignisse(db, { art: "befund", auftrag_id: id }).map((e) => String(e.satz)).join("\n");
-  assert.match(satz(String(a.id)), /1 von 5 Plätzen belegt.*4 frei[\s\S]*#2, Bau ohne PR-Nummer[\s\S]*#3, wartet auf einen Platz, steht aber nicht in der Warteschlange/);
+  assert.match(satz(String(a.id)), /1 von 5 Plätzen belegt \(Server 1\/5, Mac aus\).*4 frei[\s\S]*#2, Bau ohne PR-Nummer[\s\S]*#3, wartet auf einen Platz, steht aber nicht in der Warteschlange/);
   assert.doesNotMatch(satz(String(a.id)), /#4/);
   const n = ereignisse(db, { art: "befund", auftrag_id: String(a.id) }).length;
   spaeter(60000);
@@ -109,4 +109,24 @@ test("PF06 Ende oder Halt einer Kette weckt Produkt, freie Plätze und vergessen
   assert.equal(hole(db, "auftrag", String(a.id)).zustand, "bereit", "Ende einer Kette weckt den wartenden Auftrag");
   assert.equal(hole(db, "auftrag", String(a.id)).anlass, "bahnen");
   assert.match(satz(String(a.id)), /Gerade zu Ende: #1, fertig/);
+});
+
+test("PF06 Pakete auf dem Mac zählen als laufend, Plätze wachsen mit dem Mac und sinken ohne ihn", () => {
+  const db = frischesRegister();
+  um("10:00");
+  const ordner = mkdtempSync(join(tmpdir(), "bahnen-")), mac = mkdtempSync(join(tmpdir(), "mac-"));
+  const bahn = (n: string, phase: string) => {
+    mkdirSync(join(ordner, `paket-${n}`));
+    writeFileSync(join(ordner, `paket-${n}`, "phase"), JSON.stringify({ phase, seit: 1, pid: 999999 }));
+    writeFileSync(join(ordner, `paket-${n}`, "auf-mac.txt"), "");
+  };
+  bahn("7", "wartet-platz");
+  bahn("8", "halt");
+  writeFileSync(join(mac, "mac-prozesse.txt"), "123 bash paket.sh 7\n");
+  bahnenJob(db, ordner, mac);
+  const befund = () => ereignisse(db, { art: "befund" }).map((e) => String(e.satz)).join("\n");
+  assert.match(befund(), /1 von 13 Plätzen belegt \(Server 0\/5, Mac 1\/8\)[\s\S]*#8/);
+  assert.doesNotMatch(befund(), /vergessen|#7, /);
+  utimesSync(join(mac, "mac-prozesse.txt"), 1, 1);
+  assert.equal(macLaeuft(mac, uhr.jetzt()), null, "Mac ohne Lebenszeichen: nur die fünf Server-Plätze");
 });
