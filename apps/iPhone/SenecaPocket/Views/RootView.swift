@@ -111,6 +111,7 @@ struct RootView: View {
             case "entscheiden": oeffne(.arbeit(.fragen))
             case "kalender": show(.kalender)
             case "heute": show(.today)
+            case "laufen": LaufAufnahme.shared.vorbereiten(plan: nil, liste: [])
             default: eingangVerarbeiten()
             }
         }

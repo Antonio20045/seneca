@@ -77,11 +77,13 @@ struct StatLaufDetails: Equatable {
 enum StatHealthGrund {
     case vordergrund
     case statistikOffen
+    case sofort
 
     var maxAlter: TimeInterval {
         switch self {
         case .vordergrund: return 30
         case .statistikOffen: return 10 * 60
+        case .sofort: return 0
         }
     }
 }

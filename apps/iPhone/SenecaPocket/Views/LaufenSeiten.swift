@@ -100,6 +100,7 @@ struct LaufenStart: View {
                 Text("LAUFEN · " + LaufRechnen.datum(Date(), "'WOCHE' w").uppercased()).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
                 let satz = LaufRechnen.satzStart(liste, planKm: planKm, jetzt: Date())
                 TafelSatz(vor: satz.0, akzent: satz.1).padding(.top, 8).padding(.bottom, 4)
+                LaufStartKnopf(plan: LaufPlan.aus(k?.naechster, jetzt: Date()), liste: liste).padding(.top, 16)
                 if k == nil {
                     Text("Die Laufdaten kommen mit dem nächsten Abgleich vom Server.").font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.leise).padding(.top, 20)
                 } else {

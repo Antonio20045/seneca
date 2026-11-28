@@ -21,6 +21,7 @@ struct SenecaPocketApp: App {
     var body: some Scene {
         WindowGroup {
             content
+                .overlay { LaufAufnahmeSchirm() }
                 .environmentObject(store)
                 .environmentObject(store.chat)
                 .preferredColorScheme(.dark)

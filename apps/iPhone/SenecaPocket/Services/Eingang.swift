@@ -33,8 +33,19 @@ struct WasStehtAnIntent: AppIntent {
     }
 }
 
+struct LaufStartenIntent: AppIntent {
+    static var title: LocalizedStringResource = "Lauf starten"
+    static var openAppWhenRun = true
+
+    @MainActor func perform() async throws -> some IntentResult {
+        LaufAufnahme.shared.vorbereiten(plan: nil, liste: [])
+        return .result()
+    }
+}
+
 struct SenecaKurzbefehle: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: LaufStartenIntent(), phrases: ["Lauf starten mit \(.applicationName)", "\(.applicationName) Lauf starten"], shortTitle: "Lauf starten", systemImageName: "figure.run")
         AppShortcut(intent: AufgabeEintragenIntent(),
                     phrases: ["Aufgabe in \(.applicationName) eintragen", "\(.applicationName) Aufgabe eintragen", "Neue Aufgabe für \(.applicationName)"],
                     shortTitle: "Aufgabe eintragen", systemImageName: "plus.circle")

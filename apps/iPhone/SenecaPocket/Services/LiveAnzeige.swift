@@ -11,6 +11,7 @@ final class LiveAnzeige {
     private var arbeitete: [String: SenecaStand.Mitglied] = [:]
     private var fertig: (SenecaLive.ContentState, Date)?
     private var quittung: (SenecaLive.ContentState, Date, String, String)?
+    private var laufZustand: SenecaLive.ContentState?
 
     func starten(store: SenecaStore) {
         guard self.store == nil else { return }
@@ -61,7 +62,7 @@ final class LiveAnzeige {
         }
         for m in s.team ?? [] where m.zustand == "arbeitet" { arbeitete[m.name] = m }
         if let f = fertig, f.1 < jetzt { fertig = nil }
-        let ziel = quittung.map(\.0) ?? Self.zustand(s, jetzt: jetzt, fertig: fertig?.0)
+        let ziel = laufZustand ?? quittung.map(\.0) ?? Self.zustand(s, jetzt: jetzt, fertig: fertig?.0)
         await setzen(ziel)
     }
 
@@ -79,6 +80,11 @@ final class LiveAnzeige {
         } else {
             _ = try? Activity.request(attributes: SenecaLive(), content: inhalt)
         }
+    }
+
+    func lauf(_ z: SenecaLive.ContentState?) async {
+        laufZustand = z
+        if let z { await setzen(z) } else if let s = store?.stand { await zeigen(s) } else { await setzen(nil) }
     }
 
     private func gewaehlt(_ frage: String, _ wahl: String) {
