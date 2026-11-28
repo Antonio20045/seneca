@@ -5,7 +5,7 @@ ziele:
 signale:
   - quelle: kalender
     was: "freie Lücken in Antonios Tagen, Termine mit Titel „Training: …“"
-rundgang: []
+rundgang: ["07:00"]
 befugnisse:
   unterauftrag_an: [recherche]
   werkzeuge: [exec, seneca_kalender]
