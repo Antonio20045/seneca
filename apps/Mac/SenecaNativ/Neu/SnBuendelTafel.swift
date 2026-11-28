@@ -26,7 +26,7 @@ final class SnHoerprobe: ObservableObject {
         p.currentTime = vorher ? 0 : zeit
         p.play()
         laeuft = true
-        takt = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+        takt = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, let p = self.vorher ? self.alt : self.spieler else { return }
                 if !self.vorher { self.zeit = p.currentTime }
@@ -307,7 +307,7 @@ struct SnBuendelTafel: View {
 
     @ViewBuilder private func knoepfe(_ a: SenecaStand.Abnahme) -> some View {
         if let w = wartend {
-            TimelineView(.periodic(from: w.um, by: 0.05)) { t in
+            TimelineView(.periodic(from: w.um, by: 0.1)) { t in
                 let frist = stand.regeln?["rueckgaengig_s"] ?? 5
                 let rest = max(0, frist - t.date.timeIntervalSince(w.um))
                 HStack(spacing: 14) {

@@ -482,22 +482,30 @@ final class DiktatDienst: ObservableObject {
                 .sink { [weak self] _ in MainActor.assumeIsolated { self?.erneuereTaste() } }
                 .store(in: &abos)
         }
-        async let modell: Void = waermeVor()
         if einstellungen.an { await rechte.frageErstmals() }
-        await modell
     }
 
     private var abos: Set<AnyCancellable> = []
 
+    private var ladeLauf: Task<Void, Never>?
+
+    /// Modell wird erst gebraucht geladen (erste Aufnahme, erstes Meeting), nicht beim Start. Mehrfach-Aufrufe teilen sich einen Lauf.
     func waermeVor() async {
-        do {
-            try await erkenner.waermeVor()
-            modellBereit = true
-            modellFehler = nil
-        } catch {
-            modellBereit = false
-            modellFehler = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        if modellBereit { return }
+        if let l = ladeLauf { await l.value; return }
+        let l = Task { @MainActor in
+            do {
+                try await self.erkenner.waermeVor()
+                self.modellBereit = true
+                self.modellFehler = nil
+            } catch {
+                self.modellBereit = false
+                self.modellFehler = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
         }
+        ladeLauf = l
+        await l.value
+        ladeLauf = nil
     }
 
     func erneuereTaste() {
@@ -675,6 +683,7 @@ final class DiktatDienst: ObservableObject {
             do {
                 _ = try a.starte()
                 self.aufnahme = a
+                if !self.modellBereit { Task { await self.waermeVor() } }
                 self.aufnahmeBeginn = Date()
                 self.letzterAusschlag = Date()
                 self.zielApp = NSApp.isActive ? nil : DiktatFremdeApp.vorne

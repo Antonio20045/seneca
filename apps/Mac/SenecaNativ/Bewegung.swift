@@ -73,7 +73,7 @@ private struct SatzWeg: ViewModifier {
     var aktiv: Bool
     var richtung: CGFloat
     func body(content: Content) -> some View {
-        content.opacity(aktiv ? 0 : 1).offset(y: aktiv ? 11 * richtung : 0).blur(radius: aktiv ? 3 : 0)
+        content.opacity(aktiv ? 0 : 1).offset(y: aktiv ? 11 * richtung : 0)
     }
 }
 
@@ -103,7 +103,6 @@ struct Erscheint: ViewModifier {
             .opacity(!aktiv || da ? 1 : 0)
             .offset(y: !aktiv || da ? 0 : art.abstand)
             .scaleEffect(!aktiv || da ? 1 : art.groesse)
-            .blur(radius: !aktiv || da ? 0 : art.unschaerfe)
             .onAppear { if aktiv { withAnimation(art.kurve.delay(verzoegerung)) { da = true } } }
     }
 }
@@ -148,7 +147,6 @@ struct KernRein: ViewModifier {
             content
                 .opacity(da ? 1 : 0)
                 .offset(y: da ? 0 : 9)
-                .blur(radius: da ? 0 : 6)
                 .onAppear { withAnimation(Kurve.ease(dauer).delay(verzoegerung)) { da = true } }
         } else {
             content
@@ -163,7 +161,6 @@ struct SpurLandet: ViewModifier {
         content
             .opacity(!aktiv || da ? 1 : 0)
             .scaleEffect(!aktiv || da ? 1 : 0.94)
-            .blur(radius: !aktiv || da ? 0 : 5)
             .onAppear { if aktiv { withAnimation(Kurve.ease(0.75)) { da = true } } }
     }
 }

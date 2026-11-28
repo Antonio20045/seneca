@@ -246,7 +246,10 @@ final class SenecaStore: ObservableObject {
 
     var aufPraesenz: (([[String: Any]]) -> Void)?
 
+    var aufSitzungenGeaendert: (() -> Void)?
+
     private func gatewayEreignis(_ name: String, _ payload: [String: Any]) {
+        if name == "sessions.changed" { aufSitzungenGeaendert?() }
         if name == "presence" { aufPraesenz?(payload["presence"] as? [[String: Any]] ?? []) }
         guard ["chat", "session.tool", "session.message"].contains(name), matchesSession(payload) else { return }
         receiveSessionEvent(name, payload)

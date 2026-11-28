@@ -598,7 +598,7 @@ struct SnTonKachel: View {
     private static let balken: [CGFloat] = [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 6, 14, 18, 10, 8, 12, 16, 6, 10, 14]
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.2)) { _ in
+        TimelineView(.animation(minimumInterval: 0.2, paused: spieler?.isPlaying != true)) { _ in
             let anteil = dauer > 0 ? (spieler?.currentTime ?? 0) / dauer : 0
             HStack(spacing: 12) {
                 Button {

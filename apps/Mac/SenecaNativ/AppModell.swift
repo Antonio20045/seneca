@@ -330,6 +330,7 @@ final class AppModell: ObservableObject {
             uebersicht.verdrahte(rufe: { [store] fn, p, t in try await store.rufe(fn, params: p, timeout: t) }, verbunden: { [store] in store.isConnected })
             installiereTasten()
             store.aufPraesenz = { SnKopplung.gemeinsam.praesenz($0) }
+            store.aufSitzungenGeaendert = { [weak self] in self?.uebersicht.sitzungenGeaendert() }
             modelle.verdrahte(rufe: { [store] fn, p, t in try await store.rufe(fn, params: p, timeout: t) }, verbunden: { [store] in store.isConnected })
             gegenueber.stelleWiederHer()
             if MacPfade.profil == .echt { Sensor.gemeinsam.starte(rufe: { [store] fn, p in try await store.rufe(fn, params: p) }) }

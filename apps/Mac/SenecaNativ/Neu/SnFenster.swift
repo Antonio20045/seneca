@@ -211,8 +211,6 @@ struct SnFensterKarte: View {
         .shadow(color: Color(hex: 0x020816, deckkraft: 0.7), radius: 36, y: 34)
         .opacity(offen ? 1 : 0)
         .animation(offen ? Kurve.sn(0.45) : Kurve.sn(0.3), value: offen)
-        .blur(radius: offen || ruhig ? 0 : 10)
-        .animation(offen ? Kurve.sn(0.45) : Kurve.sn(0.3), value: offen)
         .modifier(SnWachsen(s: offen || ruhig ? 1 : 0.88, anker: anker))
         .animation(offen ? Kurve.snFeder : Kurve.sn(0.35), value: offen)
         .accessibilityElement(children: .contain)
@@ -476,7 +474,6 @@ struct SnHeuteMitFenster: View {
                 }
                     .opacity(fenster.offen ? 0.4 : getrennt ? 0.55 : 1)
                     .disabled(getrennt)
-                    .blur(radius: fenster.offen && !ruhig ? 6 : 0)
                     .scaleEffect(fenster.offen && !ruhig ? 0.985 : 1, anchor: UnitPoint(x: 0.5, y: 0.4))
                     .animation(ruhig ? .easeOut(duration: 0.2) : Kurve.sn(0.55), value: fenster.offen)
                     .allowsHitTesting(!fenster.offen)
@@ -584,7 +581,7 @@ struct SnStartZeilen: View {
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1)).padding(.top, 70)
             } else if !verbunden, self.stand != nil {
                 HStack(spacing: 12) {
-                    TimelineView(.animation) { z in
+                    TimelineView(.animation(minimumInterval: 1.0 / 20)) { z in
                         let p = z.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4
                         Capsule().fill(Color.white.opacity(0.12)).frame(width: 120, height: 2).overlay(alignment: .leading) { Capsule().fill(TafelFarbe.himmel).frame(width: 50, height: 2).offset(x: 70 * p) }
                     }.frame(width: 120, height: 2)

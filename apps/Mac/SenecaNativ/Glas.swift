@@ -51,7 +51,7 @@ struct GlasTief<S: InsettableShape>: ViewModifier {
             }
             .background {
                 form.fill(Color.black.opacity(hover ? 0.5 : 0.38))
-                    .blur(radius: hover ? 30 : 24).offset(y: hover ? 18 : 14)
+                    .blur(radius: 18).offset(y: hover ? 18 : 14)
                     .mask { Rectangle().padding(-120).overlay { form.fill(Color.black).blendMode(.destinationOut) }.compositingGroup() }
                     .allowsHitTesting(false)
             }
