@@ -80,7 +80,6 @@ const ARTEN: Record<string, (db: Register, h: Handlung) => string> = {
   "auftrag.verwerfen": auftrag("verworfen"),
   "auftrag.anhalten": auftrag("geparkt"),
   "auftrag.fortsetzen": auftrag("bereit", () => ({ naechster_anlass: uhr.jetzt() })),
-  "kostenrahmen.erhoehen": ja((db, h) => auftragSetzen(db, String(h.ziel), { kostenrahmen_cent: Number(h.wert) }, "Rahmen von Antonio gesetzt.")),
   "todo.anlegen": todo("anlegen"),
   "todo.aendern": todo("aendern"),
   "todo.erledigt": todo("erledigt"),

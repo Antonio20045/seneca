@@ -29,25 +29,21 @@ test("PF12 ruhender Mitarbeiter wird nie geweckt und wacht nach dem Ende von sel
   assert.equal(hole(p.db, "auftrag", a).zustand, "laeuft");
 });
 
-test("PF12 Rahmen überschritten: genau eine Frage, nur dieser Auftrag hält", async () => {
+test("PF12 Hohe Kosten halten nichts an: keine Kostenfrage, der Auftrag läuft weiter", async () => {
   const p = ladePlugin();
   um("09:00");
   const teuer = auftragVonAntonio(p.db, "Teure Recherche");
-  const billig = auftragVonAntonio(p.db, "Kleine Sache");
   spaeter(6000);
   await faelligeAuftraegeJob(p.db, p.starte);
-  for (const [a, tokens] of [[teuer, 40000], [billig, 0]] as const) {
-    const sitzung = String(laeufe(p.db, a)[0].sitzung);
-    await p.werkzeug("seneca_fortschreiben", sitzung, "produkt", { letzter_stand: "halb", naechster_schritt: "weiter", ergebnis: "weiter" });
-    p.ende(sitzung, tokens);
-  }
+  const sitzung = String(laeufe(p.db, teuer)[0].sitzung);
+  await p.werkzeug("seneca_fortschreiben", sitzung, "produkt", { letzter_stand: "halb", naechster_schritt: "weiter", ergebnis: "weiter" });
+  p.ende(sitzung, 4000000);
+  assert.ok(Number(laeufe(p.db, teuer)[0].kosten_cent) > 1000);
   await faelligeAuftraegeJob(p.db, p.starte);
   await faelligeAuftraegeJob(p.db, p.starte);
-  assert.equal(fragen(p.db, "offen").filter((f) => f.auftrag_id === teuer).length, 1);
-  assert.match(String(fragen(p.db, "offen")[0].text), /0,50 €/);
-  assert.equal(laeufe(p.db, teuer).length, 1);
-  assert.equal(hole(p.db, "auftrag", teuer).zustand, "wartet");
-  assert.equal(hole(p.db, "auftrag", billig).zustand, "laeuft");
+  assert.equal(fragen(p.db, "offen").length, 0);
+  assert.equal(hole(p.db, "auftrag", teuer).zustand, "laeuft");
+  assert.equal(laeufe(p.db, teuer).length, 2);
 });
 
 test("PF12 Start zweimal gleich abgelehnt: Befund und eine Frage statt Schleife, Neu versuchen startet sofort", async () => {

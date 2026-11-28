@@ -17,7 +17,7 @@ test("PF01 Abendauftrag: Wortlaut in jedem Lauf, Teil 2 ohne Eingabe, ohne Stand
   const r = await p.werkzeug("seneca_auftrag", "agent:seneca:main", "seneca", {
     art: "auftrag", nachricht_kennung: "m1", wortlaut: WORTLAUT, an: "produkt", ziel: "Fehlendes umgesetzt", abnahme: "Liste mit Belegen", schaetzung_min: 60,
   });
-  assert.match(r.satz, /1,20 €/);
+  assert.match(r.satz, /Notiert/);
   const id = r.auftrag_id;
   assert.equal(hole(p.db, "auftrag", id).quelle, "du");
   spaeter(6000);

@@ -11,8 +11,6 @@ befugnisse:
   werkzeuge: [exec, browser]
   ablage_schreiben: []
   live_nur_mit_ja: true
-budget:
-  eigene_auftraege_woche_cent: 300
 modellstufen:
   standard: sonnet
   arbeitsarten: { mechanisch: haiku, pruefen: sonnet }

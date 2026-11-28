@@ -109,7 +109,7 @@ function verbrauchtAls(db: Register, kennung: string): string | undefined {
   return z ? (z.art === "auftrag.angelegt" ? "auftrag" : "antwort") : undefined;
 }
 
-export function auftragAnlegen(db: Register, a: NeuerAuftrag, zusatz: object = {}): { id: string; kostenrahmen_cent: number } {
+export function auftragAnlegen(db: Register, a: NeuerAuftrag, zusatz: object = {}): { id: string } {
   return schritt(db, () => {
     const fehlt = (["wortlaut", "ziel", "abnahme", "verantwortlich", "arbeitsart", "bereich"] as const).filter((f) => !a[f]);
     if (fehlt.length) throw new Error(`Auftrag: ${fehlt.join(", ")} fehlt`);
@@ -120,16 +120,15 @@ export function auftragAnlegen(db: Register, a: NeuerAuftrag, zusatz: object = {
     regel("auftrag", NEU, zustand);
     const id = neueId();
     const t = uhr.jetzt();
-    const rahmen = a.schaetzung_min ? Math.round(a.schaetzung_min * regelZahl("cent_je_minute")) : regelZahl("kostenrahmen_standard_cent");
     const { art, nachricht, pruefer_noetig, ...rest } = a;
     einfuegen(db, "auftrag", {
       ...rest, eltern_id: a.eltern_id ?? null, projekt: a.projekt ?? null, schaetzung_min: a.schaetzung_min ?? null, frist: a.frist ?? null,
-      id, zustand, pruefer_noetig: pruefer_noetig ? 1 : 0, kostenrahmen_cent: rahmen, anlass: "neu", erstellt: t, geaendert: t,
+      id, zustand, pruefer_noetig: pruefer_noetig ? 1 : 0, kostenrahmen_cent: 0, anlass: "neu", erstellt: t, geaendert: t,
       naechster_anlass: a.naechster_anlass ?? (zustand === "bereit" ? t + regelMs("rueckgaengig_s") : null),
     });
     ereignis(db, { art: "auftrag.angelegt", wer: a.auftraggeber, auftrag_id: id, schluessel: nachricht?.kennung, satz: a.titel,
       daten: { art, quelle: a.quelle, eltern_id: a.eltern_id, zustand, ...zusatz } });
-    return { id, kostenrahmen_cent: rahmen };
+    return { id };
   });
 }
 

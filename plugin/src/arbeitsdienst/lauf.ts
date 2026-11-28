@@ -1,10 +1,10 @@
 import { aktiveLaeufe, ereignisse, hole, kinder, kostenSeit, laeufe, laufZurSitzung, uhr, wert, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { auftragAnlegen, auftragSetzen, befund, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, wertSetzen, type NeueFrage } from "../register/schreiben.ts";
+import { auftragAnlegen, auftragSetzen, befund, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, type NeueFrage } from "../register/schreiben.ts";
 import { naechsteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { bauregeln, mandat, mitarbeiter, rolle } from "../team.ts";
 import { aboReihenfolge, limitMerken } from "./abo.ts";
-import { euro, kostenCent, rahmen, wochenbeginn, wocheSchonGefragt } from "./kosten.ts";
+import { euro, kostenCent } from "./kosten.ts";
 import { waehle } from "./modell.ts";
 import { knoten } from "./rechenknoten.ts";
 import { nachfassen, rundgangSicht, rundgangVorbereiten } from "./rundgang.ts";
@@ -40,26 +40,6 @@ export function zurueckMitWartezeit(db: Register, a: Zeile, anlass: string): voi
   else uebergang(db, "auftrag", String(a.id), "bereit", anlass, felder);
 }
 
-function rahmenFrage(db: Register, a: Zeile, art: "auftrag" | "woche", jetzt: number): string {
-  const wer = String(a.verantwortlich), id = String(a.id);
-  if (art === "woche" && wocheSchonGefragt(db, wer, jetzt)) {
-    auftragSetzen(db, id, { naechster_anlass: wochenbeginn(jetzt, 1) }, "Wochenbudget erreicht.");
-    return "rahmen";
-  }
-  const verbraucht = kostenSeit(db, art === "woche" ? wochenbeginn(jetzt) : 0, art === "woche" ? { mitarbeiter: wer } : { auftrag_id: id });
-  const neu = Number(a.kostenrahmen_cent) * 2;
-  const frage = frageStellen(db, {
-    auftrag_id: id, von: "arbeitsdienst:kostenrahmen", art: "auswahl",
-    text: art === "woche" ? `Das Wochenbudget von ${wer} ist erreicht. Weitermachen?` : `Rahmen von ${euro(Number(a.kostenrahmen_cent))} erreicht. Weitermachen bis ${euro(neu)}?`,
-    was_passiert_ist: `„${a.titel}“ hat bisher ${euro(verbraucht)} gekostet.`, wenn_nichts: "Der Auftrag ruht, bis du antwortest.",
-    empfehlung: "Weitermachen, wenn das Ergebnis dir das wert ist.",
-    optionen: [{ wert: "weiter", text: `Weiter bis ${euro(neu)}`, folge: "Die Arbeit geht weiter." }, { wert: "anhalten", text: "Anhalten", folge: "Der Auftrag wird geparkt." }],
-  });
-  uebergang(db, "auftrag", id, "wartet", "kostenrahmen", { wartet_auf: `frage:${frage}`, folge: "Der Auftrag ruht.", naechster_anlass: jetzt + regelMs("rahmen_nachfassen_h") });
-  if (art === "woche") wertSetzen(db, `rahmen_woche:${wer}`, String(wochenbeginn(jetzt)), "arbeitsdienst");
-  return "rahmen";
-}
-
 function startFrage(db: Register, a: Zeile, grund: string): void {
   const id = String(a.id);
   befund(db, { art: "fehler", auftrag_id: id, satz: `${a.verantwortlich} startet nicht, zweimal gleich abgelehnt. ${grund}` });
@@ -80,8 +60,6 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
     return "ruht";
   }
   const m = mandat(wer);
-  const r = rahmen(db, a, m, jetzt);
-  if (r !== "frei") return rahmenFrage(db, a, r, jetzt);
   if (aktiveLaeufe(db).length >= regelZahl("parallel_max")) return "voll";
   const abos = aboReihenfolge(db, jetzt);
   if (!abos.length) return "abos";
@@ -147,7 +125,7 @@ export function kontext(db: Register, sitzung: string, skill: SkillLeser): strin
     [[...ereignisse(db, { art: "befund", auftrag_id: String(a.id), grenze: regelZahl("kontext_befunde") }), ...ereignisse(db, { art: "entscheidung", auftrag_id: String(a.id), grenze: regelZahl("kontext_befunde") })]
       .sort((x, y) => Number(y.nr) - Number(x.nr)).slice(0, regelZahl("kontext_befunde"))
       .map((b) => b.art === "befund" ? `Befund: ${b.satz}` : `Antonio (${b.geraet}, Kennung ${b.schluessel}): „${b.satz}“. Gilt das über diesen Auftrag hinaus, rufe seneca_lernen mit dieser Kennung auf.`).join("\n"), true],
-    [`Kosten: ${euro(verbraucht)} von ${euro(Number(a.kostenrahmen_cent))}. Stufe ${l.stufe}.`, false],
+    [`Kosten: ${euro(verbraucht)}. Stufe ${l.stufe}.`, false],
   ];
   const liste = teile.filter(([t]) => t);
   const kuerzbar = () => liste.filter(([, fest]) => !fest).reduce((n, [t]) => n + t.length, 0);
@@ -200,11 +178,11 @@ export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: str
     const id = vorschlagAnlegen(db, { ...felder, herkunft: p.herkunft ?? `mitarbeiter:${ctx.agent}`, frage: { text: `${felder.titel.replace(/[\s.!?:…]+$/u, "")}?`, was_passiert_ist: felder.wortlaut, empfehlung: felder.ziel, frist: p.frist }, wirkung: p.termin ? { termin: p.termin } : undefined });
     return { auftrag_id: id, satz: "Vorschlag liegt bei Antonio." };
   }
-  const { id, kostenrahmen_cent } = auftragAnlegen(db, {
+  const { id } = auftragAnlegen(db, {
     ...felder, art: p.art, quelle: { auftrag: "du", unterauftrag: "kollege", idee: "eigene_idee", eigener: "eigene_idee" }[p.art],
     nachricht: n && p.art === "auftrag" ? { kennung: n.kennung, text: n.text } : undefined,
   }, { sitzung: ctx.sitzung });
-  const satz = p.schaetzung_min ? `Notiert. ${verantwortlich} kümmert sich, etwa ${euro(kostenrahmen_cent)}.` : `Notiert. ${verantwortlich} kümmert sich, Rahmen ${euro(kostenrahmen_cent)}.`;
+  const satz = `Notiert. ${verantwortlich} kümmert sich.`;
   return { auftrag_id: id, satz };
 }
 

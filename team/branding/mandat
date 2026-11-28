@@ -14,8 +14,6 @@ befugnisse:
   werkzeuge: [browser]
   ablage_schreiben: [Sundartha/Branding]
   live_nur_mit_ja: true
-budget:
-  eigene_auftraege_woche_cent: 300
 modellstufen:
   standard: sonnet
   arbeitsarten: { mechanisch: haiku, zusammenfassen: lokal, recherche: sonnet, synthese: opus }

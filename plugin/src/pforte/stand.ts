@@ -127,7 +127,7 @@ function arbeitSicht(db: Register, l: Zeile, name: string, tagBeginn: number, je
     heute: heuteSaetze(db, name, tagBeginn),
     protokoll: werkzeuge.slice(-regelZahl("team_protokoll")).map((e) => ({ um: e.zeit, werkzeug: daten(e).werkzeug, satz: e.satz, ms: daten(e).ms })),
     zahlen: [`${dauer} Min Dauer`, `${schritte.length} Schritte`, `${(Number(l.tokens_ein ?? 0) + Number(l.tokens_aus ?? 0)).toLocaleString("de-DE").replace(/\./g, " ")} Tokens`,
-      `${cent(Number(l.kosten_cent ?? 0))} von ${cent(Number(a.kostenrahmen_cent))}`],
+      `${cent(Number(l.kosten_cent ?? 0))}`],
     dateien: [...new Set(werkzeuge.filter((e) => /write|edit/i.test(daten(e).werkzeug)).map((e) => String(e.satz).split("/").at(-1)))],
   };
 }

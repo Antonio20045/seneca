@@ -33,9 +33,6 @@ diktat_stille_ende_s 60 app
 mitteilung_sammeln_ab 2 app
 parallel_max 2 zu_messen
 ruht_pruefen_h 1
-kostenrahmen_standard_cent 50 zu_messen
-cent_je_minute 2 zu_messen
-rahmen_nachfassen_h 24
 pruefung_nachfassen_h 4
 abos anthropic:antonio,anthropic:sundartha,anthropic:regius
 abo_limit_start_tokens 50000000 zu_messen

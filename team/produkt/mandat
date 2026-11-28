@@ -14,8 +14,6 @@ befugnisse:
   werkzeuge: [exec, browser, mcp:zoho-mail]
   ablage_schreiben: [Sundartha]
   live_nur_mit_ja: true
-budget:
-  eigene_auftraege_woche_cent: 300
 modellstufen:
   standard: sonnet
   arbeitsarten: { mechanisch: haiku, zusammenfassen: lokal, bauen: sonnet, steuern: opus, browser: { stufe: sonnet, ort: rechenknoten } }
