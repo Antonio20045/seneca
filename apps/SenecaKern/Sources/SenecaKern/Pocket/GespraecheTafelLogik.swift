@@ -8,6 +8,18 @@ enum GespraecheTafelLogik {
         var hervor = false
     }
 
+    static func frageOrte(antworten: [(id: String, ts: Double?)], fragen: [SenecaStand.Frage], zeilen: [Double?]) -> (an: [String: [SenecaStand.Frage]], lose: [Int: [SenecaStand.Frage]]) {
+        var an: [String: [SenecaStand.Frage]] = [:], lose: [Int: [SenecaStand.Frage]] = [:]
+        for f in fragen.sorted(by: { ($0.seit ?? .infinity) < ($1.seit ?? .infinity) }) {
+            guard let s = f.seit else { lose[zeilen.count - 1, default: []].append(f); continue }
+            let naechste = antworten.compactMap { a in a.ts.map { (a.id, abs($0 - s)) } }.filter { $0.1 <= 300_000 }.min { $0.1 < $1.1 }
+            if let n = naechste { an[n.0, default: []].append(f); continue }
+            let i = zeilen.lastIndex { ($0 ?? -.infinity) <= s } ?? -1
+            lose[i, default: []].append(f)
+        }
+        return (an, lose)
+    }
+
     static func fragen(_ s: SenecaStand, von name: String) -> [SenecaStand.Frage] {
         s.offeneFragen.filter { $0.von == name }
     }

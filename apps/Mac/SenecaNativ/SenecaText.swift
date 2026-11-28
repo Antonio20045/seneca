@@ -239,7 +239,9 @@ enum AppActions {
 }
 
 enum SenecaLinkOeffnen {
+    nonisolated(unsafe) static var probe: ((URL) -> Void)?
     static func oeffne(_ url: URL) {
+        if let probe { probe(url); return }
         if let pfad = MDLink.dateiPfad(aus: url) { AppActions.dateiOeffnen(pfad) }
         else { NSWorkspace.shared.open(url) }
     }

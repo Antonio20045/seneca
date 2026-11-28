@@ -47,6 +47,10 @@ struct SnGespraechLeiste: View {
     }
 
     private func eintrag(id: String, name: String, zeilen: [GL.Zeile], punkt: GL.Punkt?, hilfe: String? = nil) -> some View {
+        eintragKern(id: id, name: name, zeilen: zeilen, punkt: punkt, hilfe: hilfe).snProbeOrt("team-\(id)")
+    }
+
+    private func eintragKern(id: String, name: String, zeilen: [GL.Zeile], punkt: GL.Punkt?, hilfe: String? = nil) -> some View {
         let gewaehlt = id == aktiv
         return Button { waehle(id) } label: {
             HStack(alignment: .top, spacing: 12) {
@@ -165,69 +169,6 @@ struct SnGespraechRand: View {
     }
 }
 
-struct SnGespraechFrage: View {
-    var frage: SenecaStand.Frage
-    var fokus: Bool
-    var antworte: (String) -> Void
-    var mehr: () -> Void = {}
-    @State private var bericht = false
-
-    var body: some View {
-        let haupt = frage.optionen?.first { $0.wert == frage.empfehlung } ?? frage.optionen?.first
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(fokus ? "BRAUCHT DICH · NACH DEINEM FOKUS" : "BRAUCHT DICH").foregroundStyle(TafelFarbe.bernstein)
-                Spacer()
-                Text("\((frage.von ?? "").uppercased()) · \(frage.seit.map { HeuteTafelLogik.uhr($0) } ?? "")").foregroundStyle(TafelFarbe.leise)
-            }
-            .font(Schrift.mono(11)).kerning(1)
-            let u = GL.ueberschrift(frage.text, gross: 30)
-            Text(klar: frage.text).font(Schrift.serif(u.groesse)).lineHeight(.exact(points: u.zeile)).foregroundStyle(Color.white).fixedSize(horizontal: false, vertical: true)
-            if let k = frage.kontext?.worum, !k.isEmpty {
-                Text(klar: k).font(Schrift.grotesk(15)).lineHeight(.exact(points: 23)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 10) {
-                if let u = frage.adresse { SnOeffnenKnopf(url: u) }
-                if let h = haupt, GL.langesEtikett(h.knopf ?? h.text ?? "") { Button("Antworten", action: mehr).buttonStyle(SnTafelKnopf(groesse: 14)) }
-                else if let h = haupt { Button(h.knopf ?? h.text ?? "Ja") { antworte(h.wert ?? "ja") }.buttonStyle(SnTafelKnopf(groesse: 14)) }
-                Button("Später") { antworte("spaeter") }.buttonStyle(SnTafelKnopf(art: .rand, groesse: 14))
-                Button("Mehr", action: mehr).buttonStyle(SnTafelKnopf(art: .leise, groesse: 14))
-            }
-            .padding(.top, 2)
-            if let l = frage.checkliste, !l.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(l, id: \.text) { p in
-                        HStack(spacing: 10) {
-                            Text(p.fertig ? "✓" : "○").foregroundStyle(p.fertig ? TafelFarbe.gruen : TafelFarbe.leise)
-                            Text(p.text).foregroundStyle(p.fertig ? TafelFarbe.text : TafelFarbe.zweit)
-                        }
-                    }
-                }
-                .font(Schrift.grotesk(14)).lineHeight(.exact(points: 21))
-                .padding(.top, 14).frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }.padding(.top, 6)
-            }
-            if let b = frage.bericht {
-                Button { withAnimation(Kurve.sn(0.25)) { bericht.toggle() } } label: {
-                    HStack(spacing: 22) {
-                        Text((bericht ? "▾ " : "▸ ") + "Ganzer Bericht").font(Schrift.grotesk(13))
-                        Text(b.satz).font(Schrift.mono(12))
-                    }
-                    .foregroundStyle(TafelFarbe.leise).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                if bericht {
-                    Text(b.text).font(Schrift.grotesk(14)).lineHeight(.exact(points: 21)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                    if let l = b.beleg, let u = URL(string: l) { Link(l, destination: u).font(Schrift.mono(12)).foregroundStyle(TafelFarbe.himmel) }
-                }
-            }
-        }
-        .padding(.horizontal, 26).padding(.vertical, 24)
-        .background(RoundedRectangle(cornerRadius: 22).fill(Color.white.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(TafelFarbe.bernstein.opacity(0.28), lineWidth: 1))
-    }
-}
-
 struct SnGespraechLauf: View {
     var mitglied: SenecaStand.Mitglied
     var body: some View {
@@ -272,17 +213,10 @@ struct SnGespraecheBild: View {
             ZStack(alignment: .topLeading) {
                 SnGespraechLeiste(stand: stand, aktiv: agent, waehle: { _ in }, neu: {}, fragt: f).padding(.leading, 40).padding(.top, 108).padding(.bottom, 40).frame(height: g.size.height, alignment: .top)
                 VStack(alignment: .leading, spacing: mehr ? 16 : 26) {
-                    if let f {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text(GL.mehrSeite(f, stand)).font(Schrift.mono(11, .medium)).kerning(1.3).foregroundStyle(TafelFarbe.leise)
-                            SnFrageMehr(frage: f, stand: stand)
-                            SnFrageMehrKnoepfe(frage: f, stand: stand, antworte: { _ in }, zuruecknehmen: {}, andereZeit: {})
-                        }
-                    }
                     ForEach(zuege) { z in
-                        ZugView(zug: z, lauf: nil, frisch: nil, zustand: nil, neu: false, name: mehr ? (m?.name ?? "") : "Seneca", gross: !mehr,
+                        SnWortwechsel(zug: z, name: mehr ? (m?.name ?? "") : "Seneca",
                                 quittung: VerlaufLogik.quittung(stand, sitzung: "agent:\(agent):main", von: z.startTs, bis: zuege.last(where: { $0.startTs != nil && $0.id != z.id && ($0.startTs ?? 0) > (z.startTs ?? 0) })?.startTs),
-                                alt: z.startTs != nil && z.id != zuege.last(where: { $0.startTs != nil })?.id, erneut: {}).fixedSize(horizontal: false, vertical: true)
+                                erneut: {}, fragen: z.id == zuege.last?.id ? SnChatSeite.fragen(stand, name: m?.name ?? "Seneca") : []).fixedSize(horizontal: false, vertical: true)
                     }
                     if let f, let h = GL.gehaltenSatz(f, stand) {
                         HStack(alignment: .firstTextBaseline, spacing: 14) {
@@ -290,9 +224,7 @@ struct SnGespraecheBild: View {
                             Text(h.satz).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise)
                         }
                     }
-                    if let f { Spacer(minLength: 0); SnFrageMehrFuss(frage: f) { _ in }.padding(.leading, 1).padding(.bottom, 14) }
                     if let m, agent != Hauptagent.id, !mehr {
-                        ForEach(GL.fragen(stand, von: m.name)) { f in SnGespraechFrage(frage: f, fokus: stand.ruhe?.grund == "fokus", antworte: { _ in }) }
                         if m.zustand == "arbeitet" { SnGespraechLauf(mitglied: m) }
                     }
                 }

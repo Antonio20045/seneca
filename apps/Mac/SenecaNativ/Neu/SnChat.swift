@@ -219,6 +219,11 @@ struct SnChatSeite: View {
     private var stand: SenecaStand? { modell.store.stand }
     private var mitglied: SenecaStand.Mitglied? { stand?.team?.first { $0.id == agent } }
     private var mehrFrage: SenecaStand.Frage? { Self.mehrFrage(stand, agent: agent, id: modell.mehrFrage) }
+    private var fragen: [SenecaStand.Frage] { stand.map { Self.fragen($0, name: mitglied?.name ?? gegenueber.name) } ?? [] }
+
+    static func fragen(_ s: SenecaStand, name: String) -> [SenecaStand.Frage] {
+        s.alleFragen.filter { $0.von == name && ($0.antwort == nil || ($0.antwort?.zeit ?? 0) > s.jetzt - 600_000) }
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -231,38 +236,21 @@ struct SnChatSeite: View {
                     .padding(.leading, 40).padding(.top, 108).padding(.bottom, 40).frame(height: g.size.height, alignment: .top)
                 VStack(alignment: .leading, spacing: 24) {
                     if !store.isConnected { SnNichtErreichbar { await modell.verbinde() } }
-                    VerlaufView(verlauf: chat.speicher, chat: chat, lauf: laufKopf, name: gegenueber.name,
-                                leerSatz: leerSatz, hinweis: steuerung.hinweis, gesendet: steuerung.gesendet, erneut: { steuerung.sende($0) },
-                                stand: stand, agent: agent, neuLaden: neuLaden,
-                                zuruecklegen: { z in modell.store.handle("termin.zuruecklegen", ziel: z.uid, wert: ["start": .zahl(z.start), "ende": .zahl(z.ende)]) },
-                                bearbeiten: { steuerung.eingabe = $0; steuerung.fokussiere() },
-                                vorschlag: { merken in
-                                    if merken, let v = stand?.todo_vorschlag { modell.store.handle("todo.anlegen", ziel: nil, wert: ["titel": .text(v.titel)].merging(v.bereich.map { ["bereich": .text($0)] } ?? [:]) { a, _ in a }) }
-                                    modell.store.handle("todo.vorschlag_weg", ziel: nil, wert: [:])
-                                }, oben: stand.flatMap { s in mehrFrage.map { SnFrageMehr(frage: $0, stand: s) } },
-                                fragenOben: stand.map { s in istSeneca ? [] : GL.fragen(s, von: mitglied?.name ?? "").filter { $0.id != mehrFrage?.id } } ?? [],
-                                fokus: stand?.ruhe?.grund == "fokus", antworte: { modell.store.antworte(frage: $0, wahl: $1) }, mehr: { modell.mehrFrage = $0 })
+                    SnVerlauf(verlauf: chat.speicher, chat: chat, lauf: laufKopf, name: gegenueber.name, leerSatz: leerSatz, hinweis: steuerung.hinweis,
+                              gesendet: steuerung.gesendet, erneut: { steuerung.sende($0) }, stand: stand, agent: agent, fragen: fragen, markiert: mehrFrage?.id,
+                              tun: SnFrageTun(antworte: { modell.store.antworte(frage: $0, wahl: $1) }, zuruecknehmen: { modell.store.handle("rueckgaengig", ziel: $0) },
+                                              mehr: { modell.mehrFrage = $0 }),
+                              neuLaden: neuLaden,
+                              zuruecklegen: { z in modell.store.handle("termin.zuruecklegen", ziel: z.uid, wert: ["start": .zahl(z.start), "ende": .zahl(z.ende)]) },
+                              bearbeiten: { steuerung.eingabe = $0; steuerung.fokussiere() },
+                              vorschlag: { merken in
+                                  if merken, let v = stand?.todo_vorschlag { modell.store.handle("todo.anlegen", ziel: nil, wert: ["titel": .text(v.titel)].merging(v.bereich.map { ["bereich": .text($0)] } ?? [:]) { a, _ in a }) }
+                                  modell.store.handle("todo.vorschlag_weg", ziel: nil, wert: [:])
+                              })
                         .equatable()
                         .verlaufRein()
                         .layoutPriority(1)
-                    if let s = stand, !istSeneca {
-                        if let f = mehrFrage, let g = GL.gehaltenSatz(f, s) {
-                            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                                Text(HeuteTafelLogik.uhr(g.um)).font(Schrift.mono(11)).foregroundStyle(TafelFarbe.aus).frame(width: 52, alignment: .leading)
-                                Text(g.satz).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise)
-                            }
-                        }
-                        if let m = mitglied, m.zustand == "arbeitet", !GL.fragen(s, von: m.name).isEmpty { SnGespraechLauf(mitglied: m) }
-                        else if let m = mitglied, let st = GL.station(s, m) {
-                            SnAuftragKarte(station: st, ansehen: { modell.teamOffen = true; modell.gehe(Route.heute) }, anstupsen: { steuerung.sende("Wo hängst du gerade?") })
-                        }
-                    }
-                    if let s = stand, let f = mehrFrage {
-                        SnFrageMehrKnoepfe(frage: f, stand: s, antworte: { modell.store.antworte(frage: f.id, wahl: $0) }, zuruecknehmen: { modell.store.handle("rueckgaengig", ziel: f.id) },
-                                           andereZeit: { steuerung.eingabe = "Andere Zeit: "; steuerung.fokussiere() })
-                            .id(f.id)
-                        SnFrageMehrFuss(frage: f) { steuerung.sende($0) }
-                    }
+                    if live == nil, let m = mitglied, !istSeneca, m.zustand == "arbeitet" { SnGespraechLauf(mitglied: m).transition(.opacity) }
                 }
                 .frame(width: breite).padding(.leading, links).padding(.top, 92).padding(.bottom, SnDock.freiraum).frame(height: g.size.height)
                 if rand > 0 {

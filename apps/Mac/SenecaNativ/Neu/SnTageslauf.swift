@@ -98,7 +98,7 @@ enum HeuteBild {
             }
             .frame(width: breite, height: hoehe)
             .preferredColorScheme(.dark)
-            let fenster = NSWindow(contentRect: NSRect(x: 0, y: 0, width: breite, height: hoehe), styleMask: env["SENECA_HEUTE_ABLAUF"] == nil && env["SENECA_ABNAHME"] == nil ? [.borderless] : [.titled], backing: .buffered, defer: true)
+            let fenster = NSWindow(contentRect: NSRect(x: 0, y: 0, width: breite, height: hoehe), styleMask: env["SENECA_HEUTE_ABLAUF"] == nil && env["SENECA_ABNAHME"] == nil && env["SENECA_CHAT_ABLAUF"] == nil ? [.borderless] : [.titled], backing: .buffered, defer: true)
             let host = NSHostingView(rootView: seite)
             fenster.contentView = host
             for _ in 0..<50 { try? await Task.sleep(for: .milliseconds(50)); host.layoutSubtreeIfNeeded(); CATransaction.flush() }
