@@ -236,4 +236,4 @@ bahnen_max 5
 bahnen_mac_max 8
 bahnen_mac_min 10
 bahnen_mac_ordner /home/ubuntu/Developer/openclaw-mac/cloud
-bahnen_alt_tage 3
+bahnen_alt_tage 2

@@ -36,7 +36,7 @@ enum SnStandLogik {
         teile.compactMap { t in t.1.map { "\(t.0) \(kurz($0, jetzt))" } ?? (t.0.contains(" ") ? t.0 : nil) }
     }
 
-    static func bahnWort(_ b: SenecaStand.Uebersicht.Bahn) -> String { b.phase == "wartet-pr" ? "wartet auf \(b.auf ?? "einen anderen PR")" : phasen[b.phase] ?? b.phase }
+    static func bahnWort(_ b: SenecaStand.Uebersicht.Bahn) -> String { b.phase == "wartet-pr" ? "wartet auf \(b.auf ?? "einen anderen PR")" : b.phase == "halt" ? "wartet auf den Neustart" : phasen[b.phase] ?? b.phase }
 
     static func zeilen(_ s: SenecaStand) -> [SnStandZeile] {
         let team = s.team ?? [], u = s.uebersicht, j = s.jetzt
@@ -244,7 +244,8 @@ enum SnStandProbe {
         }
         func punkt(_ id: String) -> CGPoint? { snProbeOrte[id].map { CGPoint(x: $0.midX, y: $0.midY) } }
         func hole(_ id: String) async -> CGPoint? {
-            for _ in 0..<10 { if let q = punkt(id), q.y > 60, q.y < host.bounds.height - 60 { return q }; await SnBedienProbe.wisch(f, dx: 0, dy: -260) }
+            func rolle(_ v: NSView) -> NSScrollView? { (v as? NSScrollView).flatMap { $0.documentView.map { $0.frame.height > host.bounds.height } == true ? $0 : nil } ?? v.subviews.lazy.compactMap(rolle).first }
+            for _ in 0..<30 { if let q = punkt(id), q.y > 60, q.y < host.bounds.height - 60 { return q }; if let sv = rolle(host) { let c = sv.contentView; c.scroll(to: NSPoint(x: 0, y: c.bounds.origin.y + 300)); sv.reflectScrolledClipView(c) }; await warte(250) }
             return nil
         }
         modell.gehe(Route.heute)
@@ -271,7 +272,7 @@ enum SnStandProbe {
                 bild("4-chat")
                 ok("Chat-Kopfzeile in normaler Schreibweise (Bild 4-chat.png)", true)
             }
-        } else { notiere("FEHLER  keine haltende Zeile zum Aufklappen") }
+        } else { notiere("FEHLER  keine haltende Zeile zum Aufklappen; Orte: \(snProbeOrte.filter { $0.key.hasPrefix("stand-zeile") }.map { "\($0.key)=\(Int($0.value.minY))" }.sorted().prefix(12)) Fensterhöhe \(Int(host.bounds.height))") }
         exit(0)
     }
 }
