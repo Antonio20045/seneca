@@ -100,6 +100,7 @@ test("PF05 g2) Auftrag steckt fest: genau ein Anruf an Antonios eigene Nummer, n
     const [frist, nachfassen] = [um("23:50"), um("23:59")];
     um("08:00");
     wertSetzen(p.db, "profil:telefon", "+49 170 5550000", "antonio");
+    wertSetzen(p.db, "profil:anruf_erlaubt", "ja", "antonio");
     const a = auftragVonAntonio(p.db, "Vertrag heute einreichen");
     const f = jaNeinFrage(p.db, a, "Vertrag so einreichen?", { frist });
     uebergang(p.db, "auftrag", a, "wartet", "frage", { wartet_auf: `frage:${f}`, folge: "Frist verpasst", naechster_anlass: nachfassen });
