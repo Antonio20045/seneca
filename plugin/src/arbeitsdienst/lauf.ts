@@ -163,12 +163,12 @@ export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: str
   if (p.art === "auftrag" && !n) throw new Error("Ein Auftrag entsteht nur aus Antonios Nachricht in diesem Gespräch.");
   let geber = ctx.agent;
   if (p.art === "unterauftrag") {
-    const eltern = hole(db, "auftrag", String(p.eltern_id));
+    const eltern = hole(db, "auftrag", String(p.eltern_id)), l = laufZurSitzung(db, ctx.sitzung);
     const aufAntoniosWort = !!n && [String(eltern.verantwortlich), "seneca"].includes(ctx.agent);
-    const l = laufZurSitzung(db, ctx.sitzung);
     if (!aufAntoniosWort && !(l && AKTIV.includes(String(l.zustand)) && l.auftrag_id === eltern.id)) throw new Error("Unteraufträge vergibt der Lauf des Elternauftrags oder Antonio im Gespräch.");
     geber = String(eltern.verantwortlich);
     if (!mandat(geber).befugnisse.unterauftrag_an.includes(String(p.an))) throw new Error(`Unterauftrag an ${p.an} ist im Mandat nicht erlaubt.`);
+    if (geber === "produkt" && p.an === "engineer" && !/^Bausystem:[\s\S]*Beleg:/.test(String(p.wortlaut))) throw new Error("Hermes-Arbeit startest du selbst: ~/bin/paket-start <Issue>. Engineer nur für Fehler im Bausystem, mit Beleg (Wortlaut beginnt mit „Bausystem:“ und enthält „Beleg:“).");
   }
   const verantwortlich = p.art === "eigener" ? ctx.agent : p.an ?? ctx.agent;
   const felder = {

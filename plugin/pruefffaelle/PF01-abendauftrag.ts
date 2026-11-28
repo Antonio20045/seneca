@@ -124,4 +124,7 @@ test("PF01 Unterauftrag auf Antonios Wort im Gespräch, sonst nur aus dem Lauf d
   assert.match(String((await unter("agent:seneca:main", "seneca", { an: "branding" })).fehler), /im Mandat nicht erlaubt/);
   p.nachricht("agent:recherche:main", "m9", "mach du das", false);
   assert.ok((await unter("agent:recherche:main", "recherche")).fehler);
+  p.nachricht("agent:produkt:main", "m10", "Gib Engineer den Auftrag");
+  assert.match(String((await unter("agent:produkt:main", "produkt", { an: "engineer" })).fehler), /paket-start/);
+  assert.ok((await unter("agent:produkt:main", "produkt", { an: "engineer", wortlaut: "Bausystem: paket.sh bricht ab. Beleg: Log Zeile 12" })).auftrag_id);
 });
