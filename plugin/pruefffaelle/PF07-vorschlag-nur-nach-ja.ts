@@ -109,6 +109,29 @@ test("PF07 Geparkte Aufträge: Ja auf den Sammel-Vorschlag nimmt alle auf, einze
   assert.equal(hole(p.db, "auftrag", v).zustand, "erledigt");
 });
 
+test("PF07 Antonios Anweisung im Gespräch: Seneca handelt selbst, auch bei fremden Aufträgen, und die Antwort schließt die Frage", async () => {
+  const p = ladePlugin();
+  um("13:50");
+  const [w1, w2, w3] = ["Wackler", "Bausystem", "Staging"].map((w, i) => auftragVonAntonio(p.db, w, { verantwortlich: i < 2 ? "engineer" : "produkt" }));
+  for (const id of [w1, w2, w3]) p.methode("seneca.handeln", { kennung: `park-${id}`, geraet: "mac", art: "auftrag.anhalten", ziel: id });
+  const v = vorschlagAnlegen(p.db, { wortlaut: "Alte Aufträge", wortlaut_quelle: "umzug", titel: "3 alte Aufträge", ziel: "Antonio entscheidet", abnahme: "Antwort", abnahme_durch: "beleg",
+    pruefer_noetig: false, verantwortlich: "seneca", auftraggeber: "seneca", bereich: "Privat", arbeitsart: "mechanisch", herkunft: "umzug",
+    frage: { text: "3 alte Aufträge – welche wieder aufnehmen?", was_passiert_ist: "drei", empfehlung: "Alle", ja: "Alle 3" }, wirkung: { fortsetzen: [w1, w2, w3] } });
+  const frage = String(offeneFrage(p.db, v)?.id);
+  const status = await p.werkzeug("seneca_lesen", "agent:seneca:main", "seneca", { was: "status" }) as unknown as string;
+  assert.match(String(status), new RegExp(`Nr\\. 2 ${w2} „Bausystem“`));
+  p.nachricht("agent:seneca:main", "m30", "bei engineer 2 ist veraltet, engineer soll weitermachen, produkt bleibt");
+  assert.match((await p.werkzeug("seneca_auftrag", "agent:seneca:main", "seneca", { art: "verwerfen", auftrag_id: w2 })).satz, /ist jetzt verworfen/);
+  assert.match((await p.werkzeug("seneca_auftrag", "agent:seneca:main", "seneca", { art: "fortsetzen", auftrag_id: w1 })).satz, /ist jetzt bereit/);
+  assert.equal((await p.werkzeug("seneca_frage", "agent:seneca:main", "seneca", { art: "antwort", frage_id: frage, antwort: "Engineer 2 verworfen, Engineer 1 fortgesetzt, Produkt bleibt" })).ergebnis, "angenommen");
+  assert.equal(hole(p.db, "frage", frage).zustand, "beantwortet");
+  spaeter(6000);
+  faelligeWirkungenJob(p.db);
+  assert.deepEqual([w1, w2, w3].map((id) => hole(p.db, "auftrag", id).zustand), ["bereit", "verworfen", "geparkt"]);
+  assert.equal(hole(p.db, "auftrag", v).zustand, "verworfen");
+  assert.ok(!JSON.stringify(p.methode("seneca.stand", { geraet: "mac" })).includes(frage));
+});
+
 test("PF07 To-do aus dem Gespräch: Seneca fragt leise, legt nichts an; Merken legt an, Nein räumt weg", async () => {
   const p = ladePlugin();
   um("11:20");

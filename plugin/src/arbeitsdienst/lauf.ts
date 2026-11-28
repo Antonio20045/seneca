@@ -169,7 +169,7 @@ function laufender(db: Register, sitzung: string): Zeile {
 }
 
 export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: string }, p: AuftragEingabe): { auftrag_id: string; satz: string } {
-  if (p.art === "fortsetzen" || p.art === "erledigt" || p.art === "anhalten") throw new Error("Fortsetzen, erledigt melden oder anhalten nur auf Antonios Nachricht in diesem Gespräch.");
+  if (p.art === "fortsetzen" || p.art === "erledigt" || p.art === "anhalten") throw new Error("Fortsetzen, erledigt melden oder anhalten nur auf Antonios Nachricht in diesem Gespräch. Das setzt Seneca dort selbst um, frag Antonio nicht noch einmal.");
   if (p.art === "abnahme" || p.art === "verwerfen") {
     const a = hole(db, "auftrag", String(p.auftrag_id));
     if (laufender(db, ctx.sitzung).mitarbeiter !== a.auftraggeber) throw new Error("Nur der Auftraggeber nimmt ab oder verwirft.");
@@ -225,7 +225,8 @@ export function werkzeugFrage(db: Register, sitzung: string, f: NeueFrage): stri
 export function werkzeugAntwort(db: Register, sitzung: string, frageId: string, antwort: string, kennung?: string) {
   const n = antonios(sitzung, kennung);
   if (!n) throw new Error("Eine Antwort trägt nur Antonios Nachricht ein.");
-  return frageBeantworten(db, { frage_id: frageId, antwort, geraet: "gespraech", kennung: n.kennung, nachricht_kennung: n.kennung });
+  const frei = !(JSON.parse(String(hole(db, "frage", frageId).optionen)) as { wert: string }[]).some((o) => o.wert === antwort), r = frageBeantworten(db, { frage_id: frageId, antwort: frei ? "anders" : antwort, frei, geraet: "gespraech", kennung: n.kennung, nachricht_kennung: n.kennung });
+  return (frei && r.ergebnis === "angenommen" && ereignis(db, { art: "entscheidung", frage_id: frageId, geraet: "gespraech", schluessel: n.kennung, satz: antwort, daten: { text: antwort, art: "frage.antwort" } }), r);
 }
 
 export function werkzeugProtokoll(db: Register, sitzung: string, werkzeug: string, params: Record<string, unknown>, ms?: number): void {
@@ -251,7 +252,7 @@ export type Fortschreibung = {
 export function werkzeugFortschreiben(db: Register, sitzung: string, p: Fortschreibung): { zustand: string } {
   ohneNummern(p.letzter_stand, p.naechster_schritt, p.folge);
   const l = laufender(db, sitzung);
-  if (p.ergebnis === "wartet" && !(p.wartet_auf && p.folge && p.nachfass_um)) throw new Error("wartet braucht wartet_auf, Folge und Nachfasszeit.");
+  if (p.ergebnis === "wartet" && !(p.wartet_auf && p.folge && p.nachfass_um)) throw new Error("wartet braucht wartet_auf, Folge und Nachfasszeit."); if (p.nachfass_um !== undefined && !(p.nachfass_um > uhr.jetzt())) throw new Error("nachfass_um liegt nicht in der Zukunft. Zeit in Millisekunden angeben.");
   if (p.ergebnis === "fertig" && !p.beleg) throw new Error("fertig braucht einen Beleg.");
   for (const satz of p.befunde ?? []) befund(db, { art: "teilergebnis", satz, auftrag_id: String(l.auftrag_id), lauf_id: String(l.id), beleg: p.beleg });
   if (p.stufe === "hoch") auftragSetzen(db, String(l.auftrag_id), { stufe_fest: "opus" }, "Lauf bittet um höhere Stufe.");
