@@ -193,7 +193,7 @@ export function frageStellen(db: Register, { kurz, zeit_fuer, mehr, ...f }: Neue
   });
 }
 
-export type Antwort = { frage_id: string; antwort: string; geraet: string; kennung: string; lokal?: boolean; inhalt_hash?: string; nachricht_kennung?: string };
+export type Antwort = { frage_id: string; antwort: string; geraet: string; kennung: string; lokal?: boolean; inhalt_hash?: string; nachricht_kennung?: string; frei?: boolean };
 type AntwortErgebnis = { ergebnis: "angenommen" } | { ergebnis: "schon_beantwortet"; wahl: string; geraet: string; um: number } | { ergebnis: "abgelehnt"; grund: string };
 
 export function frageBeantworten(db: Register, a: Antwort): AntwortErgebnis {
@@ -201,7 +201,7 @@ export function frageBeantworten(db: Register, a: Antwort): AntwortErgebnis {
     const f = hole(db, "frage", a.frage_id);
     if (f.zustand === "beantwortet") return { ergebnis: "schon_beantwortet", wahl: String(f.antwort), geraet: String(f.antwort_geraet), um: Number(f.antwort_um) };
     if (f.zustand !== "offen") return { ergebnis: "abgelehnt", grund: String(f.zustand) };
-    if (!(JSON.parse(String(f.optionen)) as Option[]).some((o) => o.wert === a.antwort)) return { ergebnis: "abgelehnt", grund: "unbekannte_wahl" };
+    if (!(a.frei && a.antwort === "anders") && !(JSON.parse(String(f.optionen)) as Option[]).some((o) => o.wert === a.antwort)) return { ergebnis: "abgelehnt", grund: "unbekannte_wahl" };
     if (f.art === "ausfuehrliches_ja" && a.antwort === "ja" && (!["mac", "iphone"].includes(a.geraet) || a.inhalt_hash !== f.inhalt_hash)) {
       return { ergebnis: "abgelehnt", grund: "nur_mit_ganzem_inhalt" };
     }
