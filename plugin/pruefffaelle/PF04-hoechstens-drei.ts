@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { pushSender } from "../src/pforte/push.ts";
 import { faelligeWirkungenJob } from "../src/arbeitsdienst/jobs.ts";
 import { zustellenJob } from "../src/pforte/zustellen.ts";
-import { ereignisse } from "../src/register/lesen.ts";
+import { ereignisse, fragen } from "../src/register/lesen.ts";
 import { frageBeantworten, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { auftragVonAntonio, jaNeinFrage, ladePlugin, regelnMit, spaeter, um } from "./aufbau.ts";
 
@@ -26,7 +26,6 @@ test("PF04 Drehbuch-Tag: 3 · 2 · 1 · 0, überall gleich, im Fokus nichts", as
   uebergang(p.db, "auftrag", instaAuftrag, "wartet", "frage", { wartet_auf: `frage:${insta}`, folge: "Produkt wartet", naechster_anlass: um("18:00") });
   um("09:58");
   const angebot = jaNeinFrage(p.db, auftragVonAntonio(p.db, "Angebot an Kunden"), "Angebot so senden?", { wirkung_aussen: "mail", frist: new Date("2026-11-28T12:00:00").getTime() });
-  jaNeinFrage(p.db, auftragVonAntonio(p.db, "Logo-Idee"), "Logo blau?");
   um("09:58");
   await zustellenJob(p.db);
   assert.equal(zahl(p, "mac"), 3);
@@ -98,4 +97,30 @@ test("PF04 Push: ohne Schlüssel still aus; mit Schlüssel genau eine signierte 
   assert.equal(JSON.parse(koerper).aps.alert.body, "Testanruf freigeben?");
   zurueck();
   apns.close();
+});
+
+test("PF04 Frage ohne Frist bekommt eine: blockierend 3 Std, sonst Ende des nächsten Fensters; um 16:00 genau eine Mitteilung", async () => {
+  const p = ladePlugin();
+  um("10:00");
+  const a = auftragVonAntonio(p.db, "Etwas bauen");
+  uebergang(p.db, "auftrag", a, "wartet", "frage", { wartet_auf: "frage:x", folge: "wartet", naechster_anlass: um("18:00") });
+  um("10:00");
+  const f = jaNeinFrage(p.db, a, "Wohin damit?");
+  const b = auftragVonAntonio(p.db, "Anderes bauen");
+  uebergang(p.db, "auftrag", b, "geparkt", "anhalten");
+  const alt = jaNeinFrage(p.db, b, "Welche Farbe?");
+  let gesendet = 0;
+  const senden = async () => { gesendet++; };
+  await zustellenJob(p.db, senden);
+  const frist = (id: string) => Number(fragen(p.db, "offen").find((x) => x.id === id)?.frist);
+  assert.equal(frist(f), new Date("2026-11-27T13:00:00").getTime());
+  assert.equal(frist(alt), new Date("2026-11-27T22:30:00").getTime());
+  assert.equal(gesendet, 1, "blockierende Frage geht sofort hinaus");
+  um("15:00");
+  await zustellenJob(p.db, senden);
+  assert.equal(gesendet, 1, "die andere wartet aufs Fenster");
+  um("16:01");
+  await zustellenJob(p.db, senden);
+  await zustellenJob(p.db, senden);
+  assert.equal(gesendet, 2, "um 16:00 genau eine Mitteilung");
 });

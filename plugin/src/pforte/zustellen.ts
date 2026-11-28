@@ -1,6 +1,6 @@
 import { auftraege, ereignisse, fragen, hole, kinder, uhr, vorschlaege, vorschlagDaten, wert, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { auftragAnlegen, ereignis, uebergang } from "../register/schreiben.ts";
+import { auftragAnlegen, ereignis, fristNachtragen, uebergang } from "../register/schreiben.ts";
 import { naechsteUhrzeit, regelMs, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { anzeigeName } from "../team.ts";
 import type { Sender } from "./push.ts";
@@ -54,7 +54,7 @@ function mitteilungErlaubt(db: Register, f: Zeile, jetzt: number): boolean {
 function anrufWennFest(db: Register, f: Zeile, a: Zeile, jetzt: number): void {
   const r = ruhe(db, jetzt);
   const nummer = wert(db, "profil:telefon")?.wert;
-  if (!nummer || !fest(f, a, jetzt) || (r && !r.durchbruch) || kinder(db, String(a.id)).some((k) => k.wortlaut_quelle === `frage:${f.id}`)) return;
+  if (!nummer || !fest(f, a, jetzt) || auftraege(db, ["bereit", "laeuft", "wartet"]).some((x) => x.arbeitsart === "anruf_antonio") || (r && !r.durchbruch) || kinder(db, String(a.id)).some((k) => k.wortlaut_quelle === `frage:${f.id}`)) return;
   auftragAnlegen(db, {
     art: "system", wortlaut: `Ruf Antonio an (${nummer}) und stell diese Frage: ${f.text} Empfehlung: ${f.empfehlung}`, wortlaut_quelle: `frage:${f.id}`, eltern_id: String(a.id),
     titel: `Anruf bei Antonio: ${a.titel}`, ziel: "Antonio hat die Frage gehört", abnahme: "Anruf ausgeführt", abnahme_durch: "beleg", pruefer_noetig: false,
@@ -80,7 +80,8 @@ async function gespraechZeilen(db: Register, poste: Poster): Promise<void> {
 export async function zustellenJob(db: Register, senden?: Sender, poste?: Poster): Promise<void> {
   const jetzt = uhr.jetzt();
   if (poste) await gespraechZeilen(db, poste);
-  for (const f of fragen(db, "offen")) {
+  for (const roh of fragen(db, "offen")) {
+    const f = roh.frist === null && roh.art !== "vorschlag" ? fristNachtragen(db, roh, jetzt) : roh;
     const a = hole(db, "auftrag", String(f.auftrag_id));
     if (f.frist !== null && Number(f.frist) < jetzt) {
       uebergang(db, "frage", String(f.id), "abgelaufen", "frist", { grund: `${anzeigeName(String(f.von))}: ${f.wenn_nichts}` });
@@ -90,7 +91,7 @@ export async function zustellenJob(db: Register, senden?: Sender, poste?: Poster
     }
     anrufWennFest(db, f, a, jetzt);
     const vorher = letzte(db, f);
-    if (vorher && vorher.was !== "zurueckgehalten") continue;
+    if (vorher && !["zurueckgehalten", "leise"].includes(vorher.was)) continue;
     const e = entscheide(db, f, jetzt);
     if (vorher?.was === e.was || (e.was === "zugestellt" && !mitteilungErlaubt(db, f, jetzt))) continue;
     ereignis(db, { art: "zustellung", frage_id: String(f.id), auftrag_id: String(a.id), geraet: e.geraet, daten: { was: e.was, grund: e.grund, durchsicht: e.durchsicht } });

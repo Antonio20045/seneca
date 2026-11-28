@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { SQLInputValue } from "node:sqlite";
-import { lebensbereich, letzteUhrzeit, regelMs, regelText, regelZahl } from "../regeln.ts";
+import { lebensbereich, letzteUhrzeit, naechsteUhrzeit, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { hole, kinder, offeneFrage, revision, uhr, zurueckgenommen, type Tabelle, type Zeile } from "./lesen.ts";
 import type { Register } from "./schema.ts";
 import { NEBENWIRKUNGEN, NEU, PFLICHT_BEI, UEBERGAENGE } from "./uebergaenge.ts";
@@ -190,6 +190,14 @@ export function frageStellen(db: Register, { kurz, zeit_fuer, mehr, ...f }: Neue
     ereignis(db, { art: "frage.gestellt", wer: f.von, auftrag_id: f.auftrag_id, frage_id: id, satz: f.text, daten: { art: f.art, wirkung_aussen: f.wirkung_aussen ?? "keine", kurz, zeit_fuer, ...mehr } });
     return id;
   });
+}
+
+export function fristNachtragen(db: Register, f: Zeile, jetzt: number): Zeile {
+  const sperrt = ["laeuft", "bereit", "wartet"].includes(String(hole(db, "auftrag", String(f.auftrag_id)).zustand)) && jetzt - Number(f.gestellt) < regelMs("frage_frist_blockiert_h");
+  const start = regelUhrzeitNach("nachtruhe_bis", jetzt) < regelUhrzeitNach("nachtruhe_von", jetzt) ? regelUhrzeitNach("nachtruhe_bis", jetzt) : jetzt;
+  const frist = sperrt ? start + regelMs("frage_frist_blockiert_h") : naechsteUhrzeit(regelText("nachtruhe_von"), regelUhrzeitNach("fenster", jetzt));
+  setzen(db, "frage", String(f.id), { frist });
+  return { ...f, frist };
 }
 
 export type Antwort = { frage_id: string; antwort: string; geraet: string; kennung: string; lokal?: boolean; inhalt_hash?: string; nachricht_kennung?: string; frei?: boolean };

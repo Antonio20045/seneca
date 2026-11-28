@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { faelligeAuftraegeJob, pflegenJob } from "../src/arbeitsdienst/jobs.ts";
+import { faelligeAuftraegeJob, faelligeWirkungenJob, pflegenJob } from "../src/arbeitsdienst/jobs.ts";
 import { auftraege, ereignisse, hole, laeufe } from "../src/register/lesen.ts";
-import { auftragSetzen, wertSetzen } from "../src/register/schreiben.ts";
+import { auftragSetzen, frageBeantworten, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { uhr } from "../src/register/lesen.ts";
 import { zustellenJob } from "../src/pforte/zustellen.ts";
-import { auftragVonAntonio, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
+import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
 
 const WORTLAUT = "Verschaff dir einen Überblick und setz um, was fehlt";
 
@@ -127,4 +127,18 @@ test("PF01 Unterauftrag auf Antonios Wort im Gespräch, sonst nur aus dem Lauf d
   p.nachricht("agent:produkt:main", "m10", "Gib Engineer den Auftrag");
   assert.match(String((await unter("agent:produkt:main", "produkt", { an: "engineer" })).fehler), /paket-start/);
   assert.ok((await unter("agent:produkt:main", "produkt", { an: "engineer", wortlaut: "Bausystem: paket.sh bricht ab. Beleg: Log Zeile 12" })).auftrag_id);
+});
+
+test("PF01 Antonios Antwort kommt beim Mitarbeiter mit dem Satz der gewählten Antwort an, nicht nur mit dem Kürzel", async () => {
+  const p = ladePlugin();
+  um("10:00");
+  const a = auftragVonAntonio(p.db, "Gespräche vorbereiten");
+  const f = jaNeinFrage(p.db, a, "Wer führt die Gespräche?");
+  uebergang(p.db, "auftrag", a, "wartet", "frage", { wartet_auf: `frage:${f}`, folge: "wartet", naechster_anlass: um("18:00") });
+  um("10:01");
+  frageBeantworten(p.db, { frage_id: f, antwort: "ja", geraet: "mac", kennung: "k1" });
+  spaeter(6000);
+  faelligeWirkungenJob(p.db);
+  await faelligeAuftraegeJob(p.db, p.starte);
+  assert.match(p.kontext(p.starts[0].sessionKey) ?? "", /Antonio wählt „Ja“\. Folge laut deiner Frage: Es geht weiter\./);
 });

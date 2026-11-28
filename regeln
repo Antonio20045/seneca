@@ -59,6 +59,7 @@ nachtruhe_von 22:30
 nachtruhe_bis 06:30
 ruhe_ohne_durchbruch schlaf,training,laufen,trail
 durchbruch_h 2
+frage_frist_blockiert_h 3
 braucht_dich_max 3
 status_laeufe 5
 frage_nachklang_s 6 app

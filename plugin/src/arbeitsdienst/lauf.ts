@@ -95,7 +95,8 @@ function anlassSatz(db: Register, a: Zeile): string {
   if (kind) return `Anlass: ${kind}`;
   if (!wirkt || !["antwort", "freigabe"].includes(String(a.anlass))) return `Anlass: ${a.anlass}.`;
   const f = hole(db, "frage", String(wirkt.frage_id));
-  return `Anlass: Antwort auf deine Frage ${zeit(Number(f.gestellt))} „${f.text}“: ${f.antwort}, ${zeit(Number(f.antwort_um))} am Gerät ${f.antwort_geraet}.`;
+  const o = (JSON.parse(String(f.optionen)) as { wert: string; titel?: string; text: string; folge: string }[]).find((x) => x.wert === f.antwort);
+  return `Anlass: Antwort auf deine Frage ${zeit(Number(f.gestellt))} „${f.text}“: ${o ? `Antonio wählt „${[o.titel, o.text].filter(Boolean).join(": ")}“. Folge laut deiner Frage: ${o.folge}` : f.antwort}, ${zeit(Number(f.antwort_um))} am Gerät ${f.antwort_geraet}.`;
 }
 
 export function kontext(db: Register, sitzung: string, skill: SkillLeser): string | undefined {
