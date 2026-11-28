@@ -7,7 +7,8 @@ let package = Package(
     products: [.library(name: "SenecaVerbindung", targets: ["SenecaVerbindung"])],
     targets: [
         .target(name: "SenecaVerbindung", path: "Sources/SenecaVerbindung"),
-        .testTarget(name: "PF11", dependencies: ["SenecaVerbindung"], path: "Tests/PF11"),
+        .target(name: "SenecaText", path: "Sources/SenecaKern", sources: ["Pocket/MarkdownBlocks.swift", "Web/JSRegex.swift"]),
+        .testTarget(name: "PF11", dependencies: ["SenecaVerbindung", "SenecaText"], path: "Tests/PF11"),
     ],
     swiftLanguageModes: [.v5]
 )

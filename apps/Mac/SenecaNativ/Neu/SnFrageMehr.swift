@@ -22,7 +22,7 @@ struct SnAuswahlZeile: View {
             HStack(alignment: .top, spacing: 12) {
                 Circle().strokeBorder(gewaehlt ? TafelFarbe.himmel : Color.white.opacity(0.3), lineWidth: 1.5).frame(width: 18, height: 18)
                     .overlay { if gewaehlt { Circle().fill(TafelFarbe.himmel).padding(4) } }.padding(.top, 2)
-                Text(GL.ohneNummern(text)).font(Schrift.grotesk(15)).lineHeight(.exact(points: 21)).foregroundStyle(gewaehlt ? .white : TafelFarbe.zweit)
+                Text(klar: text).font(Schrift.grotesk(15)).lineHeight(.exact(points: 21)).foregroundStyle(gewaehlt ? .white : TafelFarbe.zweit)
                     .lineLimit(3).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
@@ -32,6 +32,15 @@ struct SnAuswahlZeile: View {
         }
         .buttonStyle(.plain)
     }
+}
+
+extension SenecaStand.Frage {
+    var adresse: URL? { LinkLogik.ersteAdresse(in: [text, kontext?.worum, kontext?.wenn_nicht, lage, grund].compactMap { $0 }.joined(separator: " ")) }
+}
+
+struct SnOeffnenKnopf: View {
+    var url: URL
+    var body: some View { Button(LinkLogik.knopfTitel(url)) { SenecaLinkOeffnen.oeffne(url) }.buttonStyle(SnTafelKnopf(groesse: 14)).accessibilityIdentifier("frage-oeffnen") }
 }
 
 struct SnFrageMehr: View, Equatable {
@@ -54,10 +63,10 @@ struct SnFrageMehr: View, Equatable {
                 Text(kopf).font(Schrift.mono(11, .medium)).kerning(1.2).foregroundStyle(TafelFarbe.bernstein)
             }
             let u = GL.ueberschrift(frage.text, gross: 36)
-            Text(GL.ohneNummern(frage.text)).font(Schrift.serif(u.groesse)).lineHeight(.exact(points: u.zeile)).foregroundStyle(Color.white).fixedSize(horizontal: false, vertical: true)
+            Text(klar: frage.text).font(Schrift.serif(u.groesse)).lineHeight(.exact(points: u.zeile)).foregroundStyle(Color.white).fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled).padding(.top, 12).padding(.bottom, 20)
             if [w.satz, h?.folge ?? "", frage.kontext?.wenn_nicht ?? ""].allSatisfy({ $0.isEmpty }), let l = frage.lage ?? frage.grund {
-                Text(GL.ohneNummern(l)).font(Schrift.grotesk(15)).lineHeight(.exact(points: 23)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true)
+                Text(klar: l).font(Schrift.grotesk(15)).lineHeight(.exact(points: 23)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true)
             }
             Grid(alignment: .topLeading, horizontalSpacing: 30, verticalSpacing: 18) {
                 GridRow { feld("WORUM ES GEHT", w.satz, TafelFarbe.zweit); feld(GL.wennJa(frage), h?.folge) }
@@ -97,7 +106,7 @@ struct SnFrageMehr: View, Equatable {
     private func feld(_ k: String, _ t: String?, _ farbe: Color = .white, kopf: Color = TafelFarbe.leise) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if let t, !t.isEmpty { klein(k, kopf) }
-            Text(GL.ohneNummern(t ?? "")).font(Schrift.grotesk(14)).lineHeight(.exact(points: 21)).foregroundStyle(farbe).fixedSize(horizontal: false, vertical: true)
+            Text(klar: t ?? "").font(Schrift.grotesk(14)).lineHeight(.exact(points: 21)).foregroundStyle(farbe).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -133,6 +142,7 @@ struct SnFrageMehrKnoepfe: View {
             if lang {
                 VStack(spacing: 8) { ForEach(Array(auswahl.enumerated()), id: \.offset) { _, o in SnAuswahlZeile(text: o.knopf ?? o.text ?? "", gewaehlt: o.wert == wahl) { gewaehlt = o.wert } } }
                 HStack(spacing: 6) {
+                    if let u = frage.adresse { SnOeffnenKnopf(url: u) }
                     Button("Wählen") { senden(wahl) }.buttonStyle(SnTafelKnopf())
                     Button("Später") { senden("spaeter") }.buttonStyle(SnTafelKnopf(art: .leise))
                     randKnopf("Andere Zeit vorschlagen", groesse: 15, andereZeit)
@@ -149,6 +159,7 @@ struct SnFrageMehrKnoepfe: View {
     }
 
     @ViewBuilder private func knopfReihe(_ h: SenecaStand.Option?) -> some View {
+        if let u = frage.adresse { SnOeffnenKnopf(url: u) }
         if let h { Button(h.knopf ?? h.text ?? "Ja") { senden(h.wert ?? "ja") }.buttonStyle(SnTafelKnopf()) }
         ForEach((frage.optionen ?? []).filter { $0.wert != h?.wert && $0.wert != "spaeter" }, id: \.wert) { o in
             Button(o.knopf ?? o.text ?? "") { senden(o.wert ?? "") }.buttonStyle(SnTafelKnopf(art: .rand))
@@ -163,7 +174,7 @@ struct SnFrageMehrKnoepfe: View {
         return TimelineView(.periodic(from: g.um, by: 0.5)) { t in
             HStack(spacing: 8) {
                 Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(TafelFarbe.gruen)
-                Text(GL.ohneNummern(o?.quittung ?? o?.text ?? g.wahl)).font(Schrift.grotesk(15, .medium)).foregroundStyle(.white).lineLimit(2)
+                Text(klar: o?.quittung ?? o?.text ?? g.wahl).font(Schrift.grotesk(15, .medium)).foregroundStyle(.white).lineLimit(2)
                 Spacer()
                 if t.date.timeIntervalSince(g.um) < frist {
                     Button("Zurücknehmen") { zuruecknehmen(); gesendet = nil }.buttonStyle(.plain).font(Schrift.grotesk(14)).foregroundStyle(TafelFarbe.himmel)

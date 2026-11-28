@@ -121,7 +121,7 @@ struct SnHeuteTafel: View {
                 Text(herkunft(f)).font(Schrift.mono(12)).foregroundStyle(TafelFarbe.leise)
             }
             let gross = f.text.count <= 80
-            Text(GL.ohneNummern(f.text)).font(Schrift.serif(gross ? 38 : f.text.count <= 130 ? 30 : 25)).tracking(-0.4).hoehe(gross ? 41 : f.text.count <= 130 ? 34 : 29).foregroundStyle(.white)
+            Text(klar: f.text).font(Schrift.serif(gross ? 38 : f.text.count <= 130 ? 30 : 25)).tracking(-0.4).hoehe(gross ? 41 : f.text.count <= 130 ? 34 : 29).foregroundStyle(.white)
                 .lineLimit(5).padding(.top, 8).padding(.bottom, 12).fixedSize(horizontal: false, vertical: true)
             if let a = absatz(f) {
                 a.font(Schrift.grotesk(15)).hoehe(22).foregroundStyle(TafelFarbe.zweit).frame(maxWidth: 720, alignment: .leading).fixedSize(horizontal: false, vertical: true)
@@ -244,7 +244,7 @@ struct SnHeuteTafel: View {
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(TafelFarbe.gruen)
-                    Text(GL.ohneNummern(text)).font(Schrift.grotesk(16, .medium)).foregroundStyle(.white).lineLimit(2)
+                    Text(klar: text).font(Schrift.grotesk(16, .medium)).foregroundStyle(.white).lineLimit(2)
                     Spacer()
                     if rest > 0 {
                         Button("Rückgängig") {
@@ -467,6 +467,7 @@ struct SnHeuteKnopf: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         ZStack {
             configuration.label
+                .textSelection(.disabled)
                 .fixedSize()
                 .font(Schrift.grotesk(15, .medium))
                 .foregroundStyle(art == .haupt ? TafelFarbe.aufHimmel : art == .neben ? TafelFarbe.text : TafelFarbe.zweit)

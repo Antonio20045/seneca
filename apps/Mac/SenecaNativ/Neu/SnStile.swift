@@ -45,6 +45,7 @@ struct SnZeilenStil: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .textSelection(.disabled)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(hover ? Farbe.zeileHover : .clear))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.985 : 1)

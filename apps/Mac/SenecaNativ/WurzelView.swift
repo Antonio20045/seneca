@@ -14,7 +14,7 @@ struct WurzelView: View {
             case .fehler(let meldung):
                 FehlerView(modell: modell, meldung: meldung)
             case .bereit:
-                RahmenView(modell: modell)
+                RahmenView(modell: modell).textSelection(.enabled)
             }
         }
         .animation(Kurve.ease(0.25), value: modell.zustand)

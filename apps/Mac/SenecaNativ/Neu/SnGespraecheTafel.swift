@@ -182,11 +182,12 @@ struct SnGespraechFrage: View {
             }
             .font(Schrift.mono(11)).kerning(1)
             let u = GL.ueberschrift(frage.text, gross: 30)
-            Text(GL.ohneNummern(frage.text)).font(Schrift.serif(u.groesse)).lineHeight(.exact(points: u.zeile)).foregroundStyle(Color.white).fixedSize(horizontal: false, vertical: true)
+            Text(klar: frage.text).font(Schrift.serif(u.groesse)).lineHeight(.exact(points: u.zeile)).foregroundStyle(Color.white).fixedSize(horizontal: false, vertical: true)
             if let k = frage.kontext?.worum, !k.isEmpty {
-                Text(GL.ohneNummern(k)).font(Schrift.grotesk(15)).lineHeight(.exact(points: 23)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true)
+                Text(klar: k).font(Schrift.grotesk(15)).lineHeight(.exact(points: 23)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
+                if let u = frage.adresse { SnOeffnenKnopf(url: u) }
                 if let h = haupt, GL.langesEtikett(h.knopf ?? h.text ?? "") { Button("Antworten", action: mehr).buttonStyle(SnTafelKnopf(groesse: 14)) }
                 else if let h = haupt { Button(h.knopf ?? h.text ?? "Ja") { antworte(h.wert ?? "ja") }.buttonStyle(SnTafelKnopf(groesse: 14)) }
                 Button("Später") { antworte("spaeter") }.buttonStyle(SnTafelKnopf(art: .rand, groesse: 14))

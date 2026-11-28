@@ -4,6 +4,19 @@ import AVFoundation
 import AppKit
 import Quartz
 
+extension Text {
+    init(klar roh: String, nummern: Bool = true) {
+        let t = nummern ? GL.ohneNummern(roh) : roh
+        guard LinkLogik.hatAdresse(t) else { self = Text(t); return }
+        var a = LinkLogik.verlinkt(t)
+        for bereich in a.runs.filter({ $0.link != nil }).map(\.range) {
+            a[bereich].foregroundColor = TafelFarbe.himmel
+            a[bereich].underlineStyle = .single
+        }
+        self = Text(a)
+    }
+}
+
 struct SenecaTextView: View {
     var text: String
     var live: Bool
@@ -162,7 +175,7 @@ enum Inhaltsabschnitt {
                 attrs[.underlineColor] = NSColor(Farbe.himmel).withAlphaComponent(0.4)
             }
             out.append(NSAttributedString(string: stueck, attributes: attrs))
-            if let ziel = run.link?.host, !stueck.contains(ziel) {
+            if let ziel = run.link?.host, !stueck.contains(ziel), !stueck.hasSuffix(LinkLogik.pfeil) {
                 let pfad = (ziel + run.link!.path)
                 out.append(NSAttributedString(string: " " + (pfad.count > 15 ? String(pfad.prefix(15)) + "…" : pfad), attributes: [.font: nsMono(11), .foregroundColor: NSColor(TafelFarbe.aus)]))
             }

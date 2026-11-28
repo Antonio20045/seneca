@@ -562,7 +562,7 @@ struct ZugView: View, Equatable {
                 LiveZugView(quelle: lauf, zug: zug, name: name)
             } else {
                 if let a = zug.antwort, let n = angehalten {
-                    Text(a.text).font(Schrift.serif(26)).lineHeight(.exact(points: 30)).foregroundStyle(TafelFarbe.leise).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    Text(klar: a.text, nummern: false).font(Schrift.serif(26)).lineHeight(.exact(points: 30)).foregroundStyle(TafelFarbe.leise).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     HStack(spacing: 12) {
                         Text("angehalten nach " + VerlaufLogik.uhrDauer(n)).font(Schrift.mono(12)).foregroundStyle(TafelFarbe.leise)
                         Button("Weitermachen", action: weiter).buttonStyle(SnTafelKnopf(art: .rand, groesse: 13))
@@ -615,7 +615,7 @@ struct ZugView: View, Equatable {
             VStack(alignment: .trailing, spacing: 6) {
                 ForEach(Array(teile.namen.enumerated()), id: \.offset) { _, n in SnAnhangChip(name: n) }
                 if !teile.text.isEmpty || teile.namen.isEmpty {
-                    Text(teile.text)
+                    Text(klar: teile.text, nummern: false)
                         .font(Schrift.grotesk(15)).foregroundStyle(Color.white).lineHeight(.exact(points: 22))
                         .textSelection(.enabled)
                         .padding(.horizontal, 16).padding(.vertical, 12)

@@ -397,7 +397,7 @@ enum MDInline {
         return out
     }
 
-    static func attributed(_ s: String) -> AttributedString {
+    static func attributed(_ s: String, lesbar: Bool = true) -> AttributedString {
         var a = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
         for run in a.runs {
             guard let ziel = run.link else { continue }
@@ -407,12 +407,79 @@ enum MDInline {
             case .keins: a[run.range].link = nil
             }
         }
-        return a
+        return lesbar ? LinkLogik.verlinkt(a) : a
     }
 
     static func klartext(_ s: String) -> String {
-        String(attributed(s).characters)
+        String(attributed(s, lesbar: false).characters)
     }
+}
+
+enum LinkLogik {
+    static let pfeil = " ↗"
+
+    static func adressen(in text: String) -> [(bereich: Range<String.Index>, url: URL)] {
+        text.matches(of: #/(?:https?://|www\.)[^\s<>"'`]+/#).compactMap { m in
+            var ende = m.range.upperBound
+            func letztes() -> Character { text[text.index(before: ende)] }
+            while ende > m.range.lowerBound {
+                let c = letztes()
+                let offen = text[m.range.lowerBound..<ende].filter { $0 == "(" }.count
+                let zu = text[m.range.lowerBound..<ende].filter { $0 == ")" }.count
+                guard ".,;:!?»”…]".contains(c) || (c == ")" && zu > offen) else { break }
+                ende = text.index(before: ende)
+            }
+            let bereich = m.range.lowerBound..<ende
+            guard case .web(let url) = MDLink.art(String(text[bereich])) else { return nil }
+            return (bereich, url)
+        }
+    }
+
+    static func name(_ url: URL) -> String {
+        let host = (url.host ?? "").replacingOccurrences(of: "www.", with: "", options: .anchored)
+        let teile = url.path.split(separator: "/").map(String.init)
+        guard host == "github.com", teile.count >= 2 else { return host.isEmpty ? url.absoluteString : host }
+        let repo = teile[1].prefix(1).uppercased() + teile[1].dropFirst()
+        if teile.count >= 4, let nr = Int(teile[3]), ["pull", "issues"].contains(teile[2]) {
+            return "\(teile[2] == "pull" ? "PR" : "Issue") \(nr) bei \(repo)"
+        }
+        return "\(repo) auf GitHub"
+    }
+
+    static func ersteAdresse(in text: String) -> URL? { adressen(in: text).first?.url }
+
+    static func knopfTitel(_ url: URL) -> String { (url.host ?? "").hasSuffix("github.com") ? "Auf GitHub öffnen" + pfeil : "Öffnen" + pfeil }
+
+    static func verlinkt(_ a: AttributedString) -> AttributedString {
+        var aus = AttributedString()
+        for run in a.runs {
+            let stueck = String(a.characters[run.range])
+            func teil(_ t: String, link: URL? = nil) -> AttributedString {
+                var x = AttributedString(t)
+                x.mergeAttributes(run.attributes)
+                x.link = link ?? run.link
+                return x
+            }
+            if run.inlinePresentationIntent?.contains(.code) == true { aus += teil(stueck); continue }
+            if let ziel = run.link {
+                let sichtbar = adressen(in: stueck)
+                aus += sichtbar.count == 1 && sichtbar[0].bereich == stueck.startIndex..<stueck.endIndex ? teil(name(ziel) + pfeil) : teil(stueck)
+                continue
+            }
+            var rest = stueck.startIndex
+            for (bereich, url) in adressen(in: stueck) {
+                aus += teil(String(stueck[rest..<bereich.lowerBound]))
+                aus += teil(name(url) + pfeil, link: url)
+                rest = bereich.upperBound
+            }
+            aus += teil(String(stueck[rest...]))
+        }
+        return aus
+    }
+
+    static func hatAdresse(_ text: String) -> Bool { text.contains("http") || text.contains("www.") }
+
+    static func verlinkt(_ text: String) -> AttributedString { verlinkt(AttributedString(text)) }
 }
 
 enum MDLink {
