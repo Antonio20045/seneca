@@ -75,8 +75,17 @@ module Stand {
         return anzahl.toString() + "|" + erstes;
     }
 
+    var _stand as Dictionary? = null;
+    var _fassung as Number = -1;
+
     function daten() as Dictionary {
-        return Speicher.lesen("stand", {}) as Dictionary;
+        Protokoll.abgefragt();
+        var fassung = Speicher.lesen("sv", 0) as Number;
+        if (_stand == null || fassung != _fassung) {
+            _stand = Speicher.lesen("stand", {}) as Dictionary;
+            _fassung = fassung;
+        }
+        return _stand as Dictionary;
     }
 
     function reg() as Dictionary {
@@ -91,6 +100,8 @@ module Stand {
     function ersetzen(stand as Dictionary, revision as Number) as Void {
         Speicher.schreiben("stand", stand);
         Speicher.schreiben("rev", revision);
+        Speicher.schreiben("sv", (Speicher.lesen("sv", 0) as Number) + 1);
+        _stand = null;
         melden();
     }
 

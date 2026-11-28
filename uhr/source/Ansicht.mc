@@ -43,9 +43,11 @@ class Ansicht extends WatchUi.View {
     }
 
     function onUpdate(dc as Dc) as Void {
+        var beginn = System.getTimer();
         Zeichnen.flaeche(dc);
         Zeichnen.auftritt(_auftritt.wert, _richtung);
         zeichnen(dc);
+        Protokoll.ereignis("  Bild " + (System.getTimer() - beginn).toString() + " ms");
     }
 
     function zeichnen(dc as Dc) as Void {
@@ -113,32 +115,38 @@ class Bedienung extends WatchUi.BehaviorDelegate {
     }
 
     function onSelect() as Boolean {
+        Protokoll.ereignis("START/onSelect");
         _ansicht.waehlen();
         return true;
     }
 
     function onBack() as Boolean {
+        Protokoll.ereignis("BACK/onBack");
         _ansicht.zurueck();
         return true;
     }
 
     function onNextPage() as Boolean {
+        Protokoll.ereignis("DOWN/onNextPage");
         _ansicht.runter();
         return true;
     }
 
     function onPreviousPage() as Boolean {
+        Protokoll.ereignis("UP/onPreviousPage");
         _ansicht.hoch();
         return true;
     }
 
     function onMenu() as Boolean {
+        Protokoll.ereignis("MENU/onMenu");
         _ansicht.menue();
         return true;
     }
 
     function onTap(ereignis as WatchUi.ClickEvent) as Boolean {
         var punkt = ereignis.getCoordinates();
+        Protokoll.ereignis("TIPPEN " + punkt[0].toString() + "," + punkt[1].toString());
         var massstab = System.getDeviceSettings().screenWidth / Zeichnen.ENTWURF;
         _ansicht.tippen(punkt[0] / massstab, punkt[1] / massstab);
         return true;
@@ -146,6 +154,7 @@ class Bedienung extends WatchUi.BehaviorDelegate {
 
     function onSwipe(ereignis as WatchUi.SwipeEvent) as Boolean {
         var richtung = ereignis.getDirection();
+        Protokoll.ereignis("WISCHEN " + ["hoch", "rechts", "runter", "links"][richtung as Number]);
         if (richtung == WatchUi.SWIPE_UP) {
             _ansicht.runter();
         } else if (richtung == WatchUi.SWIPE_DOWN) {

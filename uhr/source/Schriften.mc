@@ -15,29 +15,30 @@ module Schriften {
     }
 
     function vektor(id as ResourceId) as FontType? {
+        // Zuerst nur Schriften, die auch der Blick (Glance) kennt: Rez.Fonts.Mono usw. gibt es dort nicht.
         if (id == Rez.Fonts.Kopf) {
             return f(SCHMAL, 18);
-        }
-        if (id == Rez.Fonts.Mono) {
-            return f(SCHMAL, 20);
         }
         if (id == Rez.Fonts.Klein) {
             return f(ROBOTO, 20);
         }
-        if (id == Rez.Fonts.Text) {
-            return f(ROBOTO, 24);
-        }
         if (id == Rez.Fonts.Haupt) {
             return f(MITTEL, 26);
+        }
+        if (id == Rez.Fonts.Zahl) {
+            return f(ZIFFER, 36);
+        }
+        if (id == Rez.Fonts.Mono) {
+            return f(SCHMAL, 20);
+        }
+        if (id == Rez.Fonts.Text) {
+            return f(ROBOTO, 24);
         }
         if (id == Rez.Fonts.Gross) {
             return f(FETT, 32);
         }
         if (id == Rez.Fonts.Titel) {
             return f(FETT, 38);
-        }
-        if (id == Rez.Fonts.Zahl) {
-            return f(ZIFFER, 36);
         }
         if (id == Rez.Fonts.Zahl2) {
             return f(ZIFFER, 64);

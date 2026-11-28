@@ -10,7 +10,16 @@ class Hintergrund extends System.ServiceDelegate {
         ServiceDelegate.initialize();
     }
 
+    const NACHT_AB = 1350;
+    const NACHT_BIS = 390;
+
     function onTemporalEvent() as Void {
+        var uhr = System.getClockTime();
+        var minute = uhr.hour * 60 + uhr.min;
+        if (minute >= NACHT_AB || minute < NACHT_BIS) {
+            Background.exit(null);
+            return;
+        }
         Communications.makeWebRequest(Adresse.SERVER + "/seneca/uhr/v1/zifferblatt", null, {
             :method => Communications.HTTP_REQUEST_METHOD_GET,
             :headers => {"Authorization" => "Bearer " + Adresse.LAUF},

@@ -16,13 +16,11 @@ module Gesicht {
     const HELL = 0xFFFFFF;
     const KETTE = [0x000055, 0x0055AA, 0x55AAFF, 0xAAFFFF, 0xFFFFFF];
     const OBEN = 4;
-    const RUHE = 0.6;
     const VERLAUF_L = 340.0;
     const BOGEN = 60.0;
     const BOGEN_X = 213.0;
     const BOGEN_B = 110.0;
     const STREIFEN_H = 384;
-    const SCHEIBE = 32;
     const AUF_HELL = [[0x000055], [0x555555, 0x000055], [0x55AAAA, 0x0055AA, 0x000055], [0xAA5500, 0x550000],
         [0x0055AA, 0x000055], [0x55AA55, 0x005500], [0xAA5555, 0xAA0000, 0x550000]];
     const AUF_DUNKEL = [[0xFFFFFF], [0xAAAAAA, 0xFFFFFF], [0x0055AA, 0x55AAFF, 0xAAFFFF], [0xFFAA00],
@@ -60,8 +58,6 @@ module Gesicht {
     const STRICHE_MAX = 8;
 
     var _name as FontType? = null;
-    var _bild as BufferedBitmapReference? = null;
-    var _bildVersatz as Number = NACHT - 1;
     var _versatz as Number = GANZ_NAVY;
 
     function farbwahl() as Number {
@@ -127,13 +123,26 @@ module Gesicht {
         }
         var t = 1.0 - (u - bogenHoehe(x.toFloat())) / VERLAUF_L;
         t = t < 0.0 ? 0.0 : t > 1.0 ? 1.0 : t;
-        var v = OBEN * (0.6 * t + 0.4 * t * t * (3.0 - 2.0 * t));
-        var i = v.toNumber();
-        if (i >= OBEN) {
-            return v;
+        var i = (kurve(t) + 0.5).toNumber();
+        return (i > OBEN ? OBEN : i).toFloat();
+    }
+
+    function kurve(t as Float) as Float {
+        return OBEN * (0.6 * t + 0.4 * t * t * (3.0 - 2.0 * t));
+    }
+
+    function schwelle(stufeNr as Number) as Float {
+        var unten = 0.0;
+        var oben = 1.0;
+        for (var n = 0; n < 20; n += 1) {
+            var mitte = (unten + oben) / 2.0;
+            if (kurve(mitte) < stufeNr - 0.5) {
+                unten = mitte;
+            } else {
+                oben = mitte;
+            }
         }
-        var f = (v - i - (1.0 - RUHE) / 2.0) / RUHE;
-        return i + (f < 0.0 ? 0.0 : f > 1.0 ? 1.0 : f);
+        return oben;
     }
 
     function kanal(k as Number) as Float {
@@ -206,47 +215,32 @@ module Gesicht {
         Zeichnen.text(dc, Zeichnen.MITTE, y, Rez.Fonts.Uhr, c, text, Zeichnen.MITTIG);
     }
 
-    const SCHEIBEN = [Rez.Drawables.Verlauf0, Rez.Drawables.Verlauf1, Rez.Drawables.Verlauf2, Rez.Drawables.Verlauf3,
-        Rez.Drawables.Verlauf4, Rez.Drawables.Verlauf5, Rez.Drawables.Verlauf6, Rez.Drawables.Verlauf7,
-        Rez.Drawables.Verlauf8, Rez.Drawables.Verlauf9, Rez.Drawables.Verlauf10, Rez.Drawables.Verlauf11];
-
-    function streifen(dc as Dc, o as Number) as Void {
-        var hoehe = dc.getHeight();
-        dc.setColor(HELL, HELL);
-        dc.clear();
-        dc.setColor(NAVY, NAVY);
-        if (STREIFEN_H - o < hoehe) {
-            dc.fillRectangle(0, STREIFEN_H - o, dc.getWidth(), hoehe - STREIFEN_H + o);
-        }
-        for (var k = 0; k < SCHEIBEN.size(); k += 1) {
-            var y = k * SCHEIBE - o;
-            if (y < hoehe && y + SCHEIBE > 0) {
-                dc.drawBitmap(0, y, WatchUi.loadResource(SCHEIBEN[k] as ResourceId) as BitmapResource);
-            }
-        }
-    }
+    const RASTER = 10;
 
     function grund(dc as Dc, o as Number) as Void {
+        dc.setColor(NAVY, NAVY);
+        dc.clear();
         if (o == NACHT) {
-            dc.setColor(NAVY, NAVY);
-            dc.clear();
             return;
         }
-        if (_bild == null || _bildVersatz != o) {
-            _bild = null;
-            if (Graphics has :createBufferedBitmap) {
-                _bild = Graphics.createBufferedBitmap({:width => dc.getWidth(), :height => dc.getHeight(), :palette => KETTE});
+        var breite = dc.getWidth();
+        var hoehe = dc.getHeight();
+        for (var k = 1; k <= OBEN; k += 1) {
+            var grenze = (1.0 - schwelle(k)) * VERLAUF_L - o;
+            var punkte = [[breite, -1], [0, -1]] as Array<Array<Numeric>>;
+            var sichtbar = false;
+            for (var x = 0; x <= breite; x += RASTER) {
+                var y = grenze + bogenHoehe(x.toFloat());
+                y = y > STREIFEN_H - o ? STREIFEN_H - o : y;
+                y = y < -1 ? -1 : y > hoehe ? hoehe : y;
+                sichtbar = sichtbar || y > 0;
+                punkte.add([x, y]);
             }
-            var b = _bild == null ? null : _bild.get() as BufferedBitmap?;
-            if (b == null) {
-                _bild = null;
-                streifen(dc, o);
-                return;
+            if (sichtbar) {
+                dc.setColor(KETTE[k] as Number, KETTE[k] as Number);
+                dc.fillPolygon(punkte as Array<Point2D>);
             }
-            streifen(b.getDc(), o);
-            _bildVersatz = o;
         }
-        dc.drawBitmap(0, 0, _bild.get() as BufferedBitmap);
     }
 
     function zeichnen(dc as Dc) as Void {

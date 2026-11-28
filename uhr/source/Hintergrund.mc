@@ -9,6 +9,12 @@ class Hintergrund extends System.ServiceDelegate {
     }
 
     function onTemporalEvent() as Void {
+        var uhr = System.getClockTime();
+        var minute = uhr.hour * Regeln.MINUTEN_JE_STUNDE + uhr.min;
+        if (minute >= Regeln.NACHT_AB || minute < Regeln.NACHT_BIS) {
+            Background.exit(null);
+            return;
+        }
         Abgleich.senden(method(:fertig));
     }
 

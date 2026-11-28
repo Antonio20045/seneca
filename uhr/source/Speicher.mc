@@ -5,6 +5,7 @@ import Toybox.Lang;
 (:background, :glance)
 module Speicher {
     function lesen(schluessel as String, standard as Application.PersistableType) as Application.PersistableType {
+        Protokoll.gelesen(schluessel);
         var wert = Storage.getValue(schluessel);
         return wert == null ? standard : wert;
     }

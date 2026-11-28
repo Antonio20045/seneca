@@ -46,6 +46,7 @@ module Takt {
     }
 
     function tick() as Void {
+        Protokoll.ereignis("Takt");
         startBefehl();
         if (Training.laeuft()) {
             trainingPruefen();
