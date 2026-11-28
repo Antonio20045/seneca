@@ -161,16 +161,20 @@ export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: str
   const n = antonios(ctx.sitzung, p.nachricht_kennung);
   const lauf = p.art === "auftrag" ? undefined : laufZurSitzung(db, ctx.sitzung);
   if (p.art === "auftrag" && !n) throw new Error("Ein Auftrag entsteht nur aus Antonios Nachricht in diesem Gespräch.");
+  let geber = ctx.agent;
   if (p.art === "unterauftrag") {
     const eltern = hole(db, "auftrag", String(p.eltern_id));
-    if (laufender(db, ctx.sitzung).auftrag_id !== eltern.id) throw new Error("Unteraufträge vergibt nur der Lauf des Elternauftrags.");
-    if (!mandat(ctx.agent).befugnisse.unterauftrag_an.includes(String(p.an))) throw new Error(`Unterauftrag an ${p.an} ist im Mandat nicht erlaubt.`);
+    const aufAntoniosWort = !!n && [String(eltern.verantwortlich), "seneca"].includes(ctx.agent);
+    const l = laufZurSitzung(db, ctx.sitzung);
+    if (!aufAntoniosWort && !(l && AKTIV.includes(String(l.zustand)) && l.auftrag_id === eltern.id)) throw new Error("Unteraufträge vergibt der Lauf des Elternauftrags oder Antonio im Gespräch.");
+    geber = String(eltern.verantwortlich);
+    if (!mandat(geber).befugnisse.unterauftrag_an.includes(String(p.an))) throw new Error(`Unterauftrag an ${p.an} ist im Mandat nicht erlaubt.`);
   }
   const verantwortlich = p.art === "eigener" ? ctx.agent : p.an ?? ctx.agent;
   const felder = {
     wortlaut: String(p.wortlaut), wortlaut_quelle: n?.kennung ?? `lauf:${lauf?.id ?? ctx.sitzung}`, titel: p.titel ?? String(p.wortlaut).slice(0, regelZahl("titel_zeichen")),
     ziel: String(p.ziel), abnahme: String(p.abnahme), abnahme_durch: p.abnahme_durch ?? (p.art === "eigener" ? "beleg" : "antonio"), pruefer_noetig: !!p.pruefer_noetig, verantwortlich,
-    auftraggeber: p.art === "auftrag" ? "antonio" : ctx.agent, bereich: p.bereich ?? mandat(verantwortlich).bereich[0], projekt: p.projekt, frist: p.frist,
+    auftraggeber: p.art === "auftrag" ? "antonio" : geber, bereich: p.bereich ?? mandat(verantwortlich).bereich[0], projekt: p.projekt, frist: p.frist,
     arbeitsart: p.arbeitsart ?? "standard", schaetzung_min: p.schaetzung_min, eltern_id: p.eltern_id,
   };
   if (p.art === "vorschlag") {

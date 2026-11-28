@@ -5,7 +5,7 @@ import { auftraege, ereignisse, hole, laeufe } from "../src/register/lesen.ts";
 import { auftragSetzen, wertSetzen } from "../src/register/schreiben.ts";
 import { uhr } from "../src/register/lesen.ts";
 import { zustellenJob } from "../src/pforte/zustellen.ts";
-import { ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
+import { auftragVonAntonio, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
 
 const WORTLAUT = "Verschaff dir einen Überblick und setz um, was fehlt";
 
@@ -105,4 +105,23 @@ test("PF01 Briefing und Rückblick: Daten aus dem Register, Text in Berichte und
   p.ende(abend);
   const r = (p.methode("seneca.stand", { geraet: "iphone" }) as { rueckblick: { saetze: string[] } }).rueckblick;
   assert.deepEqual(r.saetze, ["Ein ruhiger Tag.", "Über Nacht läuft nichts.", "Morgen zuerst: der Steuerberater."]);
+});
+
+test("PF01 Unterauftrag auf Antonios Wort im Gespräch, sonst nur aus dem Lauf des Elternauftrags", async () => {
+  const p = ladePlugin();
+  um("14:00");
+  const eltern = auftragVonAntonio(p.db, "Hermes: Server- und Repo-Umbau zu Ende bringen");
+  const unter = (sitzung: string, wer: string, mehr: object = {}) => p.werkzeug("seneca_auftrag", sitzung, wer, {
+    art: "unterauftrag", eltern_id: eltern, an: "pruefer", wortlaut: "PR 6204 fachlich abnehmen", ziel: "Abnahme liegt vor", abnahme: "Befund mit Beleg", ...mehr,
+  }) as Promise<{ auftrag_id?: string; fehler?: string }>;
+  assert.match(String((await unter("agent:produkt:main", "produkt")).fehler), /Lauf des Elternauftrags oder Antonio/);
+  p.nachricht("agent:produkt:main", "m7", "Leg den Prüfauftrag für PR 6204 an");
+  const r = await unter("agent:produkt:main", "produkt");
+  assert.equal(hole(p.db, "auftrag", String(r.auftrag_id)).auftraggeber, "produkt");
+  assert.equal(hole(p.db, "auftrag", String(r.auftrag_id)).wortlaut_quelle, "m7");
+  p.nachricht("agent:seneca:main", "m8", "Sag Produkt, er soll das prüfen lassen");
+  assert.equal(hole(p.db, "auftrag", String((await unter("agent:seneca:main", "seneca")).auftrag_id)).auftraggeber, "produkt");
+  assert.match(String((await unter("agent:seneca:main", "seneca", { an: "branding" })).fehler), /im Mandat nicht erlaubt/);
+  p.nachricht("agent:recherche:main", "m9", "mach du das", false);
+  assert.ok((await unter("agent:recherche:main", "recherche")).fehler);
 });
