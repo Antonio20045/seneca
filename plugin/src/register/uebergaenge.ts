@@ -59,6 +59,7 @@ export const PFLICHT_BEI = {
 export const NEBENWIRKUNGEN = [
   { art: "auftrag", von: "*", nach: "erledigt", wirkung: "frage_zurueckziehen" },
   { art: "auftrag", von: "*", nach: "verworfen", wirkung: "frage_zurueckziehen" },
+  { art: "auftrag", von: "*", nach: "geparkt", wirkung: "frage_zurueckziehen" },
   { art: "auftrag", von: "*", nach: "erledigt", wirkung: "eltern_wecken" },
   { art: "auftrag", von: "*", nach: "verworfen", wirkung: "kinder_verwerfen" },
 ] as const;

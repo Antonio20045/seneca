@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fragen, hole, revision } from "../src/register/lesen.ts";
+import { wahrheitPruefen } from "../src/arbeitsdienst/jobs.ts";
 import { frageBeantworten, handlung, uebergang } from "../src/register/schreiben.ts";
 import { auftragVonAntonio, frischesRegister, jaNeinFrage, spaeter, um } from "./aufbau.ts";
 
@@ -30,4 +31,20 @@ test("PF03 Frage eines erledigten Auftrags bleibt nicht offen", () => {
   uebergang(db, "auftrag", auftrag, "verworfen", "auftrag.verwerfen");
   assert.equal(hole(db, "frage", neue).zustand, "zurueckgezogen");
   assert.ok(String(hole(db, "frage", neue).grund).length > 0);
+});
+
+test("PF03 Geparkter Auftrag schließt seine Frage mit Grund; Auftrag ohne Lauf fällt aus läuft heraus", () => {
+  const db = frischesRegister();
+  um("09:00");
+  const parkt = auftragVonAntonio(db, "Staging umstellen");
+  const frage = jaNeinFrage(db, parkt, "Staging umstellen?");
+  uebergang(db, "auftrag", parkt, "geparkt", "auftrag.anhalten");
+  assert.equal(hole(db, "frage", frage).zustand, "zurueckgezogen");
+  assert.match(String(hole(db, "frage", frage).grund), /^Erledigt, weil/);
+  const traeumt = auftragVonAntonio(db, "Bericht schreiben");
+  uebergang(db, "auftrag", traeumt, "laeuft", "starteLauf");
+  wahrheitPruefen(db, spaeter(60000));
+  assert.equal(hole(db, "auftrag", traeumt).zustand, "laeuft");
+  wahrheitPruefen(db, spaeter(11 * 60000));
+  assert.equal(hole(db, "auftrag", traeumt).zustand, "bereit");
 });

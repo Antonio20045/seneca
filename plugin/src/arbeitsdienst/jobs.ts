@@ -17,8 +17,20 @@ async function starteOderBefund(db: Register, a: Zeile, starte: Starter): Promis
   }
 }
 
+export function wahrheitPruefen(db: Register, jetzt: number): void {
+  for (const f of fragen(db, "offen")) {
+    const z = String(hole(db, "auftrag", String(f.auftrag_id)).zustand);
+    if (["geparkt", "erledigt", "verworfen"].includes(z)) uebergang(db, "frage", String(f.id), "zurueckgezogen", "wahrheit", { grund: `Erledigt, weil der Auftrag ${z} ist.` });
+  }
+  const aktiv = aktiveLaeufe(db).map((l) => l.auftrag_id);
+  for (const a of auftraege(db, ["laeuft"]).filter((x) => !aktiv.includes(x.id) && jetzt - Number(x.geaendert) > regelMs("lauf_fehlt_min"))) {
+    uebergang(db, "auftrag", String(a.id), "bereit", "wahrheit", { naechster_anlass: jetzt });
+  }
+}
+
 export async function faelligeAuftraegeJob(db: Register, starte: Starter): Promise<number | undefined> {
   const jetzt = uhr.jetzt();
+  wahrheitPruefen(db, jetzt);
   for (const f of fragen(db, "offen").filter((f) => f.von === "arbeitsdienst:start")) { const a = hole(db, "auftrag", String(f.auftrag_id)); if (a.zustand === "wartet" && laeufeSeit(db, String(a.verantwortlich), Number(f.gestellt) + 1).some((l) => l.run_id)) { uebergang(db, "frage", String(f.id), "zurueckgezogen", "start_wieder_frei", { grund: "Der Start klappt wieder." }); uebergang(db, "auftrag", String(a.id), "bereit", "start_wieder_frei", { naechster_anlass: Math.max(jetzt, Number(a.naechster_anlass)) }); } }
   for (const f of fragen(db, "offen").filter((f) => f.von === "arbeitsdienst:kostenrahmen")) {
     uebergang(db, "frage", String(f.id), "zurueckgezogen", "kosten_ohne_grenze", { grund: "Kosten halten keinen Auftrag mehr an." });

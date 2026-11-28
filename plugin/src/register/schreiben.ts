@@ -64,7 +64,7 @@ function setzen(db: Register, tabelle: Tabelle, id: string, z: Felder): void {
 const WIRKUNG: Record<string, (db: Register, id: string, nach: string) => void> = {
   frage_zurueckziehen: (db, id, nach) => {
     const f = offeneFrage(db, id);
-    if (f) uebergang(db, "frage", String(f.id), "zurueckgezogen", "auftrag", { grund: `Der Auftrag ist jetzt ${nach}.` });
+    if (f) uebergang(db, "frage", String(f.id), "zurueckgezogen", "auftrag", { grund: `Erledigt, weil der Auftrag jetzt ${nach} ist.` });
   },
   eltern_wecken: (db, id) => {
     const e = hole(db, "auftrag", id).eltern_id;
