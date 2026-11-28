@@ -54,7 +54,7 @@ function mitteilungErlaubt(db: Register, f: Zeile, jetzt: number): boolean {
 function anrufWennFest(db: Register, f: Zeile, a: Zeile, jetzt: number): void {
   const r = ruhe(db, jetzt);
   const nummer = wert(db, "profil:telefon")?.wert;
-  if (!nummer || !fest(f, a, jetzt) || auftraege(db, ["bereit", "laeuft", "wartet"]).some((x) => x.arbeitsart === "anruf_antonio") || (r && !r.durchbruch) || kinder(db, String(a.id)).some((k) => k.wortlaut_quelle === `frage:${f.id}`)) return;
+  if (!nummer || wert(db, "profil:anruf_erlaubt")?.wert !== "ja" || !fest(f, a, jetzt) || auftraege(db, ["bereit", "laeuft", "wartet"]).some((x) => x.arbeitsart === "anruf_antonio") || (r && !r.durchbruch) || kinder(db, String(a.id)).some((k) => k.wortlaut_quelle === `frage:${f.id}`)) return;
   auftragAnlegen(db, {
     art: "system", wortlaut: `Ruf Antonio an (${nummer}) und stell diese Frage: ${f.text} Empfehlung: ${f.empfehlung}`, wortlaut_quelle: `frage:${f.id}`, eltern_id: String(a.id),
     titel: `Anruf bei Antonio: ${a.titel}`, ziel: "Antonio hat die Frage gehört", abnahme: "Anruf ausgeführt", abnahme_durch: "beleg", pruefer_noetig: false,
