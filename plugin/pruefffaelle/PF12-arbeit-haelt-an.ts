@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { knotenJob, signiere } from "../src/arbeitsdienst/rechenknoten.ts";
 import { faelligeAuftraegeJob, faelligeWirkungenJob, laeufePruefenJob, pflegenJob } from "../src/arbeitsdienst/jobs.ts";
 import { auftraege, ereignisse, fragen, hole, laeufe, uhr, wert } from "../src/register/lesen.ts";
-import { auftragSetzen, frageBeantworten, uebergang, wertSetzen } from "../src/register/schreiben.ts";
+import { auftragSetzen, frageBeantworten, frageStellen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
 
 test("PF12 ruhender Mitarbeiter wird nie geweckt und wacht nach dem Ende von selbst auf", async () => {
@@ -44,6 +44,18 @@ test("PF12 Hohe Kosten halten nichts an: keine Kostenfrage, der Auftrag läuft w
   assert.equal(fragen(p.db, "offen").length, 0);
   assert.equal(hole(p.db, "auftrag", teuer).zustand, "laeuft");
   assert.equal(laeufe(p.db, teuer).length, 2);
+});
+
+test("PF12 Alte Kostenfrage wird zurückgezogen, der Auftrag läuft von selbst weiter", async () => {
+  const p = ladePlugin();
+  um("09:00");
+  const a = auftragVonAntonio(p.db, "Alter Rahmenfall");
+  const frage = frageStellen(p.db, { auftrag_id: a, von: "arbeitsdienst:kostenrahmen", art: "auswahl", text: "Weitermachen bis 1,00 €?", was_passiert_ist: "x", wenn_nichts: "y", empfehlung: "z",
+    optionen: [{ wert: "weiter", text: "Weiter", folge: "a" }, { wert: "anhalten", text: "Anhalten", folge: "b" }] });
+  uebergang(p.db, "auftrag", a, "wartet", "kostenrahmen", { wartet_auf: `frage:${frage}`, folge: "ruht", naechster_anlass: uhr.jetzt() + 86400000 });
+  await faelligeAuftraegeJob(p.db, p.starte);
+  assert.equal(hole(p.db, "frage", frage).zustand, "zurueckgezogen");
+  assert.equal(hole(p.db, "auftrag", a).zustand, "laeuft");
 });
 
 test("PF12 Start zweimal gleich abgelehnt: Befund und eine Frage statt Schleife, Neu versuchen startet sofort", async () => {
