@@ -165,7 +165,7 @@ private struct LaufUnterwegs: View {
                         Text(l.gerettet ? "GERETTET · APP WAR BEENDET" : l.auto ? "AUTO-PAUSE" : "PAUSIERT").mono(12, abstand: 1.2).foregroundStyle(Sundartha.bernstein)
                     }
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(LaufRechnen.zahl(m / 1000, 2)).font(Sundartha.grotesk(104, .light)).monospacedDigit().foregroundStyle(Sundartha.ink)
+                        Text(LaufRechnen.zahl(m / 1000, 2)).font(Sundartha.grotesk(96, .light)).monospacedDigit().foregroundStyle(Sundartha.ink)
                             .lineLimit(1).minimumScaleFactor(0.5).accessibilityIdentifier("lauf-distanz")
                         Text("KILOMETER").mono(11, abstand: 1.1).foregroundStyle(Stil.tinte.leise)
                     }
@@ -175,6 +175,7 @@ private struct LaufUnterwegs: View {
                         LaufWert(wert: LaufRechnen.pace(m > 50 ? zeit / m * 1000 : nil), name: "Ø PACE")
                     }
                     if let p = a.pulsJetzt(t.date) { LaufWert(wert: "\(Int(p))", name: "PULS", groesse: 32) }
+                    if let l, !l.km.isEmpty { liveSplits(l.splits) }
                     if let p = l?.plan { ziel(p, m: m, zeit: zeit) }
                 }
                 .padding(.horizontal, Stil.rand).padding(.top, 20)
@@ -182,6 +183,25 @@ private struct LaufUnterwegs: View {
             }
         }
         .ignoresSafeArea(edges: .top)
+    }
+
+    private func liveSplits(_ zeiten: [Double]) -> some View {
+        let bestes = zeiten.min()
+        return ScrollView {
+            VStack(spacing: 0) {
+                ForEach(Array(zeiten.enumerated().reversed()), id: \.offset) { i, s in
+                    HStack {
+                        Text("KM \(i + 1)").mono(12, abstand: 1.1).foregroundStyle(Stil.tinte.leise)
+                        Spacer()
+                        Text(LaufRechnen.pace(s)).font(Sundartha.grotesk(20, .light)).monospacedDigit().foregroundStyle(s == bestes && zeiten.count > 1 ? Sundartha.gruen : Sundartha.ink)
+                    }
+                    .frame(height: 30)
+                    .accessibilityIdentifier("lauf-split-\(i + 1)")
+                }
+            }
+        }
+        .scrollIndicators(.hidden).frame(height: min(90, CGFloat(zeiten.count) * 30))
+        .overlay(alignment: .top) { Rectangle().fill(Stil.tinte.linie).frame(height: 1) }
     }
 
     private func ziel(_ p: LaufPlan, m: Double, zeit: Double) -> some View {
@@ -226,6 +246,7 @@ private struct LaufFertig: View {
                             LaufWert(wert: LaufRechnen.dauer(zeit), name: "ZEIT", groesse: 30)
                             LaufWert(wert: LaufRechnen.pace(schnitt), name: "Ø PACE", groesse: 30)
                             LaufWert(wert: "\(Int(l.aufstieg))", name: "HÖHENMETER", groesse: 30)
+                            LaufWert(wert: "\(Int(l.kcal.rounded()))", name: "KCAL", groesse: 30).accessibilityIdentifier("lauf-kcal")
                             if let p = l.pulsMittel { LaufWert(wert: "\(Int(p))", name: "Ø PULS", groesse: 30) }
                         }
                         .padding(.top, 20)
@@ -264,7 +285,7 @@ private struct LaufFertig: View {
     }
 
     @ViewBuilder private func splits(_ l: LaufAufzeichnung) -> some View {
-        let zeiten = zip(l.km, [0] + l.km).map { $0 - $1 }
+        let zeiten = l.splits
         if !zeiten.isEmpty, let lo = zeiten.min(), let hi = zeiten.max() {
             LaufTitel(text: "Kilometer", rechts: "PACE")
             ForEach(Array(zeiten.enumerated()), id: \.offset) { i, s in

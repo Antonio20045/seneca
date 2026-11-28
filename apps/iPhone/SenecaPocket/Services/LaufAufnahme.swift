@@ -50,6 +50,7 @@ struct LaufAufzeichnung: Codable, Equatable {
     var pausiert: Date?
     var auto = false
     var gerettet = false
+    var kg: Double?
     var ende: Date?
     var gespeichert: String?
 
@@ -62,6 +63,10 @@ struct LaufAufzeichnung: Codable, Equatable {
               let a = punkte.last(where: { $0.s == b.s && b.t.timeIntervalSince($0.t) >= 20 }), b.m - a.m > 20 else { return nil }
         return b.t.timeIntervalSince(a.t) / (b.m - a.m) * 1000
     }
+
+    var kcal: Double { meter / 1000 * (kg ?? LaufAufnahme.standardGewicht) }
+
+    var splits: [Double] { zip(km, [0] + km).map { $0 - $1 } }
 
     var pulsMittel: Double? { puls.isEmpty ? nil : puls.reduce(0) { $0 + $1[1] } / Double(puls.count) }
 
@@ -93,6 +98,8 @@ final class LaufAufnahme: NSObject, ObservableObject, CLLocationManagerDelegate,
     @Published var autoPause = UserDefaults.standard.object(forKey: "lauf.autopause") as? Bool ?? true { didSet { UserDefaults.standard.set(autoPause, forKey: "lauf.autopause") } }
     @Published var ansagen = UserDefaults.standard.object(forKey: "lauf.ansagen") as? Bool ?? true { didSet { UserDefaults.standard.set(ansagen, forKey: "lauf.ansagen") } }
     private(set) var liste: [LaufDaten.Zeile] = []
+    static let standardGewicht = 75.0
+    private var gewicht = LaufAufnahme.standardGewicht
 
     private let ort = CLLocationManager()
     private let stimme = AVSpeechSynthesizer()
@@ -143,8 +150,23 @@ final class LaufAufnahme: NSObject, ObservableObject, CLLocationManagerDelegate,
         if ort.authorizationStatus == .notDetermined { ort.requestWhenInUseAuthorization() }
         standortAus = [.denied, .restricted].contains(ort.authorizationStatus)
         ortStarten(hintergrund: false)
-        Task { try? await health.requestAuthorization(toShare: [.workoutType(), HKQuantityType(.distanceWalkingRunning), HKSeriesType.workoutRoute()],
-                                                    read: [.workoutType(), HKQuantityType(.heartRate), HKSeriesType.workoutRoute()]) }
+        Task {
+            try? await health.requestAuthorization(toShare: [.workoutType(), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.activeEnergyBurned), HKSeriesType.workoutRoute()],
+                                                   read: [.workoutType(), HKQuantityType(.heartRate), HKQuantityType(.bodyMass), HKSeriesType.workoutRoute()])
+            gewicht = await gewichtLaden()
+        }
+    }
+
+    private func gewichtLaden() async -> Double {
+        guard HKHealthStore.isHealthDataAvailable() else { return Self.standardGewicht }
+        return await withCheckedContinuation { c in
+            let q = HKSampleQuery(sampleType: HKQuantityType(.bodyMass), predicate: nil, limit: 1,
+                                  sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)]) { _, s, _ in
+                let kg = (s?.first as? HKQuantitySample)?.quantity.doubleValue(for: .gramUnit(with: .kilo))
+                c.resume(returning: kg.flatMap { (30...250).contains($0) ? $0 : nil } ?? Self.standardGewicht)
+            }
+            health.execute(q)
+        }
     }
 
     func abbrechen() {
@@ -162,7 +184,7 @@ final class LaufAufnahme: NSObject, ObservableObject, CLLocationManagerDelegate,
                 try? await Task.sleep(for: .seconds(1))
             }
             let jetzt = Date()
-            lauf = LaufAufzeichnung(start: jetzt, plan: trainerGewaehlt ? plan : nil, abschnitte: [.init(von: jetzt)])
+            lauf = LaufAufzeichnung(start: jetzt, plan: trainerGewaehlt ? plan : nil, abschnitte: [.init(von: jetzt)], kg: gewicht)
             phase = .laeuft
             ortStarten(hintergrund: true)
             pulsStarten(ab: jetzt)
@@ -364,6 +386,7 @@ final class LaufAufnahme: NSObject, ObservableObject, CLLocationManagerDelegate,
                     von = p
                 }
             }
+            if l.kcal >= 1, let e = l.ende { proben.append(HKQuantitySample(type: HKQuantityType(.activeEnergyBurned), quantity: HKQuantity(unit: .kilocalorie(), doubleValue: l.kcal.rounded()), start: l.start, end: e)) }
             if !proben.isEmpty { try await b.addSamples(proben) }
             let pausen = zip(l.abschnitte, l.abschnitte.dropFirst()).flatMap { a, b in
                 [HKWorkoutEvent(type: .pause, dateInterval: DateInterval(start: a.bis ?? b.von, duration: 0), metadata: nil),

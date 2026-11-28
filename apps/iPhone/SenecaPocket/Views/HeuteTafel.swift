@@ -184,6 +184,7 @@ struct HeuteTafel: View {
                     .padding(.leading, 40).padding(.top, 4)
             }
             Spacer(minLength: 0)
+            laufZeile
             if let a = store.abgleich {
                 HStack(spacing: 10) {
                     Text(a.text).font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.text)
@@ -238,6 +239,20 @@ struct HeuteTafel: View {
             if let a = env["SENECA_DEMO_ABGLEICH"] { store.abgleich = SenecaStore.Abgleich(text: a, ansehen: a.hasSuffix("Ging nicht mehr")) }
         }
         #endif
+    }
+
+    private var laufZeile: some View {
+        Button { if allowTap() { Bewegung.mit(.wechsel) { LaufAufnahme.shared.vorbereiten(plan: nil, liste: []) } } } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "figure.run").font(.system(size: 15)).foregroundStyle(TafelFarbe.gruen)
+                Text("Laufen").font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.zweit).frame(maxWidth: .infinity, alignment: .leading)
+                Text("Starten ›").font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.leise)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("heute-laufen")
     }
 
     private func zeigeNachgereicht(_ ids: Set<String>) {

@@ -39,6 +39,7 @@ struct LaufStartenIntent: AppIntent {
 
     @MainActor func perform() async throws -> some IntentResult {
         LaufAufnahme.shared.vorbereiten(plan: nil, liste: [])
+        LaufAufnahme.shared.starten()
         return .result()
     }
 }
