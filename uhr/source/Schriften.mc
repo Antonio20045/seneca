@@ -15,7 +15,6 @@ module Schriften {
     }
 
     function vektor(id as ResourceId) as FontType? {
-        // Zuerst nur Schriften, die auch der Blick (Glance) kennt: Rez.Fonts.Mono usw. gibt es dort nicht.
         if (id == Rez.Fonts.Kopf) {
             return f(SCHMAL, 18);
         }
