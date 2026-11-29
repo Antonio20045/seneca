@@ -172,7 +172,7 @@ function wartetSatz(offen: Zeile[], braucht: number): string | null {
 
 const probe = (a: Zeile): boolean => /^probe/.test(String(a.verantwortlich));
 
-function uebersicht(db: Register) {
+export function uebersicht(db: Register) {
   const titel = (id: string) => String(hole(db, "auftrag", id)?.titel ?? "");
   const eintrag = (a: Zeile, mehr: object) => ({ id: a.id, wer: a.verantwortlich, titel: klartext(String(a.titel)), erstellt: a.erstellt, seit: a.geaendert, ...mehr });
   const offen = auftraege(db, ["wartet", "bereit"]).filter((a) => a.quelle !== "dauerauftrag" && !probe(a)), woran = (a: Zeile) => String(a.wartet_auf ?? "");

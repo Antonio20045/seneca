@@ -13,7 +13,7 @@ type Ereignis = {
 };
 type Option = { wert: string; text: string; folge: string; titel?: string; preis?: string; einheit?: string };
 
-function neueId(): string {
+export function neueId(): string {
   return uhr.jetzt().toString(36).padStart(9, "0") + randomBytes(4).toString("hex");
 }
 
@@ -383,7 +383,7 @@ export function anzeigeSetzen(db: Register, a: { id?: string; projekt: string; a
     db.prepare(`INSERT INTO anzeige (id, projekt, art, titel, werte, beantwortet, besitzer, stand, zustand) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET titel = excluded.titel, werte = excluded.werte, stand = excluded.stand, zustand = excluded.zustand`)
       .run(id, a.projekt, a.art, a.titel, JSON.stringify(a.werte), a.beantwortet ?? null, a.besitzer, uhr.jetzt(), zustand);
-    ereignis(db, { art: "anzeige.geaendert", schluessel: id, wer: a.besitzer, daten: { anzeige_id: id, was: zustand } });
+    ereignis(db, { art: "anzeige.geaendert", schluessel: id, wer: a.besitzer, daten: { anzeige_id: id, was: zustand, ...(a.art === "tafel" && { werte: a.werte }) } });
     return id;
   });
 }

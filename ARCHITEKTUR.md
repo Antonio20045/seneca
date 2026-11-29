@@ -61,7 +61,8 @@ To-do: offen · erledigt · geloescht. Die erlaubten Übergänge, Pflichtfelder 
 | 8 | To-do anlegen, abhaken, verschieben („Erledigt gewinnt“) | `register/schreiben.ts` · `todoSetzen` |
 | 9 | Statistik-Eintrag | `register/schreiben.ts` · `eintragSetzen` |
 | 10 | Ziele, Serien, Bestwerte | `pforte/stand.ts` |
-| 11 | Anzeige setzen (höchstens 4 je Projekt). Im Gespräch (`kennzahl`, `tabelle`, `verweis` auf eine Statistik, Projekt `gespraech:<Sitzung>`) erscheint sie rechts im Chat der Mac-App (`seneca.stand` Sicht `gespraech`); die fünfte verdrängt die älteste, Schließen = `anzeige.weg`; der Rundgang greift sie nicht an | `register/schreiben.ts` · `anzeigeSetzen`, `pforte/gespraech.ts` |
+| 11 | Anzeige setzen (höchstens 4 je Projekt). Im Gespräch (`verweis` auf eine Statistik, Projekt `gespraech:<Sitzung>`) erscheint sie rechts im Chat der Mac-App (`seneca.stand` Sicht `gespraech`); die fünfte verdrängt die älteste, Schließen = `anzeige.weg`; der Rundgang greift sie nicht an | `register/schreiben.ts` · `anzeigeSetzen`, `pforte/gespraech.ts` |
+| 11a | Tafel (Art `tafel` in `seneca_anzeige`, höchstens 6, ändern nur der Anleger, Prüfung und Probelauf vor dem Speichern, sonst ein Satz Abweisung und die alte Fassung bleibt; Ansicht `tafel` in `seneca.stand`, Vertrag unten) | `pforte/tafel.ts` · `tafelSetzen`, `tafelnSicht` |
 | 12, 13 | Fakt, Profil, Kontaktstufe, „ruht“ (neuester Wert gilt) | `register/schreiben.ts` · `wertSetzen` |
 | 14 | Register sichern | `register/sichern.ts`, nur vom Job `pflegen` |
 | 14a | Tägliche Sicherung (Register, OpenClaw-Zustand mit Skill-Werkstatt, `openclaw.json`, Skills, die Ablage ohne `_sicherung`) mit restic in `~/Ablage/_sicherung` | `arbeitsdienst/jobs.ts` · `tagesSicherung`, nur vom Job `pflegen` |
@@ -148,3 +149,17 @@ App-Ansichten auf Schwarz (#000), wie im Entwurf. Die Ansichten liefern nur Inha
 
 Zifferblatt und App teilen keinen Speicher. Die App meldet die Seneca-Zeile als geschützte Komplikation (`Stand.melden`, nur Apps mit demselben Schlüssel sehen sie), das Zifferblatt abonniert sie. Ist die App nie gelaufen, zeigt das Zifferblatt die Fassung ohne Seneca-Zeile. Schlaf kommt nicht aus Connect IQ, sondern als `koerper.schlaf` (Minuten) im Uhr-Stand; fehlt er, steht „–“. Lauf-Ruhe: das Trail-Datenfeld meldet alle 5 Min `zs: trail` (eigene Einstellungen Adresse/Schlüssel), der Server hält Seneca dann still, bis 12 Min keine Meldung kam (`uhr_lauf_ruhe_min`).
 
+## Tafel: Ausgabeformat (Vertrag für den Zeichner)
+
+`seneca.stand` mit `sicht: "tafel"` liefert bei jeder Änderungsmeldung `{ jetzt, tafeln: [...] }`, nach Anlage sortiert. Eine Tafel trägt keine Gestaltung; Schrift, Größen und Farbe bestimmt allein die App, und einen unbekannten `baustein.art` lässt sie weg. Eine Tafel, die sich nicht mehr rechnen lässt, kommt als `{ id, titel, von, geaendert, fehler: "ein Satz" }` ohne Werte. Jeder Wert nennt `frisch` (ms, wann die Quelle zuletzt frisch war) und `alt_s`; die Quellen `stand`, `auftraege`, `projekt` werden beim Lesen gerechnet, also gilt `frisch = jetzt`.
+
+```json
+{ "jetzt": 1795000000000, "tafeln": [{
+  "id": "0kx1...", "titel": "Server-Umbau", "von": "Produkt", "geaendert": 1794990000000,
+  "satz": "1 läuft, 1 hält, 2 sind fertig.", "frisch": 1795000000000, "alt_s": 0,
+  "zahlen": [{ "titel": "Läuft", "wert": 1, "einheit": null, "ziel": null, "quelle": "auftraege", "frisch": 1795000000000, "alt_s": 0 }],
+  "baustein": { "art": "fortschritt", "quelle": "projekt", "frisch": 1795000000000, "alt_s": 0,
+    "fertig": 2, "gesamt": 4, "schritte": [{ "name": "Register", "zeichen": "fertig", "bis": null }] } }] }
+```
+
+`baustein` je `art`: `liste` `{ zeilen: [{ id, titel, wer, projekt, zeichen, seit }], mehr }`, `vergleich` `{ gruppe, balken: [{ name, wert }] }`, `verlauf` `{ form: "menge", punkte: [["2026-11-29", 3]] }` (Mengen je Tag als Balken, die App wählt die Form), `fortschritt` wie oben. `zeichen` ist `dich`, `haelt`, `laeuft`, `naechstes` oder `fertig` (die Zustandszeichen der Stand-Übersicht).

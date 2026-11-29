@@ -5,8 +5,6 @@ import { regelMs, regelZahl } from "../regeln.ts";
 import { anzeigeName, mitarbeiter } from "../team.ts";
 
 const PRUEFE: Record<string, (w: Record<string, unknown>, db: Register) => unknown> = {
-  kennzahl: (w) => w.wert != null,
-  tabelle: (w) => Array.isArray(w.spalten) && Array.isArray(w.zeilen),
   verweis: (w, db) => statistiken(db).some((s) => s.id === w.statistik),
 };
 export const antwortet = (db: Register, sitzung: string, ja: boolean): void => { const [, wer] = sitzung.split(":"), k = `antwortet:${sitzung}`; if (mitarbeiter().includes(wer) && !sitzung.includes(":lauf-") && (Number(wert(db, k)?.wert) > uhr.jetzt() - regelMs("antwortet_max_min")) !== ja) wertSetzen(db, k, ja ? String(uhr.jetzt()) : "0", wer); };
@@ -23,10 +21,8 @@ export function gespraechAnzeigeSetzen(db: Register, k: { sitzung: string; agent
 }
 
 export const gespraechAnzeigen = (db: Register, sitzung: string) => ({
-  anzeigen: anzeigen(db, undefined, projektVon(sitzung)).map((z) => {
-    const w = JSON.parse(String(z.werte)), verlauf: number[] = w.verlauf ?? [];
-    const eigene = z.art === "verweis" ? statistiken(db).find((s) => s.id === w.statistik) : z.art === "kennzahl"
-      ? { id: z.id, titel: z.titel, von: z.besitzer, grund: w.grund, diagramm: verlauf.length > 1 ? w.diagramm ?? "balken" : "zahl", einheit: w.einheit, ziel: w.ziel, punkte: verlauf.map((v, i) => [String(i), v]), wert: Number(w.wert) } : undefined;
-    return { id: z.id, art: z.art, titel: z.titel, von: anzeigeName(String(z.besitzer)), grund: w.grund ?? null, eigene, spalten: w.spalten?.map(String), zeilen: w.zeilen?.map((r: unknown[]) => r.map(String)) };
+  anzeigen: anzeigen(db, undefined, projektVon(sitzung)).filter((z) => imGespraech(z.art)).map((z) => {
+    const w = JSON.parse(String(z.werte));
+    return { id: z.id, art: z.art, titel: z.titel, von: anzeigeName(String(z.besitzer)), grund: w.grund ?? null, eigene: statistiken(db).find((s) => s.id === w.statistik) };
   }),
 });

@@ -57,6 +57,8 @@ export function anzeigen(db: Register, besitzer?: string, projekt?: string): Zei
   return alle(db, `SELECT * FROM anzeige WHERE ${projekt ? "projekt = ?" : besitzer ? "besitzer = ? AND projekt NOT LIKE 'gespraech:%'" : "art = 'statistik'"} AND zustand != 'entfernt'`, ...[projekt ?? besitzer].filter((x) => x !== undefined));
 }
 
+export const tafeln = (db: Register): Zeile[] => alle(db, "SELECT * FROM anzeige WHERE art = 'tafel' AND zustand != 'entfernt' ORDER BY id");
+
 export function laeufe(db: Register, auftragId: string): Zeile[] {
   return alle(db, "SELECT * FROM lauf WHERE auftrag_id = ? ORDER BY gestartet", auftragId);
 }

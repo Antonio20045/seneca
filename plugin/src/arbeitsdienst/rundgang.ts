@@ -85,7 +85,7 @@ export function rundgangVorbereiten(db: Register, a: Zeile, jetzt: number): void
   const wer = String(a.verantwortlich);
   for (const z of [...anzeigen(db, wer).filter((z) => z.art !== "statistik"), ...(seneca(wer) ? anzeigen(db) : [])]) {
     const ungesehen = jetzt - Number(z.zuletzt_angesehen ?? z.stand);
-    if (z.zustand === "aktiv" && (z.art === "statistik" ? ungesehen > regelMs("anzeige_ungesehen_tage") : jetzt - Number(z.stand) > regelMs("anzeige_veraltet_tage"))) {
+    if (z.zustand === "aktiv" && (["statistik", "tafel"].includes(String(z.art)) ? ungesehen > regelMs("anzeige_ungesehen_tage") : jetzt - Number(z.stand) > regelMs("anzeige_veraltet_tage"))) {
       anzeigeSetzen(db, { id: String(z.id), projekt: String(z.projekt), art: String(z.art), titel: String(z.titel), werte: JSON.parse(String(z.werte)), besitzer: wer, zustand: "grau" });
     }
     if (ungesehen > regelMs("anzeige_ungesehen_tage")) {
