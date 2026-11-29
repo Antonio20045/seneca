@@ -240,7 +240,8 @@ export function frageBeantworten(db: Register, a: Antwort): AntwortErgebnis {
     uebergang(db, "frage", a.frage_id, "beantwortet", "antwort", {
       antwort: a.antwort, antwort_geraet: a.geraet, antwort_um: t, antwort_kennung: a.kennung, wirkt_ab: a.lokal ? t : t + regelMs("rueckgaengig_s"),
     });
-    if (a.text) entscheidungFesthalten(db, { wer: String(f.von), geraet: a.geraet, kennung: a.kennung, wortlaut: a.text, bezug: [`frage:${a.frage_id}`], auftrag_id: String(f.auftrag_id), frage_id: a.frage_id });
+    const wahl = (JSON.parse(String(f.optionen)) as Option[]).find((o) => o.wert === a.antwort && o.wert !== "spaeter"), wortlaut = a.text ?? wahl?.text;
+    if (wortlaut && f.von !== "ausgang") entscheidungFesthalten(db, { wer: String(f.von), geraet: a.geraet, kennung: a.text ? a.kennung : `antwort:${a.kennung}`, wortlaut, kern: `Auf „${f.text}“ hat Antonio ${a.text ? "geantwortet" : `„${wahl!.text}“ gewählt: ${wahl!.folge}`}`, bezug: [`frage:${a.frage_id}`], auftrag_id: String(f.auftrag_id), frage_id: a.frage_id });
     return { ergebnis: "angenommen" };
   });
 }

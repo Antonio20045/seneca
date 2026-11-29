@@ -183,6 +183,10 @@ export function offeneNachlesen(db: Register): Zeile[] {
   return alle(db, "SELECT * FROM ereignis e WHERE art = 'nachlese' AND NOT EXISTS (SELECT 1 FROM ereignis x WHERE x.art = 'nachlese.fertig' AND x.schluessel = e.schluessel) ORDER BY nr LIMIT 5");
 }
 
+export function eigeneOffeneFragen(db: Register, wer: string): Zeile[] {
+  return alle(db, "SELECT f.*, a.titel FROM frage f JOIN auftrag a ON a.id = f.auftrag_id WHERE f.zustand IN ('offen') AND (f.von = ? OR (f.von = 'ausgang' AND a.verantwortlich = ?)) ORDER BY f.gestellt", wer, wer);
+}
+
 export function wasGilt(db: Register, wer: string): string {
   const zeigen = (x: string) => /^(paket|thema):/.test(x), liste = (z: Zeile[], f: (x: Zeile) => string) => z.map(f).join("\n") || "Keine.";
   const eintrag = (e: Zeile) => {
@@ -190,8 +194,8 @@ export function wasGilt(db: Register, wer: string): string {
     const weg = b.filter((x) => x.startsWith("frage:")).flatMap((x) => alle(db, "SELECT a.titel FROM frage f JOIN auftrag a ON a.id = f.auftrag_id WHERE f.id = ? AND f.zustand IN ('zurueckgezogen')", x.slice(6)).map((z) => `Frage am Auftrag „${z.titel}“`));
     return `- ${wann(e.zeit)} (${d.art}): „${String(e.satz).slice(0, regelZahl("kontext_eltern_zeichen"))}“${d.kern ? ` ${d.kern}` : ""}${b.some(zeigen) ? ` Betrifft: ${b.filter(zeigen).map((x) => x.replace(/^paket:/, "Paket ").replace(/^thema:/, "")).join(", ")}.` : ""}${weg.length ? ` Deswegen erledigt: ${weg.join("; ")} zurückgezogen.` : ""}`;
   };
-  const fragen = alle(db, "SELECT f.id, f.text, a.titel FROM frage f JOIN auftrag a ON a.id = f.auftrag_id WHERE f.von = ? AND f.zustand IN ('offen') ORDER BY f.gestellt", wer);
+  const frage = (f: Zeile) => `- ${f.id}: „${f.text}“ (Auftrag „${f.titel}“, seit ${wann(f.gestellt)}${f.von === "ausgang" ? `; die Ausgang-Sperre hat deinen Aufruf angehalten und fragt Antonio: ${String(f.was_passiert_ist).slice(0, regelZahl("kontext_eltern_zeichen"))}` : ""})`;
   const auftraege = alle(db, "SELECT id, titel, zustand FROM auftrag WHERE verantwortlich = ? AND quelle != 'dauerauftrag' AND zustand IN ('bereit', 'laeuft', 'wartet', 'wartet_auf_abnahme', 'geparkt') ORDER BY erstellt", wer).slice(0, regelZahl("kontext_offene"));
-  return [`Was gilt (Antonios Wort, gilt über jede neue Sitzung):\n${liste(geltendeEintraege(db, wer, regelZahl("kontext_gilt")), eintrag)}`, `Deine offenen Fragen an Antonio (nur diese, nichts anderes aus dem Gedächtnis):\n${liste(fragen, (f) => `- ${f.id}: „${f.text}“ (Auftrag „${f.titel}“)`)}`,
+  return [`Was gilt (Antonios Wort, gilt über jede neue Sitzung):\n${liste(geltendeEintraege(db, wer, regelZahl("kontext_gilt")), eintrag)}`, `Deine offenen Fragen an Antonio, auch die der Ausgang-Sperre zu deinen Aufrufen (nur diese, nichts anderes aus dem Gedächtnis):\n${liste(eigeneOffeneFragen(db, wer), frage)}`,
     `Deine offenen Aufträge:\n${liste(auftraege, (a) => `- ${a.id}: „${a.titel}“ (${a.zustand})`)}`].join("\n\n");
 }

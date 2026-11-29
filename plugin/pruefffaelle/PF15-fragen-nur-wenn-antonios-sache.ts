@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aboGesetzt } from "../src/arbeitsdienst/abo.ts";
 import { faelligeAuftraegeJob } from "../src/arbeitsdienst/jobs.ts";
-import { auftraege, fragen } from "../src/register/lesen.ts";
-import { entscheidungFesthalten } from "../src/register/schreiben.ts";
-import { auftragVonAntonio, ladePlugin, nurWach, um } from "./aufbau.ts";
+import { auftraege, ereignisse, fragen } from "../src/register/lesen.ts";
+import { entscheidungFesthalten, frageBeantworten } from "../src/register/schreiben.ts";
+import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, um } from "./aufbau.ts";
 
 const GRUNDSATZ = "Du entscheidest und handelst wie ein echter Mitarbeiter selbst. Antonio fragst du nur, wenn es wirklich seine Sache ist: Geld, Sicherheit, Wirkung auf Live oder Kunden, neue Konten oder Zugänge, Richtung und Ziele, oder wenn du bei einer Priorität echt unsicher bist, dann sofort und nie auf Termin.";
 const festhalten = (db: Parameters<typeof entscheidungFesthalten>[0]) => entscheidungFesthalten(db, { wer: "alle", geraet: "gespraech", kennung: "grundsatz:fragen", wortlaut: "Mitarbeiter handeln wie echte Mitarbeiter und fragen mich nur, wenn es wirklich meine Sache ist.", art: "regel", kern: GRUNDSATZ });
@@ -32,6 +32,31 @@ test("PF15 Frage, die nicht Antonios Sache ist, geht mit einem Satz zurück: Neu
   assert.deepEqual(fragen(p.db, "offen"), []);
   assert.ok(!(await stellen("Darf ich für die Freigabe ein zweites GitHub-Konto anlegen?", "ja")).fehler);
   assert.equal(fragen(p.db, "offen").length, 1);
+});
+
+test("PF15 Dieselbe Frage nach Antonios Antwort geht zurück, egal wie formuliert und an welchem Auftrag (Render am 29.11.): der Mitarbeiter bekommt die geltende Antwort", async () => {
+  const p = ladePlugin();
+  um("22:20");
+  nurWach(p.db, "produkt");
+  festhalten(p.db);
+  const a = auftragVonAntonio(p.db, "Hermes: Server- und Repo-Umbau zu Ende bringen"), b = auftragVonAntonio(p.db, "Hermes-Bahnen führen"), sitzung = "agent:produkt:sitzung-r";
+  const live = jaNeinFrage(p.db, a, "Produkt will PR 6556 bei hermes in den Hauptstand übernehmen. Freigeben?", { von: "ausgang", art: "ausfuehrliches_ja", wirkung_aussen: "live", was_passiert_ist: "Das wirkt auf Live: aus dem Hauptstand wird an die Kunden ausgeliefert." });
+  const stellen = (auftrag_id: string, text: string, ...urteile: string[]) => (p.llm.antworten.push(...urteile), p.werkzeug("seneca_frage", sitzung, "produkt", { art: "stellen", auftrag_id, text, was_passiert_ist: "Render-Bau-Minuten sind aufgebraucht.", wenn_nichts: "Staging baut nicht.", empfehlung: "Zukaufen",
+    optionen: [{ wert: "geld", text: "Geld freigeben", folge: "Render kauft Bau-Minuten dazu." }, { wert: "warten", text: "Bis Dezember warten", folge: "Staging baut erst ab dem 1. Dezember wieder." }] }) as Promise<{ frage_id?: string; fehler?: string }>);
+  const erste = await stellen(a, "Darf Render Geld für Staging-Bauten ausgeben?", "0", "ja"), zahl = auftraege(p.db, ["bereit", "laeuft", "wartet"]).length;
+  assert.ok(erste.frage_id, "die erste Frage geht durch, an einem neuen Unterauftrag, weil am Auftrag die Ausgang-Frage offen ist");
+  assert.equal(frageBeantworten(p.db, { frage_id: String(erste.frage_id), antwort: "warten", geraet: "mac", kennung: "knopf-1" }).ergebnis, "angenommen");
+  const [e] = ereignisse(p.db, { art: "entscheidung", frage_id: String(erste.frage_id) });
+  assert.match(String(JSON.parse(String(e.daten)).kern), /Auf „Darf Render Geld für Staging-Bauten ausgeben\?“ hat Antonio „Bis Dezember warten“ gewählt/, "der Knopf ist ein Eintrag");
+  const kontext = p.kontext("agent:produkt:gespraech-neu") ?? "";
+  assert.match(kontext, /Was gilt[\s\S]*Bis Dezember warten[\s\S]*Deine offenen Fragen[^\n]*Ausgang-Sperre[^\n]*\n- [^\n]*PR 6556[^\n]*aus dem Hauptstand wird an die Kunden ausgeliefert/, "jede Sitzung kennt die Antwort und die Ausgang-Frage mit Inhalt");
+  for (const [auftrag, text] of [[a, "Darf Render für Staging-Bauten Geld ausgeben?"], [b, "Sollen wir bei Render Bau-Minuten für Staging dazukaufen?"]]) {
+    const r = await stellen(auftrag, text, String(e.nr));
+    assert.match(String(r.fehler), /schon entschieden.*Bis Dezember warten.*Staging baut erst ab dem 1\. Dezember wieder\. Das gilt\./);
+    assert.match(p.llm.aufrufe.at(-1)!.messages[0].content, new RegExp(`${e.nr}: Bis Dezember warten – Auf „Darf Render Geld[\\s\\S]*${live}: Produkt will PR 6556`));
+  }
+  assert.match(String((await stellen(b, "Gibst du frei, dass PR 6556 live geht?", live)).fehler), /liegt schon offen bei Antonio/);
+  assert.deepEqual([auftraege(p.db, ["bereit", "laeuft", "wartet"]).length, fragen(p.db, "offen").map((f) => f.id)], [zahl, [live]], "kein neuer Auftrag, keine neue Frage");
 });
 
 test("PF15 Gescheiterter Start fragt nie Antonio: neuer Versuch mit Abstand, genau ein Auftrag an Engineering je Fehlermeldung", async () => {
