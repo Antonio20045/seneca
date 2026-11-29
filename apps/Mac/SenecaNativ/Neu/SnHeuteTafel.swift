@@ -22,13 +22,13 @@ struct SnHeuteTafel: View {
     var zumChat: (SenecaStand.Frage) -> Void = { _ in }
     var zumMeeting: (SenecaStand.Termin) -> Void = { _ in }
     var zumStand: () -> Void = {}
+    var zumEntscheiden: () -> Void = {}
     var neu: Set<String> = []
     var laeuft = true
 
     @State private var da = false
     @State private var beantwortet: [String: (wahl: String, um: Date)] = [:]
     @State private var alleTodos = false
-    @State private var gewaehlt: [String: String] = [:]
     @State private var notiz = ""
     @State private var notiert: [String] = []
     @FocusState private var notizFokus: Bool
@@ -46,121 +46,189 @@ struct SnHeuteTafel: View {
             GeometryReader { g in
                 let abstand: CGFloat = g.size.width < 1308 ? 48 : 80
                 let breite = min(820, g.size.width - 48 - abstand - K.breite)
-                ScrollView(.vertical, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: abstand) {
-                        haupt(jetzt).frame(width: breite, alignment: .topLeading)
-                        kalender(jetzt, hoehe: max(420, g.size.height - 104 - 150)).rein(an, 0.3)
+                HStack(alignment: .top, spacing: abstand) {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        haupt(jetzt).frame(width: breite, alignment: .topLeading).padding(.top, 104).padding(.bottom, SnDock.freiraum)
                     }
-                    .padding(.leading, max(24, (g.size.width - breite - abstand - K.breite) / 2))
-                    .padding(.top, 104).padding(.bottom, SnDock.freiraum)
-                    .frame(width: g.size.width, alignment: .topLeading)
+                    .scrollClipDisabled()
+                    .frame(width: breite, height: g.size.height)
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 1 - 150 / max(g.size.height, 300)), .init(color: .clear, location: 1 - 84 / max(g.size.height, 300))], startPoint: .top, endPoint: .bottom))
+                    kalender(jetzt, hoehe: max(420, g.size.height - 104 - 150)).padding(.top, 104).rein(an, 0.3)
                 }
-                .scrollClipDisabled()
-                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 1 - 150 / max(g.size.height, 300)), .init(color: .clear, location: 1 - 84 / max(g.size.height, 300))], startPoint: .top, endPoint: .bottom))
+                .padding(.leading, max(24, (g.size.width - breite - abstand - K.breite) / 2))
+                .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
             }
         }
         .foregroundStyle(TafelFarbe.text)
         .onAppear { da = true }
     }
 
+    private func stunde(_ jetzt: Double) -> Int {
+        #if DEBUG
+        if let h = ProcessInfo.processInfo.environment["SENECA_HEUTE_STUNDE"].flatMap({ Int($0) }) { return h }
+        #endif
+        return Calendar.current.component(.hour, from: L.datum(jetzt))
+    }
+
     private func haupt(_ jetzt: Double) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("\(L.datumZeile(jetzt)) · \(L.uhr(jetzt))").font(Schrift.mono(13)).tracking(0.4).foregroundStyle(TafelFarbe.zweit).rein(an, 0.05)
-            lage(jetzt).padding(.top, 18).rein(an, 0.12)
-            if let z = SnStandLogik.zeile(stand) {
-                Button(action: zumStand) { Text(z + "  →").font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.zweit) }
-                    .buttonStyle(.plain).padding(.top, 16).rein(an, 0.16).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { snProbeOrte["heute-zum-stand"] = $0 }
-                    .accessibilityIdentifier("heute-zum-stand")
-            }
-            if let f = frage { frageKarte(f).padding(.top, 30).rein(an, 0.22) }
-            todos(jetzt).padding(.top, 34).rein(an, 0.36)
-        }
-    }
-
-    private func lage(_ jetzt: Double) -> some View {
-        let termine = K.heute(stand, jetzt).filter { $0.ende > jetzt && $0.art != "fokus" }
-        let marken: [(Int, String, Color)] = [
-            (offeneFragen.count, "FRAGEN", TafelFarbe.bernstein),
-            (offeneTodos.count, "TO-DOS", TafelFarbe.himmel),
-            (termine.count, "TERMINE", TafelFarbe.text),
-            (termine.filter(K.istMeeting).count, "MEETINGS", TafelFarbe.koralle),
-            ((stand.team ?? []).filter { $0.zustand == "arbeitet" }.count, "ARBEITEN", TafelFarbe.gruen),
-        ]
-        return HStack(alignment: .top, spacing: 0) {
-            ForEach(Array(marken.enumerated()), id: \.offset) { i, m in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(m.0)").font(Schrift.serif(46)).tracking(-0.5).hoehe(46).foregroundStyle(m.0 == 0 ? TafelFarbe.aus : m.2)
-                    Text(m.1).font(Schrift.mono(11)).tracking(1.3).foregroundStyle(m.0 == 0 ? TafelFarbe.aus : TafelFarbe.leise)
+        let h = stunde(jetzt)
+        let fertige = erledigt
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(L.datumZeile(jetzt)).font(Schrift.serif(44)).tracking(-0.5).hoehe(48).foregroundStyle(.white).rein(an, 0.05)
+            zahlen.padding(.top, 20).rein(an, 0.12)
+            if h >= 19 {
+                rueckblick.padding(.top, 48).rein(an, 0.22)
+            } else {
+                braucht.padding(.top, 48).rein(an, 0.22)
+                if !fertige.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        kopf(h < 10 ? "Über Nacht" : "Neu fertig", nil)
+                        ForEach(fertige) { e in leseZeile(.fertig, e.titel, [stand.team?.first { $0.id == e.wer }?.name ?? e.wer, e.um.map { L.uhr($0) }].compactMap { $0 }.joined(separator: " · ")) }
+                    }
+                    .padding(.top, 48).rein(an, 0.3)
                 }
-                .padding(.trailing, 30).padding(.leading, i == 0 ? 0 : 30)
-                .overlay(alignment: .leading) { if i > 0 { linie.frame(width: 1).padding(.vertical, 4) } }
+            }
+            todos(jetzt).padding(.top, 48).rein(an, 0.36)
+        }
+    }
+
+    private var erledigt: [SenecaStand.Erledigt] { Array((stand.heute_erledigt ?? []).sorted { ($0.um ?? 0) > ($1.um ?? 0) }.prefix(3)) }
+
+    private var zahlen: some View {
+        let z = SnStandLogik.zeilen(stand)
+        let a = z.filter { $0.art == .laeuft }.count, hl = z.filter { $0.art == .haelt }.count, d = z.filter { $0.art == .dich }.count
+        let teile: [(SnStandZeile.Art, String)] = [(.laeuft, "\(a) arbeiten"), (.haelt, hl == 1 ? "1 hält" : "\(hl) halten"), (.dich, d == 1 ? "1 wartet auf dich" : "\(d) warten auf dich")]
+        let zahl = [a, hl, d]
+        return Group {
+            if SnStandLogik.zeile(stand) != nil {
+                Button(action: zumStand) {
+                    HStack(spacing: 22) {
+                        ForEach(Array(teile.enumerated().filter { zahl[$0.offset] > 0 }), id: \.offset) { _, t in
+                            HStack(spacing: 0) { SnZeichen(art: t.0); Text(t.1).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.text) }
+                        }
+                        Text("→").font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.zweit)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel(SnStandLogik.zeile(stand) ?? "").accessibilityIdentifier("heute-zum-stand")
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { snProbeOrte["heute-zum-stand"] = $0 }
             }
         }
     }
 
-    private func kopf(_ titel: String, _ rechts: String) -> some View {
+    private func kopf(_ titel: String, _ rechts: String?, id: String? = nil, aktion: (() -> Void)? = nil) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(titel).font(Schrift.mono(12, .medium)).tracking(1.4).foregroundStyle(TafelFarbe.zweit)
+            Text(titel).font(Schrift.grotesk(13, .medium)).foregroundStyle(TafelFarbe.zweit)
             Spacer(minLength: 8)
-            Text(rechts).font(Schrift.mono(12)).foregroundStyle(TafelFarbe.leise)
+            if let rechts {
+                if let aktion {
+                    Button(rechts + " →", action: aktion).buttonStyle(.plain).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.himmel)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if let id { snProbeOrte[id] = $0 } }
+                } else {
+                    Text(rechts).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise)
+                }
+            }
         }
         .padding(.bottom, 8)
         .overlay(alignment: .bottom) { linie.frame(height: 1) }
     }
 
-    private var offeneFragen: [SenecaStand.Frage] { stand.offeneFragen }
-
-    private var frage: SenecaStand.Frage? {
-        if let id = beantwortet.keys.first, let f = (offeneFragen + (stand.eben_beantwortet ?? [])).first(where: { $0.id == id }) { return f }
-        return offeneFragen.first
+    private func leseZeile(_ art: SnStandZeile.Art, _ titel: String, _ unter: String?) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            SnZeichen(art: art).padding(.top, 6)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(klar: titel).font(Schrift.grotesk(17)).hoehe(23).foregroundStyle(TafelFarbe.text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                if let unter, !unter.isEmpty { Text(unter).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).lineLimit(1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 14)
+        .overlay(alignment: .bottom) { linie.frame(height: 1) }
     }
 
-    private func frageKarte(_ f: SenecaStand.Frage) -> some View {
-        let form = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        let wer = Self.wer(f, (stand.team ?? []).map(\.name))
-        let n = offeneFragen.count
+    private var offeneFragen: [SenecaStand.Frage] { stand.offeneFragen }
+
+    private var braucheZeilen: [SenecaStand.Frage] {
+        let alle = SnEntscheidenLogik.sortiert(offeneFragen)
+        var zeigen = Array(alle.prefix(3))
+        for id in beantwortet.keys where !zeigen.contains(where: { $0.id == id }) {
+            if let f = (alle + (stand.eben_beantwortet ?? [])).first(where: { $0.id == id }) { zeigen.insert(f, at: 0) }
+        }
+        return zeigen
+    }
+
+    private var braucht: some View {
+        let alle = offeneFragen.count, zeigen = braucheZeilen
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Circle().fill(TafelFarbe.bernstein).frame(width: 8, height: 8)
-                Text("\((f.von ?? "Seneca").uppercased()) FRAGT" + (n > 1 ? " · 1 VON \(n)" : "")).font(Schrift.mono(12)).tracking(1.4).foregroundStyle(TafelFarbe.bernstein)
-                Spacer(minLength: 12)
-                Text(herkunft(f)).font(Schrift.mono(12)).foregroundStyle(TafelFarbe.leise)
+            kopf("Braucht dich", alle == 0 ? nil : alle > 3 ? "Alle \(alle) ansehen" : "Entscheiden", id: "heute-entscheiden", aktion: zumEntscheiden)
+            if zeigen.isEmpty {
+                Text("Nichts wartet auf dich." + (stand.buendel?.fenster.map { " Neue Fragen kommen gesammelt um \(L.uhr($0))." } ?? "")).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.aus).padding(.top, 14)
             }
-            let gross = f.text.count <= 80
-            Text(klar: f.text).font(Schrift.serif(gross ? 38 : f.text.count <= 130 ? 30 : 25)).tracking(-0.4).hoehe(gross ? 41 : f.text.count <= 130 ? 34 : 29).foregroundStyle(.white)
-                .lineLimit(5).padding(.top, 8).padding(.bottom, 12).fixedSize(horizontal: false, vertical: true)
-            if let a = absatz(f) {
-                a.font(Schrift.grotesk(15)).hoehe(22).foregroundStyle(TafelFarbe.zweit).frame(maxWidth: 720, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-            }
-            if !wer.isEmpty {
-                HStack(spacing: 8) {
-                    ForEach(Array(wer.enumerated()), id: \.offset) { _, w in
-                        HStack(spacing: 6) {
-                            Text(w.0).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.zweit)
-                            Text("\(w.1)").font(Schrift.mono(12)).foregroundStyle(TafelFarbe.text)
-                        }
-                        .padding(.horizontal, 14).frame(height: 28).background(Capsule().fill(Color.white.opacity(0.06)))
+            ForEach(zeigen) { f in frageZeile(f) }
+        }
+    }
+
+    private func direktAntwort(_ f: SenecaStand.Frage) -> SnEntscheidenLogik.Antwort? {
+        let a = SnEntscheidenLogik.antworten(f)
+        guard let w = a.first(where: { $0.wert == f.empfehlung }) ?? a.first, !GL.langesEtikett(w.titel) else { return nil }
+        return w
+    }
+
+    private func frageZeile(_ f: SenecaStand.Frage) -> some View {
+        let direkt = direktAntwort(f)
+        return Group {
+            if let b = beantwortet[f.id] {
+                quittung(f, b.wahl, seit: b.um).padding(.vertical, 14)
+            } else {
+                HStack(alignment: .center, spacing: 14) {
+                    SnZeichen(art: .dich)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(klar: f.kurz ?? f.text).font(Schrift.grotesk(17)).hoehe(23).foregroundStyle(.white).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        Text("\(f.von ?? "Seneca") · \(herkunft(f))").font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).lineLimit(1)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if let d = direkt { Button(d.titel) { senden(f, d.wert) }.buttonStyle(SnHeuteKnopf(art: .haupt)) }
                 }
-                .padding(.top, 14)
+                .padding(.vertical, 14).contentShape(Rectangle()).onTapGesture(perform: zumEntscheiden)
             }
-            Group {
-                if let b = beantwortet[f.id] { quittung(f, b.wahl, seit: b.um) } else { knoepfe(f) }
-            }
-            .padding(.top, 20)
         }
-        .padding(.top, 24).padding(.bottom, 24).padding(.leading, 34).padding(.trailing, 30)
-        .background {
-            form.fill(Color(hex: 0x020816)).padding(30).offset(y: 30).shadow(color: Color(hex: 0x020816, deckkraft: 0.8), radius: 30)
-                .mask { ZStack { Rectangle().padding(-120); form.blendMode(.destinationOut) }.compositingGroup() }
-            form.fill(LinearGradient(colors: [Color.white.opacity(0.085), Color.white.opacity(0.035)], startPoint: .topLeading, endPoint: .bottomTrailing))
-        }
-        .overlay(form.strokeBorder(LinearGradient(stops: [.init(color: .white.opacity(0.12), location: 0), .init(color: .clear, location: 0.03)], startPoint: .top, endPoint: .bottom), lineWidth: 1).allowsHitTesting(false))
-        .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 1.5).fill(LinearGradient(colors: [TafelFarbe.bernstein, TafelFarbe.bernstein.opacity(0.15)], startPoint: .top, endPoint: .bottom))
-                .frame(width: 3).padding(.vertical, 24)
-        }
+        .overlay(alignment: .bottom) { linie.frame(height: 1) }
         .modifier(SnNeuHell(an: neu.contains(f.id)))
+    }
+
+    private var rueckblick: some View {
+        let entschieden = stand.entscheiden?.heute ?? []
+        let fertige = stand.heute_erledigt ?? []
+        let nacht = (stand.team ?? []).filter { $0.zustand == "arbeitet" }
+        let morgen = SnEntscheidenLogik.sortiert(offeneFragen).first
+        return VStack(alignment: .leading, spacing: 48) {
+            if !entschieden.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    kopf("Heute entschieden", "\(entschieden.count)")
+                    ForEach(Array(entschieden.prefix(3).enumerated()), id: \.offset) { _, e in leseZeile(.fertig, e.titel, e.unter) }
+                }
+            }
+            if !fertige.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    kopf("Heute fertig", "\(fertige.count)")
+                    ForEach(erledigt) { e in leseZeile(.fertig, e.titel, [stand.team?.first { $0.id == e.wer }?.name ?? e.wer, e.um.map { L.uhr($0) }].compactMap { $0 }.joined(separator: " · ")) }
+                }
+            }
+            if !nacht.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    kopf("Läuft über Nacht", "\(nacht.count)")
+                    ForEach(Array(nacht.prefix(3).enumerated()), id: \.offset) { _, m in leseZeile(.laeuft, m.name, m.satz ?? m.zuletzt?.satz) }
+                }
+            }
+            if let morgen {
+                VStack(alignment: .leading, spacing: 0) {
+                    kopf("Morgen zuerst", offeneFragen.count > 1 ? "\(offeneFragen.count) Fragen" : nil, id: "heute-entscheiden", aktion: zumEntscheiden)
+                    leseZeile(.dich, morgen.kurz ?? morgen.text, "wartet auf dich")
+                }
+            } else if let t = offeneTodos.first {
+                VStack(alignment: .leading, spacing: 0) { kopf("Morgen zuerst", nil); leseZeile(.naechstes, t.titel, nil) }
+            }
+        }
     }
 
     private func herkunft(_ f: SenecaStand.Frage) -> String {
@@ -168,64 +236,6 @@ struct SnHeuteTafel: View {
         let seit = f.seit.map { cal.isDate(L.datum($0), inSameDayAs: L.datum(stand.jetzt)) ? "seit \(L.uhr($0))" : "seit gestern" }
         let fenster = stand.buendel?.fragen?.contains { $0.id == f.id } == true ? stand.buendel?.fenster.map { "sonst um \(L.uhr($0))" } : nil
         return [seit, f.frist.map { L.frist($0, jetzt: stand.jetzt) } ?? fenster].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    private func absatz(_ f: SenecaStand.Frage) -> Text? {
-        let worum = (f.kontext?.worum ?? "").split(separator: "\n").first.map { z in z.range(of: ". ").map { String(z[..<$0.lowerBound]) + "." } ?? String(z) }
-        let rat = f.empfehlung.map { e in f.optionen?.first { $0.wert == e }?.text ?? e }.map { r in r.first?.isUppercase == true && r.dropFirst().first?.isLowercase == true ? r.prefix(1).lowercased() + r.dropFirst() : r }
-        guard worum != nil || rat != nil else { return nil }
-        let vorn = Text(worum.map { $0 + (rat == nil ? "" : " ") } ?? "")
-        guard let rat else { return vorn }
-        return vorn + Text("\(f.von ?? "Seneca") rät:").font(Schrift.grotesk(15, .medium)).foregroundColor(TafelFarbe.text) + Text(" " + rat)
-    }
-
-    static func wer(_ f: SenecaStand.Frage, _ namen: [String]) -> [(String, Int)] {
-        let liste: [(String, Int)] = (f.kontext?.worum ?? "").split(separator: "\n").dropFirst().compactMap { z in
-            guard let i = z.firstIndex(of: ":"), namen.contains(String(z[..<i])) else { return nil }
-            return (String(z[..<i]), z[z.index(after: i)...].components(separatedBy: " · ").count)
-        }
-        guard liste.count > 3 else { return liste }
-        let rest = liste.dropFirst(2)
-        return Array(liste.prefix(2)) + [("\(rest.count) weitere", rest.map(\.1).reduce(0, +))]
-    }
-
-    static func langesEtikett(_ s: String) -> Bool { GL.langesEtikett(s) }
-
-    private func knoepfe(_ f: SenecaStand.Frage) -> some View {
-        let optionen = (f.optionen ?? []).filter { $0.wert != nil }
-        let auswahl = optionen.filter { $0.wert != "spaeter" }
-        let lang = auswahl.contains { Self.langesEtikett($0.knopf ?? $0.text ?? "") }
-        let wahl = gewaehlt[f.id] ?? auswahl.first { $0.wert == f.empfehlung }?.wert ?? auswahl.first?.wert ?? ""
-        let chat = Button("Einzeln im Chat →") { zumChat(f) }.buttonStyle(.plain).font(Schrift.grotesk(14)).foregroundStyle(TafelFarbe.himmel).fixedSize()
-        let spaeterKnopf = Button("Später") { senden(f, "spaeter") }.buttonStyle(SnHeuteKnopf(art: .leise))
-        return VStack(alignment: .leading, spacing: 14) {
-            if lang {
-                VStack(spacing: 8) { ForEach(Array(auswahl.enumerated()), id: \.offset) { _, o in zeile(o, gewaehlt: o.wert == wahl) { gewaehlt[f.id] = o.wert } } }
-                HStack(spacing: 10) {
-                    Button("Wählen") { senden(f, wahl) }.buttonStyle(SnHeuteKnopf(art: .haupt))
-                    spaeterKnopf
-                    Spacer(minLength: 12)
-                    chat
-                }
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) {
-                        ForEach(Array(auswahl.enumerated()), id: \.offset) { i, o in Button(o.knopf ?? o.text ?? "") { senden(f, o.wert ?? "") }.buttonStyle(SnHeuteKnopf(art: i == 0 ? .haupt : .neben)) }
-                        spaeterKnopf
-                        Spacer(minLength: 12)
-                        chat
-                    }
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(auswahl.enumerated()), id: \.offset) { i, o in Button(o.knopf ?? o.text ?? "") { senden(f, o.wert ?? "") }.buttonStyle(SnHeuteKnopf(art: i == 0 ? .haupt : .neben)) }
-                        HStack(spacing: 10) { spaeterKnopf; chat }
-                    }
-                }
-            }
-        }
-    }
-
-    private func zeile(_ o: SenecaStand.Option, gewaehlt: Bool, tippe: @escaping () -> Void) -> some View {
-        SnAuswahlZeile(text: o.knopf ?? o.text ?? "", gewaehlt: gewaehlt, tippe: tippe)
     }
 
     private func senden(_ f: SenecaStand.Frage, _ wahl: String) {
@@ -279,7 +289,7 @@ struct SnHeuteTafel: View {
         let eigene = notiert.filter { n in !liste.contains { $0.titel == n } }
         let zeigen = alleTodos || liste.count <= 6 ? liste : Array(liste.prefix(5))
         return VStack(alignment: .leading, spacing: 0) {
-            kopf("TO-DOS", liste.isEmpty ? "" : "\(liste.count)")
+            kopf("Für mich", liste.isEmpty ? nil : "\(liste.count)")
             notizFeld
             ForEach(eigene, id: \.self) { n in zeile(n, unter: "wird übertragen", kreis: TafelFarbe.gruen, gestrichelt: true) }
             ForEach(zeigen) { t in todoZeile(t) }
@@ -323,7 +333,7 @@ struct SnHeuteTafel: View {
         let frist = t.bis_wann.map { L.ueberfaellig(t, stand) ? L.fristWar($0, stand) : L.frist($0, jetzt: stand.jetzt) }
         let unter = w ? "wird übertragen" : ([TafelFarbe.bereichWort(t.bereich), frist] as [String?]).compactMap { $0 }.joined(separator: " · ")
         return Button { if !w { erledige(t.id) } } label: {
-            zeile(t.titel, unter: unter, kreis: w ? TafelFarbe.gruen : TafelFarbe.bereich(t.bereich).opacity(0.75), gestrichelt: w, durch: w, wichtig: t.wichtig == true)
+            zeile(t.titel, unter: unter, kreis: w ? TafelFarbe.gruen : t.wichtig == true ? TafelFarbe.bernstein : TafelFarbe.bereich(t.bereich).opacity(0.75), gestrichelt: w, durch: w, wichtig: t.wichtig == true)
         }
         .buttonStyle(.plain)
     }
@@ -335,7 +345,6 @@ struct SnHeuteTafel: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(titel).font(Schrift.grotesk(15)).hoehe(21).strikethrough(durch).foregroundStyle(durch ? TafelFarbe.aus : TafelFarbe.text).fixedSize(horizontal: false, vertical: true)
-                    if wichtig { Text("WICHTIG").font(Schrift.mono(10)).tracking(1.2).foregroundStyle(TafelFarbe.bernstein) }
                 }
                 if !unter.isEmpty { Text(unter).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).padding(.top, 2) }
             }
@@ -350,7 +359,7 @@ struct SnHeuteTafel: View {
         let p = K.plan(stand, jetzt: jetzt, hoehe: hoehe - 40)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text("DEIN TAG").font(Schrift.mono(12, .medium)).tracking(1.4).foregroundStyle(TafelFarbe.zweit)
+                Text("Dein Tag").font(Schrift.grotesk(13, .medium)).foregroundStyle(TafelFarbe.zweit)
                 Spacer()
                 if !p.ganztag.isEmpty { Text(p.ganztag.joined(separator: " · ")).font(Schrift.grotesk(12.5)).foregroundStyle(TafelFarbe.leise).lineLimit(1) }
             }
@@ -392,8 +401,7 @@ struct SnHeuteTafel: View {
             Spacer(minLength: 4)
             if b.hoehe < 34 { Text(L.uhr(t.start)).font(Schrift.mono(11)).foregroundStyle(TafelFarbe.leise) }
             if meeting {
-                Text("MEETING").font(Schrift.mono(9.5)).tracking(1.1).foregroundStyle(TafelFarbe.koralle)
-                    .padding(.horizontal, 6).frame(height: 16).overlay(Capsule().strokeBorder(TafelFarbe.koralle.opacity(0.5), lineWidth: 1))
+                Text("Meeting").font(Schrift.grotesk(12)).foregroundStyle(TafelFarbe.koralle)
             }
         }
         .padding(.leading, 10).padding(.trailing, 6).padding(.top, b.hoehe >= 34 ? 5 : 2)
@@ -404,6 +412,7 @@ struct SnHeuteTafel: View {
         .offset(x: b.x, y: b.y)
         if meeting {
             Button { zumMeeting(t) } label: { inhalt.contentShape(form) }.buttonStyle(.plain)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { snProbeOrte["heute-meeting-\(t.uid)"] = $0 }
         } else {
             inhalt
         }

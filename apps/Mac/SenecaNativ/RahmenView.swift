@@ -64,6 +64,7 @@ struct RahmenView: View {
         #if DEBUG
         .task { await SnStandProbe.laufe(modell: modell) }
         .task { await SnEntscheidenProbe.laufe(modell: modell) }
+        .task { await SnHeuteProbe.laufe(modell: modell) }
         #endif
         .task { versionsHinweis.starte() }
         .background(FensterHalter(modell: modell))

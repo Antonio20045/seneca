@@ -89,7 +89,7 @@ enum SnStandLogik {
     }
 }
 
-private struct SnPuls: View {
+struct SnPuls: View {
     @State private var an = false
     var body: some View {
         Circle().fill(TafelFarbe.text).frame(width: 9, height: 9).opacity(an ? 1 : 0.3)
@@ -98,7 +98,7 @@ private struct SnPuls: View {
     }
 }
 
-private struct SnZeichen: View {
+struct SnZeichen: View {
     var art: SnStandZeile.Art
     var body: some View {
         Group {
