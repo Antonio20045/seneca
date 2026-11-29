@@ -32,6 +32,9 @@ test("PF14 gültige Tafel wird angelegt und rechnet frisch mit Alter, ungültige
     [{ baustein: { art: "liste", quelle: "kosten" } }, /Quelle kosten/],
     [{ baustein: { art: "liste", quelle: "stand", filter: { farbe: "rot" } } }, /farbe gibt es nicht/],
     [{ baustein: { art: "fortschritt", quelle: "projekt", filter: { name: "Gibtsnicht" } } }, /Projekt Gibtsnicht/],
+    [{ baustein: { art: "liste", quelle: "auftraege", filter: { projekt: "Gibtsnicht" } } }, /Gibtsnicht trifft bei auftraege nie/],
+    [{ baustein: { art: "liste", quelle: "stand", filter: { wer: "niemand" } } }, /niemand trifft bei stand nie/],
+    [{ baustein: { art: "liste", quelle: "stand", filter: { zeichen: "fertig" } } }, /fertig trifft bei stand nie/],
   ];
   for (const [mehr, muster] of falsche) {
     const r = await p.werkzeug("seneca_anzeige", "agent:produkt:x", "produkt", { ...tafel("Server-Umbau", mehr), id: gut.anzeige_id });
@@ -50,9 +53,26 @@ test("PF14 gültige Tafel wird angelegt und rechnet frisch mit Alter, ungültige
 test("PF14 höchstens sechs Tafeln, der Anleger nimmt eine weg", async () => {
   const p = ladePlugin();
   um("09:00");
+  auftragVonAntonio(p.db, "Server umbauen", { projekt: "Umbau" });
   const ids = [];
   for (let i = 0; i < 6; i++) ids.push((await p.werkzeug("seneca_anzeige", "agent:produkt:x", "produkt", tafel(`Tafel ${i}`))).anzeige_id);
   assert.match((await p.werkzeug("seneca_anzeige", "agent:produkt:x", "produkt", tafel("Siebte"))).fehler, /Grenze/);
   await p.werkzeug("seneca_anzeige", "agent:produkt:x", "produkt", { ...tafel("Tafel 0"), id: ids[0], zustand: "entfernt" });
   assert.ok((await p.werkzeug("seneca_anzeige", "agent:produkt:x", "produkt", tafel("Siebte"))).anzeige_id);
+});
+
+test("PF14 Fortschritt kommt live aus den Aufträgen des Projekts, hält zählt mit Grund, ein Zustandswechsel erscheint ohne Zutun", async () => {
+  const p = ladePlugin();
+  um("09:00");
+  const [a, b] = ["Erster Schritt", "Zweiter Schritt", "Dritter Schritt"].map((t) => auftragVonAntonio(p.db, t, { projekt: "Umbau" }));
+  const warte = (id: string, grund: string) => uebergang(p.db, "auftrag", id, "wartet", "test", { wartet_auf: grund, folge: "weiter", naechster_anlass: um("23:00") });
+  const zahlen = { zahlen: [{ titel: "Warten", quelle: "projekt", filter: { name: "Umbau", zeichen: "haelt" } }], baustein: { art: "fortschritt", quelle: "projekt", filter: { name: "Umbau" } } };
+  const r = await p.werkzeug("seneca_anzeige", "agent:produkt:x", "produkt", { anzeigenart: "tafel", titel: "Umbau", werte: zahlen });
+  const sicht = () => (p.methode("seneca.stand", { sicht: "tafel" }) as { tafeln: { zahlen: { wert: number }[]; baustein: { gesamt: number; schritte: { name: string }[] } }[] }).tafeln[0];
+  assert.deepEqual([sicht().zahlen[0].wert, sicht().baustein.gesamt, sicht().baustein.schritte[0].name], [0, 3, "Erster Schritt"]);
+  warte(a, "Antonios Zugang fehlt");
+  assert.equal(sicht().zahlen[0].wert, 1);
+  warte(b, "Antonios Freigabe");
+  assert.equal(sicht().zahlen[0].wert, 2);
+  assert.ok(r.anzeige_id);
 });

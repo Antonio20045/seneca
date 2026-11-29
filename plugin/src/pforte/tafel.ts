@@ -2,7 +2,7 @@ import { aktiveLaeufe, auftraege, fragen, hole, kalenderTag, tafeln, uhr } from 
 import type { Register } from "../register/schema.ts";
 import { anzeigeEntfernen, anzeigeSetzen, neueId } from "../register/schreiben.ts";
 import { regelMs, regelZahl } from "../regeln.ts";
-import { anzeigeName } from "../team.ts";
+import { anzeigeName, mitarbeiter } from "../team.ts";
 import { blaetter, projekte } from "./projekte.ts";
 import { uebersicht } from "./stand.ts";
 
@@ -15,6 +15,8 @@ const ZEICHEN: Record<string, [string, string]> = { dich: ["wartet auf dich", "w
 const ZUSTAND: Record<string, string> = { geparkt: "haelt", bereit: "naechstes", laeuft: "laeuft", wartet: "haelt", wartet_auf_abnahme: "haelt", erledigt: "fertig" };
 const OFFEN = ["geparkt", "bereit", "laeuft", "wartet", "wartet_auf_abnahme"];
 const BAUSTEINE: Record<string, string[]> = { liste: ["stand", "auftraege", "projekt"], vergleich: ["stand", "auftraege"], verlauf: ["auftraege"], fortschritt: ["projekt"] };
+const NIE: Record<string, string[]> = { stand: ["fertig"] };
+const grundVon = (zeichen: string, wartet: unknown, stand: unknown) => (zeichen === "haelt" ? (/^(frage|auftrag):/.test(String(wartet)) ? stand : wartet || stand) : null);
 const reihe = (zeichen: string, id: unknown, titel: unknown, wer: unknown, projekt: unknown, seit: unknown, grund?: unknown): Reihe =>
   ({ id: String(id), titel: String(titel), wer: wer ? String(wer) : null, projekt: projekt ? String(projekt) : null, zeichen, seit: Number(seit) || null, grund: grund ? String(grund).slice(0, regelZahl("titel_zeichen")) : null });
 
@@ -26,12 +28,12 @@ const QUELLEN: Record<string, Quelle> = {
       ...aktiveLaeufe(db).filter((l) => l.zustand === "laeuft").map((l) => reihe("laeuft", l.auftrag_id, a.get(String(l.auftrag_id))?.titel, l.mitarbeiter, pj(l.auftrag_id), l.gestartet)),
       ...u.naechstes.map((x: Stand) => reihe("naechstes", x.id, x.titel, x.wer, pj(x.id), x.seit))];
   } },
-  auftraege: { filter: ["projekt", "wer", "zustand", "zeichen"], zeilen: (db, f) => auftraege(db, f.zustand ?? OFFEN).filter((a) => a.quelle !== "dauerauftrag" && !/^probe/.test(String(a.verantwortlich)))
-    .map((a) => reihe(a.zustand === "wartet_auf_abnahme" && a.abnahme_durch === "antonio" ? "dich" : ZUSTAND[String(a.zustand)], a.id, a.titel, a.verantwortlich, a.projekt ?? a.bereich, a.geaendert)) },
-  projekt: { filter: ["name", "zeichen"], zeilen: (db, f, jetzt) => {
-    const p = projekte(db, false, blaetter(db, jetzt)).liste.find((x) => x.name === f.name[0]);
-    if (!p) throw new Error(`Das Projekt ${f.name[0]} gibt es nicht.`);
-    return p.phasen.map((ph) => reihe(ph.zustand === "fertig" ? "fertig" : ph.zustand === "jetzt" ? "laeuft" : "naechstes", ph.name, ph.name, null, p.name, ph.bis));
+  auftraege: { filter: ["projekt", "wer", "zustand", "zeichen"], zeilen: (db, f) => auftraege(db, f.zustand ?? (f.zeichen?.includes("fertig") ? [...OFFEN, "erledigt"] : OFFEN)).filter((a) => a.quelle !== "dauerauftrag" && !/^probe/.test(String(a.verantwortlich)))
+    .map((a) => ((z) => reihe(z, a.id, a.titel, a.verantwortlich, a.projekt ?? a.bereich, a.geaendert, grundVon(z, a.wartet_auf, a.letzter_stand)))(a.zustand === "wartet_auf_abnahme" && a.abnahme_durch === "antonio" ? "dich" : ZUSTAND[String(a.zustand)])) },
+  projekt: { filter: ["name", "wer", "zeichen"], zeilen: (db, f, jetzt) => {
+    const bl = blaetter(db, jetzt);
+    if (!projekte(db, false, bl).liste.some((x) => x.name === f.name[0])) throw new Error(`Das Projekt ${f.name[0]} gibt es nicht.`);
+    return bl.filter((a) => a.projekt === f.name[0]).map((a) => ((z) => reihe(z, a.id, a.titel, a.wer_id, a.projekt, a.geaendert, grundVon(z, a.wartet, a.stand)))(a.auf_dich ? "dich" : ZUSTAND[String(a.zustand)]));
   } },
 };
 
@@ -45,11 +47,14 @@ const quelle = (q: unknown): string => {
   if (typeof q !== "string" || !Object.hasOwn(QUELLEN, q)) throw new Error(`Die Quelle ${q} gibt es nicht; es gibt ${Object.keys(QUELLEN).join(", ")}.`);
   return q;
 };
-function filterVon(q: string, roh: unknown): Filter {
+function filterVon(db: Register, q: string, roh: unknown): Filter {
   const o = nur(roh ?? {}, QUELLEN[q].filter, `Der Filter von ${q}`);
   const f = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, [v].flat().map((s) => { if (typeof s !== "string") throw new Error(`Der Filter von ${q}: ${k} ist Text.`); return s; })]));
   const falsch = (k: string, ok: string[]) => f[k]?.find((v) => !ok.includes(v)), x = falsch("zeichen", Object.keys(ZEICHEN)) ?? falsch("zustand", Object.keys(ZUSTAND));
   if (x) throw new Error(`Der Filter von ${q}: ${x} kennt ${q} nicht.`);
+  const bekannt = new Set([...projekte(db, false, blaetter(db, uhr.jetzt())).liste.map((p) => p.name), ...auftraege(db, Object.keys(ZUSTAND)).flatMap((a) => [a.projekt, a.bereich].filter(Boolean).map(String))]);
+  const fremd = f.projekt?.find((v) => !bekannt.has(v)) ?? f.wer?.find((v) => !mitarbeiter().includes(v)) ?? f.zeichen?.find((v) => NIE[q]?.includes(v));
+  if (fremd) throw new Error(`Der Filter von ${q}: ${fremd} trifft bei ${q} nie (kein solches Projekt, kein solcher Mitarbeiter oder kein solches Zeichen).`);
   if (q === "projekt" && f.name?.length !== 1) throw new Error("Die Quelle projekt braucht im Filter genau einen name.");
   return f;
 }
@@ -64,13 +69,13 @@ function rechnen(db: Register, w: unknown, jetzt: number) {
   const zahlen = zs.map((x) => {
     const o = nur(x, ["titel", "quelle", "filter", "ziel", "einheit"], "Eine Zahl"), q = quelle(o.quelle);
     if (typeof o.titel !== "string" || (o.ziel !== undefined && typeof o.ziel !== "number") || (o.einheit !== undefined && typeof o.einheit !== "string")) throw new Error("Eine Zahl braucht einen Titel; ziel ist eine Zahl, einheit ein Text.");
-    return { titel: o.titel, wert: zeilen(db, q, filterVon(q, o.filter), jetzt).length, einheit: o.einheit ?? null, ziel: o.ziel ?? null, quelle: q, ...alter(jetzt) };
+    return { titel: o.titel, wert: zeilen(db, q, filterVon(db, q, o.filter), jetzt).length, einheit: o.einheit ?? null, ziel: o.ziel ?? null, quelle: q, ...alter(jetzt) };
   });
   const b = nur(bs[0], ["art", "quelle", "filter", "gruppe", "tage"], "Der Hauptbaustein"), q = quelle(b.quelle), art = String(b.art), gruppe = String(b.gruppe ?? "zeichen"), tage = Number(b.tage ?? regelZahl("tafel_tage_standard"));
   if (!Object.hasOwn(BAUSTEINE, art)) throw new Error(`Den Baustein ${art} gibt es nicht; es gibt ${Object.keys(BAUSTEINE).join(", ")}.`);
   if (!BAUSTEINE[art].includes(q)) throw new Error(`Der Baustein ${art} nimmt die Quelle ${q} nicht.`);
   if (!["wer", "zeichen", "projekt"].includes(gruppe) || !(tage >= 1 && tage <= regelZahl("tafel_tage_max"))) throw new Error(`gruppe ist wer, zeichen oder projekt; tage liegt zwischen 1 und ${regelZahl("tafel_tage_max")}.`);
-  const f = filterVon(q, b.filter), tag = regelMs("ein_tag_tage"), max = regelZahl("tafel_zeilen_max");
+  const f = filterVon(db, q, b.filter), tag = regelMs("ein_tag_tage"), max = regelZahl("tafel_zeilen_max");
   const rows = zeilen(db, q, art === "verlauf" ? { ...f, zustand: f.zustand ?? ["erledigt"] } : f, jetzt).filter((r) => art !== "verlauf" || Number(r.seit) >= jetzt - tage * tag);
   const inhalt: Record<string, () => object> = {
     liste: () => ({ zeilen: rows.slice(0, max).map((r) => ({ ...r, wer: r.wer && anzeigeName(r.wer) })), mehr: Math.max(0, rows.length - max) }),

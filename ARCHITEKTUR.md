@@ -153,7 +153,7 @@ Zifferblatt und App teilen keinen Speicher. Die App meldet die Seneca-Zeile als 
 
 ## Tafel: Ausgabeformat (Vertrag für den Zeichner)
 
-`seneca.stand` mit `sicht: "tafel"` liefert bei jeder Änderungsmeldung `{ jetzt, tafeln: [...] }`, nach Anlage sortiert. Eine Tafel trägt keine Gestaltung; Schrift, Größen und Farbe bestimmt allein die App, und einen unbekannten `baustein.art` lässt sie weg. Eine Tafel, die sich nicht mehr rechnen lässt, kommt als `{ id, titel, von, geaendert, fehler: "ein Satz" }` ohne Werte. Jeder Wert nennt `frisch` (ms, wann die Quelle zuletzt frisch war) und `alt_s`; die Quellen `stand`, `auftraege`, `projekt` werden beim Lesen gerechnet, also gilt `frisch = jetzt`.
+`seneca.stand` mit `sicht: "tafel"` liefert bei jeder Änderungsmeldung `{ jetzt, tafeln: [...] }`, nach Anlage sortiert. Eine Tafel trägt keine Gestaltung; Schrift, Größen und Farbe bestimmt allein die App, und einen unbekannten `baustein.art` lässt sie weg. Eine Tafel, die sich nicht mehr rechnen lässt, kommt als `{ id, titel, von, geaendert, fehler: "ein Satz" }` ohne Werte. Jeder Wert nennt `frisch` (ms, wann die Quelle zuletzt frisch war) und `alt_s`; die Quellen `stand`, `auftraege`, `projekt` werden beim Lesen gerechnet, also gilt `frisch = jetzt`. Die Quelle `projekt` liefert je Auftrag des Projekts eine Zeile (Zeichen aus dem Auftragszustand, Fortschritt = erledigte von allen); vom Mitarbeiter selbst geschriebene Phasen liest keine Quelle. Beim Anlegen weist die Probe einen Filter ab, der bei der Quelle nie trifft (unbekanntes Projekt, unbekannter Mitarbeiter, `fertig` bei `stand`); null Treffer bei gültigem Filter sind erlaubt.
 
 ```json
 { "jetzt": 1795000000000, "tafeln": [{
