@@ -172,7 +172,7 @@ export default {
     api.on("before_prompt_build", (event, ctx) => {
       const sitzung = ctx.sessionKey ?? "";
       merkeNachricht(sitzung, event.messages); antwortet(db, sitzung, true);
-      const text = kontext(db, sitzung, skillLeser);
+      const text = sitzung.includes(":subagent:nachlese-") ? undefined : kontext(db, sitzung, skillLeser);
       return text ? { prependContext: text } : undefined;
     });
     api.on("agent_end", (event, ctx) => {

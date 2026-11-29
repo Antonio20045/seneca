@@ -9,7 +9,7 @@ import { mitarbeiter } from "../team.ts";
 
 export type Modell = (system: string, text: string) => Promise<string>;
 export const ueberUnteragent = (sub: OpenClawPluginApi["runtime"]["subagent"]): Modell => async (system, prompt) => {
-  const sessionKey = `agent:claude:subagent:nachlese-${uhr.jetzt().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const sessionKey = `agent:seneca:subagent:nachlese-${uhr.jetzt().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   try {
     const start = (model?: string) => sub.run({ sessionKey, idempotencyKey: sessionKey, message: `${system}\n\n${prompt}`, model, promptMode: "minimal", deliver: false });
     const { runId } = await start(regelText("modell_haiku")).catch((f: Error) => (/not authorized/.test(f.message) ? start() : Promise.reject(f)));
