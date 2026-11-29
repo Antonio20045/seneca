@@ -37,6 +37,7 @@ final class SnChatSteuerung: ObservableObject {
     }
     @Published private(set) var anhaenge: [ChatAnhang] = []
     @Published var hinweis: String?
+    @Published var dockHoehe: CGFloat = 56
     @Published private(set) var uebertragung = false
     @Published private(set) var fokusAnfrage = 0
     @Published private(set) var gesendet = 0
@@ -268,7 +269,7 @@ struct SnChatSeite: View {
                         .layoutPriority(1)
                     if live == nil, let m = mitglied, !istSeneca, m.zustand == "arbeitet" { SnGespraechLauf(mitglied: m).transition(.opacity) }
                 }
-                .frame(width: breite).padding(.leading, links).padding(.top, 92).padding(.bottom, SnDock.freiraum).frame(height: g.size.height)
+                .frame(width: breite).padding(.leading, links).padding(.top, 92).padding(.bottom, SnDock.freiraum(dockHoehe: steuerung.dockHoehe)).frame(height: g.size.height)
                 if rand > 0 {
                     Group {
                         if !anzeigen.isEmpty && mehrFrage == nil {

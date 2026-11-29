@@ -85,6 +85,7 @@ private struct DockKugel: View {
 struct SnDock: View {
     var offen: Bool
     static let freiraum: CGFloat = 108
+    static func freiraum(dockHoehe: CGFloat) -> CGFloat { max(freiraum, dockHoehe + 52) }
     var breiteOffen: CGFloat = 720
     var vorrang: String?
     var oeffne: () -> Void
@@ -106,6 +107,7 @@ struct SnDock: View {
         }
         .frame(width: offen ? breiteOffen : SnDockZu<EmptyView>.breite)
         .frame(minHeight: 56)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if offen { steuerung.dockHoehe = $0 } }
         .snGlas(RoundedRectangle(cornerRadius: offen ? 22 : 28, style: .continuous))
         .animation(ruhig ? .easeOut(duration: 0.15) : Kurve.snFeder, value: offen)
         .accessibilityIdentifier("dock")

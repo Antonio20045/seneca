@@ -65,20 +65,22 @@ struct SnTafelnInhalt: View {
 
     private func tafel(_ t: TafelDaten) -> some View {
         let j = sicht?.jetzt ?? 0
-        return ScrollView(.vertical, showsIndicators: false) {
+        return ScrollViewReader { leser in ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
                 TafelZeichner(tafel: t, jetzt: j, hinweis: TafelLogik.hinweis(t, jetzt: j, verbunden: verbunden, getrenntSeit: getrenntSeit, grenzeS: TafelLogik.grenzeS()))
                 if let store, case .reihen? = t.baustein {
                     Button { eintraege.toggle() } label: { Text(eintraege ? "Einträge schließen" : "Einträge ändern ›").font(Schrift.grotesk(TafelGroesse.klein)).foregroundStyle(TafelFarbe.leise).contentShape(Rectangle()) }
                         .buttonStyle(.plain).padding(.vertical, 28)
-                    if eintraege { EintraegeListe(store: store, geraet: "mac") }
+                    if eintraege { EintraegeListe(store: store, geraet: "mac").id("eintraege") }
                 }
             }
                 .frame(maxWidth: 960, alignment: .leading)
                 .padding(.horizontal, 96).padding(.top, tafeln.count > 1 ? 56 : 120).padding(.bottom, 140)
                 .frame(maxWidth: .infinity)
         }
-        .snRandAus(oben: 20, obenFrei: 0)
+        .onChange(of: eintraege) { _, an in if an { withAnimation(Kurve.sn(0.4)) { leser.scrollTo("eintraege", anchor: UnitPoint(x: 0.5, y: 0.3)) } } }
+        .snRandAus(oben: 44, obenFrei: 28)
+        }
         .transition(.opacity)
     }
 

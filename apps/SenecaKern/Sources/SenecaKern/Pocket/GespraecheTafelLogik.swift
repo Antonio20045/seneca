@@ -127,13 +127,13 @@ enum GespraecheTafelLogik {
     }
 
     static func mehrSeite(_ f: SenecaStand.Frage, _ s: SenecaStand) -> String {
-        [f.von, f.projekt, HeuteTafelLogik.wochentag(s.jetzt), HeuteTafelLogik.uhr(s.jetzt)].compactMap { $0 }.joined(separator: " · ").uppercased()
+        [f.von, f.projekt, HeuteTafelLogik.wochentag(s.jetzt), HeuteTafelLogik.uhr(s.jetzt)].compactMap { $0 }.joined(separator: " · ")
     }
 
     static func mehrKopf(_ f: SenecaStand.Frage, _ s: SenecaStand) -> String {
         let haelt = (gehalten(f, s)?.bis ?? 0) > s.jetzt
         return ["\(f.von ?? "Seneca") fragt", f.seit.map { "seit \(HeuteTafelLogik.uhr($0))" }, f.zurueckgehalten.flatMap { haelt ? String($0.split(separator: ",")[0]).replacingOccurrences(of: ".", with: "") : nil }]
-            .compactMap { $0 }.joined(separator: " · ").uppercased()
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
     struct Gruppe: Equatable {

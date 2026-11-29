@@ -126,7 +126,7 @@ struct SnEntscheidenTafel: View {
         let option = optionen.first { $0.wert == gewaehlt }
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(([(f.von ?? "Seneca") + " fragt", f.frist.map { L.frist($0, jetzt: stand.jetzt) }] as [String?]).compactMap { $0 }.joined(separator: " · ").uppercased())
+                Text(([(f.von ?? "Seneca") + " fragt", f.frist.map { L.frist($0, jetzt: stand.jetzt) }] as [String?]).compactMap { $0 }.joined(separator: " · "))
                     .foregroundStyle(TafelFarbe.bernstein)
                 Spacer()
                 Text((f.projekt ?? "").uppercased()).foregroundStyle(TafelFarbe.leise)
@@ -254,7 +254,7 @@ struct SnEntscheidenTafel: View {
     private func vorbei(_ v: SenecaStand.Vorbei) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if v.zustand == "abgelaufen" {
-                Text((["ABGELAUFEN", v.frist.map { L.frist($0, jetzt: stand.jetzt) }] as [String?]).compactMap { $0 }.joined(separator: " · ").uppercased())
+                Text((["Abgelaufen", v.frist.map { L.frist($0, jetzt: stand.jetzt) }] as [String?]).compactMap { $0 }.joined(separator: " · "))
                     .font(Schrift.mono(11, .medium)).tracking(1).foregroundStyle(TafelFarbe.leise)
             }
             Text(klar: v.text).font(Schrift.grotesk(17)).strikethrough().foregroundStyle(TafelFarbe.leise)

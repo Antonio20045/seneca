@@ -87,7 +87,7 @@ struct SnMeetingErgebnis: View {
 
     private var kopf: String {
         let ende = e.beginn.addingTimeInterval(e.dauer).timeIntervalSince1970 * 1000
-        return [(e.termin ?? e.titel), uhr(0) + "–" + HeuteTafelLogik.uhr(ende), "\(Int((e.dauer / 60).rounded())) Min"].joined(separator: " · ").uppercased()
+        return [(e.termin ?? e.titel), uhr(0) + "–" + HeuteTafelLogik.uhr(ende), "\(Int((e.dauer / 60).rounded())) Min"].joined(separator: " · ")
     }
 
     private var satz: (String, String) {

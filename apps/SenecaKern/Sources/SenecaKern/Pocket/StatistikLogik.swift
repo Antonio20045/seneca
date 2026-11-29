@@ -34,7 +34,7 @@ enum StatistikLogik {
         return "\(c.day ?? 0). " + (lang ? m : String(m.prefix(3))) + jahr
     }
 
-    static func monatKurz(_ iso: String) -> String { tag(iso).map { String(monate[kalender.component(.month, from: $0) - 1].prefix(3)).uppercased() } ?? "" }
+    static func monatKurz(_ iso: String) -> String { tag(iso).map { String(monate[kalender.component(.month, from: $0) - 1].prefix(3)) } ?? "" }
 
     static func woche(_ iso: String) -> String { tag(iso).map { "W\(Calendar(identifier: .iso8601).component(.weekOfYear, from: $0))" } ?? "" }
 

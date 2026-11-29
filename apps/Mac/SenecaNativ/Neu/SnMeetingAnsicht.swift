@@ -12,7 +12,7 @@ struct SnMeetingAnsicht: View {
 
     private var kopf: String {
         let phase = ["vorher": "", "laeuft": " · LÄUFT GERADE", "danach": " · VORBEI"][m.phase] ?? ""
-        return "MEETING · \(HeuteTafelLogik.uhr(termin.start)) · \(SnTageskalender.dauer(termin.ende - termin.start))\(phase) · ERKANNT AN \(m.grund.uppercased())".uppercased()
+        return "Meeting · \(HeuteTafelLogik.uhr(termin.start)) · \(SnTageskalender.dauer(termin.ende - termin.start))\(phase) · erkannt an \(m.grund)"
     }
 
     var body: some View {

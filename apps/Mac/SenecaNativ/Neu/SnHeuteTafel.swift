@@ -30,6 +30,7 @@ struct SnHeuteTafel: View {
     @State private var da = false
     @State private var beantwortet: [String: (wahl: String, um: Date)] = [:]
     @State private var alleTodos = false
+    @State private var aufgeklappt: Set<String> = []
     @State private var notiz = ""
     @State private var notiert: [String] = []
     @FocusState private var notizFokus: Bool
@@ -83,7 +84,7 @@ struct SnHeuteTafel: View {
                 if !fertige.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         kopf("Neu fertig", nil)
-                        ForEach(fertige) { e in leseZeile(.fertig, e.titel, [stand.team?.first { $0.id == e.wer }?.name ?? e.wer, e.um.map { L.uhr($0) }].compactMap { $0 }.joined(separator: " · "), blatt: e.id) }
+                        ForEach(fertige) { e in fertigZeile(e) }
                     }
                     .padding(.top, 48).rein(an, 0.3)
                 }
@@ -92,7 +93,22 @@ struct SnHeuteTafel: View {
         }
     }
 
-    private var erledigt: [SenecaStand.Erledigt] { Array((stand.heute_erledigt ?? []).sorted { ($0.um ?? 0) > ($1.um ?? 0) }.prefix(3)) }
+    private var alleErledigt: [SenecaStand.Erledigt] { (stand.heute_erledigt ?? []).sorted { ($0.um ?? 0) > ($1.um ?? 0) } }
+    private var erledigt: [SenecaStand.Erledigt] { Array(alleErledigt.prefix(3)) }
+
+    private func fertigZeile(_ e: SenecaStand.Erledigt) -> some View {
+        leseZeile(.fertig, e.titel, [stand.team?.first { $0.id == e.wer }?.name ?? e.wer, e.um.map { L.uhr($0) }].compactMap { $0 }.joined(separator: " · "), blatt: e.id)
+    }
+
+    @ViewBuilder private func alleZeile(_ schluessel: String, _ gesamt: Int) -> some View {
+        if gesamt > 3 {
+            Button { withAnimation(Kurve.sn(0.3)) { if aufgeklappt.contains(schluessel) { aufgeklappt.remove(schluessel) } else { aufgeklappt.insert(schluessel) } } } label: {
+                Text(aufgeklappt.contains(schluessel) ? "weniger ‹" : "alle \(gesamt) ›").font(Schrift.grotesk(14)).foregroundStyle(TafelFarbe.himmel)
+                    .padding(.top, 12).frame(maxWidth: .infinity, alignment: .trailing).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityLabel(aufgeklappt.contains(schluessel) ? "Weniger zeigen" : "Alle \(gesamt) zeigen").snProbeOrt("heute-alle-\(schluessel)").accessibilityIdentifier("heute-alle-\(schluessel)")
+        }
+    }
 
     private var zahlen: some View {
         let z = SnStandLogik.zeilen(stand)
@@ -216,19 +232,22 @@ struct SnHeuteTafel: View {
             if !entschieden.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     kopf("Heute entschieden", "\(entschieden.count)")
-                    ForEach(Array(entschieden.prefix(3).enumerated()), id: \.offset) { _, e in leseZeile(.fertig, e.titel, e.unter) }
+                    ForEach(Array((aufgeklappt.contains("entschieden") ? entschieden : Array(entschieden.prefix(3))).enumerated()), id: \.offset) { _, e in leseZeile(.fertig, e.titel, e.unter) }
+                    alleZeile("entschieden", entschieden.count)
                 }
             }
             if !fertige.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     kopf("Heute fertig", "\(fertige.count)")
-                    ForEach(erledigt) { e in leseZeile(.fertig, e.titel, [stand.team?.first { $0.id == e.wer }?.name ?? e.wer, e.um.map { L.uhr($0) }].compactMap { $0 }.joined(separator: " · "), blatt: e.id) }
+                    ForEach(aufgeklappt.contains("fertig") ? alleErledigt : erledigt) { e in fertigZeile(e) }
+                    alleZeile("fertig", fertige.count)
                 }
             }
             if !nacht.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     kopf("Läuft über Nacht", "\(nacht.count)")
-                    ForEach(Array(nacht.prefix(3).enumerated()), id: \.offset) { _, m in leseZeile(.laeuft, m.name, m.satz ?? m.zuletzt?.satz, blatt: m.auftrag_id) }
+                    ForEach(Array((aufgeklappt.contains("nacht") ? nacht : Array(nacht.prefix(3))).enumerated()), id: \.offset) { _, m in leseZeile(.laeuft, m.name, m.satz ?? m.zuletzt?.satz, blatt: m.auftrag_id) }
+                    alleZeile("nacht", nacht.count)
                 }
             }
             if let morgen {

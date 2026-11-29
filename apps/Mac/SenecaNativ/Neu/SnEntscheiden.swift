@@ -64,7 +64,7 @@ struct SnEntscheiden: View {
                     if let q = quittung { quittungsZeile(q).padding(.top, 28) }
                     if let f = jetzt {
                         frage(f).padding(.top, quittung == nil ? 44 : 32)
-                        weitere(f).padding(.top, 64)
+                        if let rest = Anzeige.weitereFragen(offen.count - 1) { weitere(f, rest).padding(.top, 64) }
                     } else {
                         Text("Nichts wartet auf dich.").font(Schrift.serif(40)).foregroundStyle(.white).padding(.top, 44).accessibilityIdentifier("entscheiden-leer")
                     }
@@ -169,10 +169,10 @@ struct SnEntscheiden: View {
         }
     }
 
-    private func weitere(_ f: SenecaStand.Frage) -> some View {
+    private func weitere(_ f: SenecaStand.Frage, _ kopf: String) -> some View {
         let rest = offen.filter { $0.id != f.id }
         return VStack(alignment: .leading, spacing: 0) {
-            Text(rest.count == 1 ? "Noch 1 Frage" : "Noch \(rest.count) Fragen").font(Schrift.grotesk(13, .medium)).foregroundStyle(TafelFarbe.zweit)
+            Text(kopf).font(Schrift.grotesk(13, .medium)).foregroundStyle(TafelFarbe.zweit)
                 .padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .bottom) { Color.white.opacity(0.07).frame(height: 1) }
                 .accessibilityIdentifier("entscheiden-weitere-kopf")

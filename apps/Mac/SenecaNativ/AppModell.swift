@@ -178,9 +178,11 @@ final class AppModell: ObservableObject {
         merke()
     }
 
+    var hatRueckweg: Bool { verlauf.contains { $0.seite != route.seite } }
+
     var zurueckName: String {
         guard let r = verlauf.last(where: { $0.seite != route.seite }) else { return "Heute" }
-        return r.seite == .chat ? gegenueber.name : r.seite.titel
+        return r.seite == .chat ? gegenueber.name : r.seite == .projekte ? r.id ?? r.seite.titel : r.seite.titel
     }
 
     func gehe(_ seite: Seite) { gehe(Route(seite)) }

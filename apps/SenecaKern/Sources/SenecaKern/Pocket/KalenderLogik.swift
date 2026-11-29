@@ -88,9 +88,9 @@ enum KalenderLogik {
 
     static func zeitZeile(_ start: Double, _ ende: Double) -> String {
         let k = cal().dateComponents([.weekday, .day, .month], from: HeuteTafelLogik.datum(start))
-        let tag = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"][(k.weekday ?? 1) - 1]
-        let monat = ["JAN", "FEB", "MÄR", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEZ"][(k.month ?? 1) - 1]
-        return "\(tag) \(k.day ?? 1). \(monat) · \(uhr(start)) BIS \(uhr(ende))"
+        let tag = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][(k.weekday ?? 1) - 1]
+        let monat = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"][(k.month ?? 1) - 1]
+        return "\(tag) \(k.day ?? 1). \(monat) · \(uhr(start)) bis \(uhr(ende))"
     }
 
     static func wegZeile(_ w: KalWeg) -> String {

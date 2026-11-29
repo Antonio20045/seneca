@@ -18,6 +18,7 @@ final class SnKalZustand: ObservableObject {
     @Published var serieFrage: String?
     var blaettere: ((Int) -> Void)?
     var loesche: (() -> Void)?
+    var zurueck: (() -> Void)?
 }
 
 private enum KF {
@@ -33,6 +34,8 @@ struct SnKalenderTafel: View {
     var zumChat: (String?) -> Void
     var rechneWeg: (String) async -> KalWeg?
     var zumMeeting: (SenecaStand.Termin) -> Void = { _ in }
+    var zurueckName: String?
+    var zurueck: () -> Void = {}
     @ObservedObject var z = SnKalZustand.gemeinsam
     @FocusState private var titelFokus: Bool
 
@@ -47,6 +50,10 @@ struct SnKalenderTafel: View {
                     let breite = min(KF.breite, g.size.width - 24 - 40 - 316 - 24)
                     HStack(alignment: .top, spacing: 40) {
                         VStack(alignment: .leading, spacing: 24) {
+                            if let n = zurueckName {
+                                Button(action: zurueck) { Text("← \(n)").font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.leise).contentShape(Rectangle()) }
+                                    .buttonStyle(.plain).accessibilityIdentifier("kalender-zurueck")
+                            }
                             kopf(k)
                             if z.ansicht == .monat { monat(k, breite) } else { raster(k, breite) }
                         }
@@ -63,7 +70,8 @@ struct SnKalenderTafel: View {
         .background(SnTafelGrund(glanz: TafelFarbe.himmel, stufen: [(0.22, 0), (0.09, 0.14), (0, 0.30)]))
         .foregroundStyle(TafelFarbe.text)
         .accessibilityIdentifier("seite-kalender")
-        .onAppear { z.blaettere = { blaettere($0) }; z.loesche = { if let b = auswahlBlock { loesche(b) } } }
+        .onAppear { z.blaettere = { blaettere($0) }; z.loesche = { if let b = auswahlBlock { loesche(b) } }; z.zurueck = zurueckName == nil ? nil : zurueck }
+        .onChange(of: zurueckName) { _, n in z.zurueck = n == nil ? nil : zurueck }
         .confirmationDialog("Das ist ein Serientermin.", isPresented: Binding(get: { z.serieFrage != nil }, set: { if !$0 { z.serieFrage = nil } }), titleVisibility: .visible) {
             Button("Ganze Serie löschen", role: .destructive) { if let b = z.serieFrage.flatMap({ id in k?.tage.lazy.flatMap(\.bloecke).first { $0.id == id } }) { entferne(b) } }
             Button("Abbrechen", role: .cancel) {}
@@ -248,10 +256,10 @@ struct SnKalenderTafel: View {
                     SnKalBlock(b: b, hoehe: a.h, gewaehlt: z.auswahl == b.id, meeting: meeting != nil)
                         .frame(width: w - (a.von > 1 ? 2 : 0), height: a.h)
                         .offset(x: 4 + w * CGFloat(a.spalte), y: a.y)
-                        .gesture(verschieben(b, tag: t.tag) {
-                            if let meeting { zumMeeting(meeting); return }
-                            z.entwurf = nil; z.auswahl = z.auswahl == b.id ? nil : b.id
-                        })
+                        .gesture(verschieben(b, tag: t.tag))
+                        .onTapGesture { waehle(b, meeting) }
+                        .accessibilityAction { waehle(b, meeting) }
+                        .accessibilityAction(named: "Löschen") { if b.uid != nil, ["termin", "seneca", "bewegung"].contains(b.art) { loesche(b) } }
                         .contextMenu {
                             if b.uid != nil, ["termin", "seneca", "bewegung"].contains(b.art) {
                                 Button("Löschen") { loesche(b) }
@@ -297,15 +305,19 @@ struct SnKalenderTafel: View {
         }
     }
 
-    private func verschieben(_ b: SenecaStand.KalBlock, tag: Double, tippen: @escaping () -> Void) -> some Gesture {
-        DragGesture(minimumDistance: 0).onChanged { v in
-            guard abs(v.translation.height) + abs(v.translation.width) >= 6 else { return }
+    private func waehle(_ b: SenecaStand.KalBlock, _ meeting: SenecaStand.Termin?) {
+        if let meeting { zumMeeting(meeting); return }
+        z.entwurf = nil; z.auswahl = b.id
+    }
+
+    private func verschieben(_ b: SenecaStand.KalBlock, tag: Double) -> some Gesture {
+        DragGesture(minimumDistance: 6).onChanged { v in
             guard b.uid != nil || b.frage_id != nil, b.detail?.serie != true, ["termin", "seneca", "bewegung", "vorschlag", "bewegung_vorschlag"].contains(b.art) else { return }
             let s = L.raste(b.start + Double(v.translation.height / KF.stunde) * 3_600_000, tag: tag, minuten: raster)
             z.verschoben[b.id] = (s, s + b.ende - b.start)
         }
-        .onEnded { v in
-            guard let (s, e) = z.verschoben[b.id], s != b.start else { z.verschoben[b.id] = nil; if abs(v.translation.height) + abs(v.translation.width) < 6 { tippen() }; return }
+        .onEnded { _ in
+            guard let (s, e) = z.verschoben[b.id], s != b.start else { z.verschoben[b.id] = nil; return }
             if let f = b.frage_id { handeln("vorschlag.anders", f, ["start": .zahl(s)]) } else if let uid = b.uid { handeln("termin.verschieben", uid, ["start": .zahl(s), "ende": .zahl(e)]) }
         }
     }
@@ -330,6 +342,8 @@ struct SnKalenderTafel: View {
                     z.entwurf = neu
                 })
         }
+        .contentShape(Rectangle())
+        .contextMenu { Button(e.uid == nil ? "Verwerfen" : "Schließen") { z.entwurf = nil } }
         .offset(x: 4, y: y)
     }
 
@@ -515,7 +529,8 @@ struct SnKalenderEcht: View {
                                     if let text { store.chat.setzeEntwurf(text, fuer: modell.gegenueber.partner); modell.chatEntwurfNeuLaden?() }
                                 },
                                 rechneWeg: { await SnWeg.gemeinsam.rechne($0, fussBisMin: s.regeln?["weg_zu_fuss_bis_min"] ?? 20) },
-                                zumMeeting: { modell.meetingTermin = $0.uid })
+                                zumMeeting: { modell.meetingTermin = $0.uid },
+                                zurueckName: modell.hatRueckweg ? modell.zurueckName : nil, zurueck: { modell.zurueckGehen() })
             }
         } else {
             SnHeuteSkelett()
@@ -587,7 +602,10 @@ struct SnKalBlock: View {
             .overlay { if gewaehlt { form.strokeBorder(Color.white, lineWidth: 1.5) } }
             .shadow(color: .black.opacity(gewaehlt ? 0.35 : 0), radius: 12, y: 10)
             .contentShape(form)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([b.titel, b.unter].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityAddTraits(gewaehlt ? [.isButton, .isSelected] : .isButton)
+            .accessibilityIdentifier("kal-block-\(b.id)")
     }
 
     private var inhalt: some View {
@@ -732,6 +750,7 @@ enum SnKalenderTasten {
         if e.keyCode == 53 {
             if z.entwurf != nil { z.entwurf = nil; return true }
             if z.auswahl != nil { z.auswahl = nil; return true }
+            if let weg = z.zurueck { weg(); return true }
             return false
         }
         guard z.entwurf == nil else { return false }
