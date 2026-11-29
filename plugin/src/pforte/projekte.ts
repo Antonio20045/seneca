@@ -30,10 +30,10 @@ export function projekte(db: Register, fokus: boolean, bl: ReturnType<typeof bla
     return { name, bereich: lebensbereich(`${name} ${p.untertitel ?? ""} ${p.worum ?? ""}`, p.bereich), untertitel: p.untertitel ?? null, worum: p.worum ?? null, satz: p.satz ?? null, phasen: mitErledigt(db, name, p.phasen ?? []), zustand, start: p.start ?? null };
   }).sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity) || a.name.localeCompare(b.name, "de"));
   const n = liste.filter((p) => p.zustand === "braucht").length;
-  const wort = n === 1 ? "Eins braucht" : `${(ZAHLWORT[n] ?? String(n)).replace(/^./, (c) => c.toUpperCase())} brauchen`;
+  const wort = n === 1 ? "Eins braucht" : `${(ZAHLWORT[n] ?? String(n)).replace(/^./, (c) => c.toUpperCase())} brauchen`, laeuft = liste.filter((p) => p.zustand === "laeuft").length, wartet = liste.length - n - laeuft, zw = (k: number) => (k === 1 ? "eins" : (ZAHLWORT[k] ?? String(k))), rest = !wartet ? (n && liste.length === n ? "" : n ? "Der Rest läuft ohne dich." : "Alles läuft ohne dich.") : !laeuft ? (wartet === 1 ? "Eins wartet." : n ? "Der Rest wartet." : "Alle warten.") : `${laeuft === 1 ? "Eins läuft" : `${zw(laeuft).replace(/^./, (c) => c.toUpperCase())} laufen`}, ${zw(wartet)} ${wartet === 1 ? "wartet" : "warten"}.`;
   return {
     kopf: `${liste.length} ${liste.length === 1 ? "Projekt" : "Projekte"} in Arbeit${ruhen.length ? ` · ${ruhen.length} ruhen` : ""}`,
-    satz: n ? [`${wort} dich${fokus ? " nach dem Fokus" : ""}.`, n < liste.length ? "Der Rest läuft ohne dich." : ""] : ["Keins braucht dich.", "Alles läuft ohne dich."],
+    satz: [n ? `${wort} dich${fokus ? " nach dem Fokus" : ""}.` : "Keins braucht dich.", rest],
     liste, ruhen: ruhen.length ? `Ruhen: ${ruhen.join(" · ")}` : null,
   };
 }

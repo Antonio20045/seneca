@@ -20,11 +20,12 @@ enum LokaleLaeufe {
     }
 
     static func merken(_ a: LaufAufzeichnung) {
-        guard let ende = a.ende, let id = a.gespeichert else { return }
+        guard let ende = a.ende else { return }
+        let id = a.gespeichert ?? "lokal-\(Int(a.start.timeIntervalSince1970))"
         let schritt = max(1, a.punkte.count / 120)
         let spur = a.punkte.enumerated().filter { $0.offset % schritt == 0 }.map { [$0.element.la, $0.element.lo] }
         let neu = LokalerLauf(id: id, start: a.start.timeIntervalSince1970 * 1000, km: a.meter / 1000, s: a.aktiv(ende), splits: a.splits, spur: spur)
-        let alle = ([neu] + lesen().filter { $0.id != id }).prefix(5)
+        let alle = ([neu] + lesen().filter { $0.id != id && abs($0.start - neu.start) > 1000 }).prefix(5)
         if let d = try? JSONEncoder().encode(Array(alle)) { UserDefaults.standard.set(d, forKey: schluessel) }
     }
 

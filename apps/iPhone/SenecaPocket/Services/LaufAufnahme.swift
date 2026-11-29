@@ -432,7 +432,8 @@ final class LaufAufnahme: NSObject, ObservableObject, CLLocationManagerDelegate,
             speicherStand = gemeldet ? "In Apple Health gespeichert · an Seneca geschickt" : "In Apple Health gespeichert · geht beim nächsten Abgleich an Seneca"
         } catch {
             log.error("LAUF speichern fehlgeschlagen: \(error.localizedDescription, privacy: .public)")
-            speicherStand = "Nicht in Apple Health gespeichert (\(error.localizedDescription)). Der Lauf bleibt auf dem iPhone, Seneca versucht es beim nächsten Öffnen."
+            LokaleLaeufe.merken(l)
+            speicherStand = "Nicht in Apple Health gespeichert. Der Lauf bleibt auf dem iPhone, Seneca versucht es beim nächsten Öffnen."
         }
     }
 

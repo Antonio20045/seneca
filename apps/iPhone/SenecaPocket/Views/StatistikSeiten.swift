@@ -58,25 +58,29 @@ struct StatRaster: View {
     var namen: [String]
     var feld: CGFloat = 9
     var abstand: CGFloat = 2
+    var tage = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: abstand) {
+        var n = 0
+        let nummern: [[Int?]] = raster.map { $0.map { z in tage && !z.isEmpty ? { n += 1; return n }() : nil } }
+        return VStack(alignment: .leading, spacing: abstand) {
             ForEach(Array(raster.enumerated()), id: \.offset) { i, zeile in
                 HStack(spacing: abstand) {
                     if !namen.isEmpty {
                         Text(i < namen.count ? namen[i] : "").mono(10).foregroundStyle(TafelFarbe.aus).frame(width: 12, height: feld, alignment: .leading)
                         Color.clear.frame(width: 4, height: feld)
                     }
-                    ForEach(Array(zeile.enumerated()), id: \.offset) { _, z in zelle(z) }
+                    ForEach(Array(zeile.enumerated()), id: \.offset) { j, z in zelle(z, tag: nummern[i][j]) }
                 }
             }
         }
     }
 
-    private func zelle(_ z: String) -> some View {
+    private func zelle(_ z: String, tag: Int?) -> some View {
         let farbe: Color = z.hasSuffix("2") ? TafelFarbe.gruen : z.hasSuffix("1") ? TafelFarbe.gruen.opacity(0.45) : z == " " ? Color.white.opacity(0.04) : z.isEmpty ? .clear : Color.white.opacity(0.07)
         return RoundedRectangle(cornerRadius: feld > 12 ? 6 : 2).fill(farbe).frame(width: feld, height: feld)
             .overlay { if z.hasPrefix("h") { RoundedRectangle(cornerRadius: feld > 12 ? 7.5 : 3.5).stroke(Color.white, lineWidth: 1.5).padding(-0.75) } }
+            .overlay { if let tag { Text("\(tag)").font(Sundartha.grotesk(12)).monospacedDigit().foregroundStyle(z.hasSuffix("2") ? Color.black.opacity(0.75) : Color.white.opacity(0.65)) } }
     }
 }
 
@@ -103,7 +107,7 @@ struct JahrSicht: View {
             if monat {
                 HStack(spacing: 6) { ForEach(Array(["M", "D", "M", "D", "F", "S", "S"].enumerated()), id: \.offset) { _, t in Text((t).ruhig).mono(11).foregroundStyle(TafelFarbe.aus).frame(width: (breite - 36) / 7) } }
                     .padding(.bottom, 6)
-                StatRaster(raster: j.raster, namen: [], feld: (breite - 36) / 7, abstand: 6)
+                StatRaster(raster: j.raster, namen: [], feld: (breite - 36) / 7, abstand: 6, tage: true)
             } else {
                 StatRaster(raster: j.raster, namen: ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"], feld: (breite - 20 - 60) / 31)
             }
