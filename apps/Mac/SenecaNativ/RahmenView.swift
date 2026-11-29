@@ -121,6 +121,8 @@ struct RahmenView: View {
         case .stand: SnStandEcht(modell: modell, store: modell.store)
         } }
         .environment(\.mehrZu) { modell.zeigeMehr($0) }
+        .environment(\.blattOeffnen) { modell.blattId = $0 }
+        .overlay { SnBlattHost(modell: modell, store: modell.store) }
     }
 
     private var toastSchicht: some View {

@@ -57,8 +57,14 @@ public struct SenecaStand: Codable, Equatable, Sendable {
     public struct ProjektZeile: Codable, Equatable, Sendable { public var art: String; public var id: String; public var text: String; public var wer: String?; public var rechts: String? }
     public struct Projekt: Codable, Equatable, Sendable, Identifiable {
         public var name: String; public var bereich: String?; public var untertitel: String?; public var worum: String?; public var satz: String?; public var phasen: [Phase]?
-        public var zustand: String; public var frist: Double?; public var rechts: [String]?; public var zeilen: [ProjektZeile]?
+        public var zustand: String; public var frist: Double?; public var rechts: [String]?; public var zeilen: [ProjektZeile]?; public var start: Double?
         public var id: String { name }
+    }
+    public struct Blatt: Codable, Equatable, Sendable, Identifiable {
+        public var id: String; public var titel: String; public var ziel: String?; public var zustand: String; public var wer: String; public var wer_id: String?; public var projekt: String?
+        public var erstellt: Double; public var geaendert: Double; public var frist: Double?; public var nr: Double?; public var von: Double?; public var wartet: String?
+        public var auf_dich: Bool; public var stand: String?; public var naechster: String?; public var pruefer: Bool?; public var frage: String?; public var lauf: Lauf?
+        public struct Lauf: Codable, Equatable, Sendable { public var zustand: String; public var seit: Double?; public var schritt_um: Double?; public var schritt: String? }
     }
     public struct Projekte: Codable, Equatable, Sendable { public var kopf: String?; public var satz: [String]?; public var liste: [Projekt]?; public var ruhen: String? }
     public struct Entschieden: Codable, Equatable, Sendable { public var zeit: Double?; public var titel: String; public var unter: String? }
@@ -195,7 +201,7 @@ public struct SenecaStand: Codable, Equatable, Sendable {
     public var todo_vorschlag: TodoVorschlag?
     public var buendel: Buendel?
     public var entscheiden: Entscheiden?
-    public var projekte: Projekte?
+    public var projekte: Projekte?; public var blaetter: [Blatt]?
 
     public var alleFragen: [Frage] { (braucht_dich ?? []) + (buendel?.fragen ?? []) }
     public var offeneFragen: [Frage] { alleFragen.filter { $0.antwort == nil } }

@@ -26,6 +26,7 @@ struct SnHeuteTafel: View {
     var neu: Set<String> = []
     var laeuft = true
 
+    @Environment(\.blattOeffnen) private var blattOeffnen
     @State private var da = false
     @State private var beantwortet: [String: (wahl: String, um: Date)] = [:]
     @State private var alleTodos = false
@@ -83,7 +84,7 @@ struct SnHeuteTafel: View {
                 if !fertige.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         kopf(h < 10 ? "Über Nacht" : "Neu fertig", nil)
-                        ForEach(fertige) { e in leseZeile(.fertig, e.titel, [stand.team?.first { $0.id == e.wer }?.name ?? e.wer, e.um.map { L.uhr($0) }].compactMap { $0 }.joined(separator: " · ")) }
+                        ForEach(fertige) { e in leseZeile(.fertig, e.titel, [stand.team?.first { $0.id == e.wer }?.name ?? e.wer, e.um.map { L.uhr($0) }].compactMap { $0 }.joined(separator: " · "), blatt: e.id) }
                     }
                     .padding(.top, 48).rein(an, 0.3)
                 }
@@ -133,7 +134,13 @@ struct SnHeuteTafel: View {
         .overlay(alignment: .bottom) { linie.frame(height: 1) }
     }
 
-    private func leseZeile(_ art: SnStandZeile.Art, _ titel: String, _ unter: String?) -> some View {
+    @ViewBuilder private func leseZeile(_ art: SnStandZeile.Art, _ titel: String, _ unter: String?, blatt: String? = nil) -> some View {
+        if let id = blatt, stand.blaetter?.contains(where: { $0.id == id }) == true {
+            Button { blattOeffnen(id) } label: { leseInhalt(art, titel, unter) }.buttonStyle(.plain).snProbeOrt("heute-zeile-\(id)").accessibilityIdentifier("heute-zeile-\(id)")
+        } else { leseInhalt(art, titel, unter) }
+    }
+
+    private func leseInhalt(_ art: SnStandZeile.Art, _ titel: String, _ unter: String?) -> some View {
         HStack(alignment: .top, spacing: 14) {
             SnZeichen(art: art).padding(.top, 6)
             VStack(alignment: .leading, spacing: 3) {
@@ -211,13 +218,13 @@ struct SnHeuteTafel: View {
             if !fertige.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     kopf("Heute fertig", "\(fertige.count)")
-                    ForEach(erledigt) { e in leseZeile(.fertig, e.titel, [stand.team?.first { $0.id == e.wer }?.name ?? e.wer, e.um.map { L.uhr($0) }].compactMap { $0 }.joined(separator: " · ")) }
+                    ForEach(erledigt) { e in leseZeile(.fertig, e.titel, [stand.team?.first { $0.id == e.wer }?.name ?? e.wer, e.um.map { L.uhr($0) }].compactMap { $0 }.joined(separator: " · "), blatt: e.id) }
                 }
             }
             if !nacht.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     kopf("Läuft über Nacht", "\(nacht.count)")
-                    ForEach(Array(nacht.prefix(3).enumerated()), id: \.offset) { _, m in leseZeile(.laeuft, m.name, m.satz ?? m.zuletzt?.satz) }
+                    ForEach(Array(nacht.prefix(3).enumerated()), id: \.offset) { _, m in leseZeile(.laeuft, m.name, m.satz ?? m.zuletzt?.satz, blatt: m.auftrag_id) }
                 }
             }
             if let morgen {

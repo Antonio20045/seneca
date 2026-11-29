@@ -16,6 +16,7 @@ struct SnStandZeile: Identifiable, Equatable {
     var seit: Double?
     var ort: String?
     var weg: [String] = []
+    var blatt: String?
 }
 
 enum SnStandLogik {
@@ -42,16 +43,17 @@ enum SnStandLogik {
         let team = s.team ?? [], u = s.uebersicht, j = s.jetzt
         let id: (String) -> String? = { n in team.first { $0.name == n }?.id }
         let name: (String) -> String = { i in team.first { $0.id == i }?.name ?? i }
+        func bl(_ id: String?) -> String? { id.flatMap { i in s.blaetter?.contains { $0.id == i } == true ? i : nil } }
         var z: [SnStandZeile] = s.offeneFragen.map { f in
             SnStandZeile(id: "f\(f.id)", art: .dich, wer: f.von ?? "Seneca", werId: id(f.von ?? "") ?? Hauptagent.id, titel: f.kurz ?? f.text,
                          unter: f.kontext?.worum ?? f.grund, seit: f.seit, weg: weg([("gestellt", f.seit)], j))
         }
         z += (u?.dich ?? []).map { e in
-            SnStandZeile(id: "d\(e.id)", art: .dich, wer: name(e.wer), werId: e.wer, titel: e.titel, unter: e.grund, seit: e.seit, weg: weg([("angelegt", e.erstellt), ("wartet", e.seit)], j))
+            SnStandZeile(id: "d\(e.id)", art: .dich, wer: name(e.wer), werId: e.wer, titel: e.titel, unter: e.grund, seit: e.seit, weg: weg([("angelegt", e.erstellt), ("wartet", e.seit)], j), blatt: bl(e.id))
         }
         z += (u?.haelt ?? []).map { e in
             SnStandZeile(id: "h\(e.id)", art: .haelt, wer: name(e.wer), werId: e.wer, titel: e.titel, unter: e.grund, seit: e.seit,
-                         weg: weg([("angelegt", e.erstellt), ("hält", e.seit)], j))
+                         weg: weg([("angelegt", e.erstellt), ("hält", e.seit)], j), blatt: bl(e.id))
         }
         z += (u?.bahnen ?? []).filter { $0.zustand == "halt" || $0.zustand == "vergessen" }.map { b in
             SnStandZeile(id: "b\(b.issue)", art: .haelt, wer: "Hermes", werId: "produkt", titel: b.titel ?? "Paket \(b.issue)", unter: b.grund, seit: b.seit, ort: b.ort,
@@ -59,7 +61,7 @@ enum SnStandLogik {
         }
         z += team.filter { $0.zustand == "arbeitet" }.map { m in
             SnStandZeile(id: "l\(m.auftrag_id ?? m.name)", art: .laeuft, wer: m.name, werId: m.id, titel: m.titel ?? m.satz ?? "arbeitet", unter: nil, seit: m.seit, ort: ortWort(m.ort),
-                         weg: weg([("angelegt", m.arbeit?.erteilt), ("begonnen", m.seit)], j))
+                         weg: weg([("angelegt", m.arbeit?.erteilt), ("begonnen", m.seit)], j), blatt: bl(m.auftrag_id))
         }
         z += (u?.bahnen ?? []).filter { $0.zustand == "laeuft" }.map { b in
             SnStandZeile(id: "bl\(b.issue)", art: .laeuft, wer: "Hermes", werId: "produkt", titel: b.titel ?? "Paket \(b.issue)", unter: bahnWort(b), seit: b.seit, ort: b.ort,
@@ -67,13 +69,13 @@ enum SnStandLogik {
         }
         z += (u?.naechstes ?? []).map { e in
             SnStandZeile(id: "n\(e.id)", art: .naechstes, wer: name(e.wer), werId: e.wer, titel: e.titel, unter: e.nach.map { "nach „\($0)“" } ?? e.ab.map { "ab \(kurz($0, j))" },
-                         weg: weg([("angelegt", e.erstellt)], j))
+                         weg: weg([("angelegt", e.erstellt)], j), blatt: bl(e.id))
         }
         z += (u?.bahnen ?? []).filter { $0.zustand == "wartet" }.map { b in
             SnStandZeile(id: "bn\(b.issue)", art: .naechstes, wer: "Hermes", werId: "produkt", titel: b.titel ?? "Paket \(b.issue)", unter: "wartet auf einen Platz", ort: b.ort, weg: [])
         }
         z += (s.heute_erledigt ?? []).map { e in
-            SnStandZeile(id: "e\(e.id)", art: .fertig, wer: e.wer ?? "", werId: id(e.wer ?? ""), titel: e.titel, seit: e.um, weg: weg([("fertig", e.um)], j))
+            SnStandZeile(id: "e\(e.id)", art: .fertig, wer: e.wer ?? "", werId: id(e.wer ?? ""), titel: e.titel, seit: e.um, weg: weg([("fertig", e.um)], j), blatt: bl(e.id))
         }
         z += (u?.bahnen ?? []).filter { $0.zustand == "fertig" && $0.seit >= (s.tag_beginn ?? 0) }.map { b in
             SnStandZeile(id: "bf\(b.issue)", art: .fertig, wer: "Hermes", werId: "produkt", titel: b.titel ?? "Paket \(b.issue)", seit: b.seit, ort: b.ort, weg: weg([("Paket \(b.issue), fertig", b.seit)], j))
@@ -120,6 +122,7 @@ struct SnStandTafel: View {
     var antworten: () -> Void
     var schreiben: (String) -> Void
     @State private var offen: String?
+    @Environment(\.blattOeffnen) private var blattOeffnen
 
     var body: some View {
         let z = SnStandLogik.zeilen(stand)
@@ -174,7 +177,7 @@ struct SnStandTafel: View {
     private func zeile(_ z: SnStandZeile, gross: Bool, leise: Bool) -> some View {
         let auf = offen == z.id, j = stand.jetzt
         return VStack(alignment: .leading, spacing: 0) {
-            Button { withAnimation(Kurve.sn(0.2)) { offen = auf ? nil : z.id } } label: {
+            Button { if let b = z.blatt { blattOeffnen(b) } else { withAnimation(Kurve.sn(0.2)) { offen = auf ? nil : z.id } } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     SnZeichen(art: z.art)
                     if !leise { Text(z.wer).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.zweit).frame(width: 112, alignment: .leading) }

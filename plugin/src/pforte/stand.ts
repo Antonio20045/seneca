@@ -4,7 +4,7 @@ import { aufgaben } from "./aufgaben.ts";
 import { berichte, rueckblick, tagesZahlen } from "./berichte.ts";
 import { erinnernUm, istSport, kalender, terminSicht } from "./kalender.ts";
 import { buendelText, heute, koerper, projektVon, restMin, stundeAlsWort, ungefaehr, uhrzeit, ZAHLWORT } from "./heute.ts";
-import { projekte } from "./projekte.ts";
+import { blaetter, projekte } from "./projekte.ts";
 import { weg, wochenplan } from "./wochenplan.ts";
 import { verlauf } from "./verlauf.ts";
 import { buendelFortschritt, entscheiden, fensterStart, optionenSicht } from "./entscheiden.ts";
@@ -197,6 +197,7 @@ export function stand(db: Register, eingabe: { geraet: string; revision?: number
   const tagBeginn = letzteUhrzeit(regelText("tag_grenze"), jetzt);
   const b = buendel(db, braucht, jetzt);
   const aufg = aufgaben(db, ruhe(db, jetzt), tagBeginn, jetzt);
+  const bl = blaetter(db, jetzt);
   const inhalt = {
     schema: SCHEMA, revision: rev, jetzt, erzeugt: jetzt, geraet: eingabe.geraet, tag_beginn: tagBeginn,
     regeln: appRegeln(),
@@ -212,7 +213,8 @@ export function stand(db: Register, eingabe: { geraet: string; revision?: number
     todo_vorschlag: (wert(db, "todo_vorschlag")?.gueltig_bis ?? 0) > jetzt ? JSON.parse(String(wert(db, "todo_vorschlag")?.wert)) : null,
     eben_beantwortet: fragen(db, "beantwortet").filter((f) => Number(f.antwort_um) > jetzt - regelMs("frage_nachklang_s")).map((f) => frageSicht(db, f, jetzt)),
     buendel: b,
-    projekte: projekte(db, jetzt, ruhe(db, jetzt)?.grund === "fokus"),
+    blaetter: bl,
+    projekte: projekte(db, ruhe(db, jetzt)?.grund === "fokus", bl),
     entscheiden: entscheiden(db, braucht.length + b.fragen.length, b.abnahmen.length > 0, tagBeginn, jetzt),
     team: team(db, jetzt).map((t) => ({ ...t, id: t.name, name: anzeigeName(t.name) })),
     uebersicht: uebersicht(db),

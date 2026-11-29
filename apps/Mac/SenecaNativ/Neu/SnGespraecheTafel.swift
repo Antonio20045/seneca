@@ -126,7 +126,17 @@ struct SnGespraechRand: View {
     private var projekt: SenecaStand.Projekt? { mitglied?.projekt.flatMap { p in stand?.projekte?.liste?.first { $0.name == p } } }
 
     var body: some View {
-        if let s = stand, let f = frage { SnFrageMehrRand(frage: f, stand: s) } else if agent == Hauptagent.id { heute } else if let s = stand, let p = projekt { projektRand(s, p) }
+        if let s = stand, let f = frage { SnFrageMehrRand(frage: f, stand: s) } else if agent == Hauptagent.id { heute } else if let s = stand { VStack(alignment: .leading, spacing: 30) { arbeit(s); if let p = projekt { projektRand(s, p) } }.frame(width: 252, alignment: .topLeading) }
+    }
+
+    private func arbeit(_ s: SenecaStand) -> some View {
+        let mine = (s.blaetter ?? []).filter { $0.wer_id == agent }.sorted { (SnBlattLogik.art($0).rang, -$0.geaendert) < (SnBlattLogik.art($1).rang, -$1.geaendert) }
+        return VStack(alignment: .leading, spacing: 2) {
+            etikett("SEINE ARBEIT").padding(.bottom, 6)
+            if mine.isEmpty { Text("Gerade nichts.").font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise) }
+            ForEach(mine.prefix(6)) { SnAuftragsZeile(b: $0, jetzt: s.jetzt, ort: "team") }
+            if mine.count > 6 { Text("\(mine.count - 6) weitere").font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).padding(.top, 4) }
+        }
     }
 
     private var heute: some View {
