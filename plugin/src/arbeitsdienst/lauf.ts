@@ -108,7 +108,7 @@ export function kontext(db: Register, sitzung: string, skill: SkillLeser): strin
     [`Auftrag von ${a.auftraggeber}, Quelle ${a.wortlaut_quelle}, ${new Date(Number(a.erstellt)).toLocaleString("de-DE")}. Wortlaut:\n${a.wortlaut}`, true],
     [`Ziel: ${a.ziel}\nAbnahme: ${a.abnahme} (durch ${a.abnahme_durch})${a.pruefer_noetig ? "\nPrüfer nötig." : ""}`, false],
     [`Letzter Stand: ${a.letzter_stand || "noch nichts"}\nNächster Schritt: ${a.naechster_schritt || "offen"}${a.schritt_nr ? `\nPunkt ${a.schritt_nr} von ${a.schritt_gesamt}` : ""}`, false],
-    [anlassSatz(db, a), false],
+    [anlassSatz(db, a), true],
     [a.arbeitsart === "rundgang" ? rundgangSicht(db, a, uhr.jetzt()) : "", true],
     [kinder(db, String(a.id)).filter((k) => !["erledigt", "verworfen"].includes(String(k.zustand)))
       .map((k) => `Unterauftrag ${k.id} (${k.verantwortlich}, „${k.titel}“): ${k.zustand}${k.zustand === "wartet" ? ` auf ${k.wartet_auf}` : ""}. Stand: ${String(k.letzter_stand).slice(0, regelZahl("kontext_eltern_zeichen"))} Nächster Schritt: ${String(k.naechster_schritt).slice(0, regelZahl("kontext_eltern_zeichen"))}`).join("\n"), true],
