@@ -21,6 +21,7 @@ struct SnGBild: View {
         case "g-lebenslauf": return lebenslauf
         case "g-anhaenge": return anhaenge
         case "g-verlauf": return verlauf
+        case "g-schritte": return schritteEcht
         case "t-todo-03": return [AnyView(VStack(alignment: .trailing, spacing: 12) {
             SnWortwechsel(zug: Zug(id: "u", start: .user(id: "u", text: "… und Power BI muss ich auch noch anmelden.", ts: ms(11, 20), pending: false)), neu: false, name: "Seneca", erneut: {})
             SnTodoVorschlag(v: .init(titel: "In Power BI anmelden", bereich: "Vodafone", um: ms(11, 20)), antwort: { _ in })
@@ -117,6 +118,18 @@ struct SnGBild: View {
             SnVerlauf.trenner(Formate.trenner(ms(13, 52) - 86_400_000, vorher: nil, jetzt: HeuteTafelLogik.datum(stand.jetzt)) ?? "")
             SnVerlauf.trenner(Formate.trenner(ms(8, 52), vorher: ms(13, 52) - 86_400_000, jetzt: HeuteTafelLogik.datum(stand.jetzt)) ?? "")
             SnNeuKnopf(n: 2) {}.frame(maxWidth: .infinity)
+        })]
+    }
+
+    private var schritteEcht: [AnyView] {
+        let zeilen = (ProcessInfo.processInfo.environment["SENECA_STROM"].flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["vorher"] as? [[String: Any]]) ?? []
+        let schritte = zeilen.flatMap { z in (z["content"] as? [[String: Any]] ?? []).filter { ($0["type"] as? String) == "toolcall" }.map { Arbeitsspur.schritt($0["name"] as? String, $0["arguments"], ts: z["timestamp"] as? Double) } }
+        let zug = Zug(id: "e", schritte: schritte, antwort: ZugAntwort(id: "a", text: "", ts: (schritte.last?.ts ?? 0) + 5000), von: (schritte.first?.ts ?? 0) - 4000)
+        return [AnyView(VStack(alignment: .leading, spacing: 18) {
+            SpurView(zug: zug, frisch: false)
+            SpurView(zug: zug, frisch: false, anfangsOffen: true)
+            ForEach(stand.verlauf?.quittungen ?? [], id: \.von) { QuittungErgebnis(quittung: $0, zuruecklegen: { _ in }) }
         })]
     }
 

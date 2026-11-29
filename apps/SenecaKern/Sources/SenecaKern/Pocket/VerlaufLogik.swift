@@ -62,30 +62,27 @@ enum VerlaufLogik {
         return "\(n / 60):" + String(format: "%02d", n % 60)
     }
 
-    static func dauer(_ ms: Double) -> String {
+    static func dauerWort(_ ms: Double) -> String {
         let s = Int((ms / 1000).rounded())
-        return s < 20 ? "\(s) s" : "\(s / 60):" + String(format: "%02d", s % 60)
+        return s < 60 ? "\(s) Sek" : s % 60 == 0 ? "\(s / 60) Min" : "\(s / 60) Min \(s % 60)"
     }
 
-    private static func mehrzahl(_ w: String, _ n: Int) -> String {
-        guard n > 1 else { return w }
-        return "\(n < zahlwort.count ? zahlwort[n] : String(n)) " + w + (w.hasSuffix("e") ? "n" : w.hasSuffix("l") ? "s" : "en")
+    static func arbeitsschritte(_ n: Int) -> String { n == 1 ? "1 Arbeitsschritt" : "\(n) Arbeitsschritte" }
+
+    static func spur(_ schritte: [Schritt], dauerMs: Double, antwort: Bool = false) -> String {
+        let n = schritte.filter { $0.art != .gedanke }.count + (antwort ? 1 : 0)
+        return arbeitsschritte(n) + (dauerMs > 0 ? ", " + dauerWort(dauerMs) : "")
     }
 
-    static func spur(_ schritte: [Schritt], dauerMs: Double, antwort: Bool = false) -> (titel: String, zeile: String) {
-        let echt = schritte.filter { $0.art != .gedanke }
-        let d = dauerMs > 0 ? " · " + dauer(dauerMs) : ""
-        guard !echt.isEmpty, echt.allSatisfy({ [.lesen, .web, .suche].contains($0.art) }) else {
-            let n = echt.count + (antwort ? 1 : 0)
-            return ((n == 1 ? "1 Schritt" : "\(n) Schritte") + d, "")
-        }
+    static func quittungSaetze(_ teile: [String]) -> [String] {
         var namen: [(String, Int)] = []
-        for s in echt {
-            let n = s.detail ?? s.text
-            if let i = namen.firstIndex(where: { $0.0 == n }) { namen[i].1 += 1 } else { namen.append((n, 1)) }
+        for t in teile {
+            if let i = namen.firstIndex(where: { $0.0 == t }) { namen[i].1 += 1 } else { namen.append((t, 1)) }
         }
-        let teile = namen.map { mehrzahl($0.0, $0.1) }
-        let liste = teile.count > 1 ? teile.dropLast().joined(separator: ", ") + " und " + teile.last! : teile[0]
-        return ("So habe ich geplant", liste + " gelesen" + d)
+        return namen.map { name, n in
+            if name == "Kalender" { return n == 1 ? "Termin in den Kalender eingetragen" : "\(n) Termine in den Kalender eingetragen" }
+            if name.hasPrefix("Nachricht an ") { return n == 1 ? name + " geschickt" : "\(n) Nachrichten an " + name.dropFirst(13) + " geschickt" }
+            return n == 1 ? name : "\(name) · \(n) Mal"
+        }
     }
 }

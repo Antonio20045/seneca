@@ -20,12 +20,6 @@ struct SpurTeil: Equatable, Sendable {
 }
 
 enum Arbeitsspur {
-    private static func basename(_ p: String) -> String {
-        let t = p.ersetze(#"[/\\]+$"#, "")
-        let letzter = t.teileNach(#"[/\\]"#).last ?? ""
-        return letzter.isEmpty ? p : letzter
-    }
-
     private static func host(_ u: String) -> String {
         if let h = URL(string: u)?.host, !h.isEmpty { return h.lowercased().ersetze(#"^www\."#, "") }
         return u.jsSlice(0, 40)
@@ -55,6 +49,8 @@ enum Arbeitsspur {
     private static func befehl(_ a: [String: Any]) -> (text: String, detail: String?) {
         let cmd = jsText(jsErster(a["command"], a["cmd"], a["script"]))
         let d = jsWahr(a["description"]) ? jsText(a["description"]) : ""
+        if jsWahr(a["title"]) { return (kurz(a["title"], 70), nil) }
+        if cmd.passt(#"garmin\.py"#) { return ("Garmin abgefragt", nil) }
         if cmd.passt(#"\bgit\b"#) && cmd.passt(#"\b(log|status|diff|show|branch)\b"#) { return ("Git-Verlauf angesehen", nil) }
         if cmd.passt(#"\bgit\b.*\b(commit|merge|push)\b"#) { return ("Änderungen eingecheckt", nil) }
         if cmd.passt(#"\bcurl\b|\bwget\b"#) {
@@ -67,8 +63,7 @@ enum Arbeitsspur {
             return ("\(de[was] ?? "System") geprüft", nil)
         }
         if cmd.passt(#"^\s*(cat|head|tail|sed -n|less)\b"#) {
-            let f = cmd.treffer(#"(?:~|/)[^\s'";|]+\.\w+"#)?[0]
-            return ("Datei gelesen", f.map(basename))
+            return ("Datei gelesen", nil)
         }
         if cmd.passt(#"^\s*(ls|find|grep|rg)\b"#) { return ("Dateien durchsucht", nil) }
         if cmd.passt(#"\bps\b|\bkill\b|\blsof\b"#) { return ("Laufende Prozesse geprüft", nil) }
@@ -85,7 +80,6 @@ enum Arbeitsspur {
             Schritt(art: art, text: text, detail: detail, titel: titel, tech: n, ts: ts)
         }
         let pfadText = pfad.map { jsText($0) }
-        let datei = pfadText.map(basename)
 
         if k.passt(#"show_widget"#) || (k.passt(#"^exec$"#) && jsText(jsErster(a["input"], a["code"])).passt(#"show_widget\s*\("#)) {
             return mit(.plan, "Ansicht gebaut", jsWahr(a["title"]) ? kurz(jsText(a["title"]), 50) : nil)
@@ -98,13 +92,13 @@ enum Arbeitsspur {
             return mit(.web, "Webseite gelesen", jsWahr(u) ? host(jsText(u)) : nil, jsWahr(u) ? jsText(u) : nil)
         }
         if k.passt(#"^(read|read_file|view|cat|open)$"#) || k.passt(#"read_?(multiple_)?files?"#) {
-            return mit(.lesen, "Datei gelesen", jsWahr(pfad) ? datei : nil, jsWahr(pfad) ? pfadText : nil)
+            return mit(.lesen, "Datei gelesen", nil, jsWahr(pfad) ? pfadText : nil)
         }
         if k.passt(#"^(write|write_file|create_file)$"#) {
-            return mit(.schreiben, "Datei geschrieben", jsWahr(pfad) ? datei : nil, jsWahr(pfad) ? pfadText : nil)
+            return mit(.schreiben, "Datei geschrieben", nil, jsWahr(pfad) ? pfadText : nil)
         }
         if k.passt(#"^(edit|multiedit|multi_edit|str_replace|apply_patch|edit_block|notebookedit)$"#) {
-            return mit(.schreiben, "Datei geändert", jsWahr(pfad) ? datei : nil, jsWahr(pfad) ? pfadText : nil)
+            return mit(.schreiben, "Datei geändert", nil, jsWahr(pfad) ? pfadText : nil)
         }
         if k.passt(#"^(grep|glob|ls|find|search|list_directory|search_files|start_search)$"#) {
             return mit(.suche, "Dateien durchsucht", jsWahr(a["pattern"]) ? "„\(kurz(a["pattern"], 40))“" : nil)
@@ -132,12 +126,43 @@ enum Arbeitsspur {
         if k.passt(#"memory|remember|recall"#) { return mit(.lesen, k.passt(#"write|save|store|add"#) ? "Im Gedächtnis notiert" : "Im Gedächtnis nachgesehen") }
         if k.passt(#"workboard|card"#) { return mit(.plan, "Aufgabenboard aktualisiert") }
         if k.passt(#"cron|automation|schedule"#) { return mit(.plan, "Automatisierung angesehen") }
-        if k.passt(#"calendar|kalender"#) { return mit(.lesen, "Kalender angesehen") }
+        if k.passt(#"calendar|kalender"#) {
+            let was = ["anlegen": "Termin eingetragen", "verschieben": "Termin verschoben", "loeschen": "Termin gelöscht"][jsText(a["aktion"]).lowercased()]
+            return mit(was == nil ? .lesen : .plan, was ?? "Kalender angesehen")
+        }
+        if k.passt(#"^seneca_"#) { return mit(.plan, senecaText(k, a)) }
+        if k == "toolsearch" { return mit(.sonst, "Werkzeug bereitgelegt") }
         if k.passt(#"place_call|call"#) { return mit(.nachricht, "Anruf vorbereitet") }
         if k.passt(#"gmail|mail"#) { return mit(.lesen, "E-Mails angesehen") }
         if k.passt(#"image|generate"#) { return mit(.schreiben, "Bild erstellt") }
         let lesbar = k.ersetzeAlle(#"[_-]+"#, " ").jsTrim
         return mit(.sonst, "Werkzeug benutzt", lesbar.isEmpty ? nil : kurz(lesbar, 40))
+    }
+
+    private static func senecaText(_ k: String, _ a: [String: Any]) -> String {
+        let art = jsText(a["art"]).lowercased()
+        switch k.ersetze(#"^seneca_"#, "") {
+        case "lesen": return "Angaben nachgesehen"
+        case "statistik": return art == "ziel" ? "Ziel festgehalten" : art == "sicht" ? "Statistiken angesehen" : "Statistik angestoßen"
+        case "anzeige": return "Ansicht gebaut"
+        case "todo": return "To-do bearbeitet"
+        case "auftrag": return "Auftrag angelegt"
+        case "fortschreiben": return "Fortschritt festgehalten"
+        case "frage": return "Frage gestellt"
+        case "projekt": return "Projekt aktualisiert"
+        case "lernen": return "Etwas dazugelernt"
+        case "einstellen": return "Einstellung geändert"
+        case "eintrag": return "Eintrag festgehalten"
+        default: return "Angaben aktualisiert"
+        }
+    }
+
+    static func mehrfach(_ text: String, _ n: Int) -> String {
+        guard n > 1 else { return text }
+        let formen = ["Datei gelesen": "Dateien gelesen", "Datei geschrieben": "Dateien geschrieben", "Datei geändert": "Dateien geändert", "Termin eingetragen": "Termine eingetragen",
+                      "Termin verschoben": "Termine verschoben", "Termin gelöscht": "Termine gelöscht", "Webseite gelesen": "Webseiten gelesen", "Webseite abgerufen": "Webseiten abgerufen",
+                      "Auftrag angelegt": "Aufträge angelegt", "Frage gestellt": "Fragen gestellt"]
+        return formen[text].map { "\(n) \($0)" } ?? "\(text), \(n)-mal"
     }
 
     static func gedanke(_ text: String, ts: Double? = nil) -> Schritt {
@@ -201,6 +226,10 @@ enum Arbeitsspur {
             (#"^Fortschritt festgehalten$"#, "Hält den Fortschritt fest"),
             (#"^Im Gedächtnis nachgesehen$"#, "Sieht im Gedächtnis nach"),
             (#"^Im Gedächtnis notiert$"#, "Notiert sich etwas"),
+            (#"^Termin eingetragen$"#, "Trägt einen Termin ein"),
+            (#"^Termin verschoben$"#, "Verschiebt einen Termin"),
+            (#"^Termin gelöscht$"#, "Löscht einen Termin"),
+            (#"^Kalender angesehen$"#, "Sieht in den Kalender"),
             (#"^Werkzeug benutzt$"#, "Arbeitet"),
         ]
         var t = s.text

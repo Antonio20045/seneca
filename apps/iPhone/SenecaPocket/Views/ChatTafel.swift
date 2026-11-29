@@ -152,13 +152,32 @@ struct ChatLaeuftZeile: View {
 
 struct ChatQuittung: View {
     var quittung: SenecaStand.Quittung
+    @State private var offen = false
+
+    private var kurz: Bool { quittung.ergebnis.count <= 3 }
 
     var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
-            Text(quittung.teile.joined(separator: " · ")).font(Sundartha.grotesk(13))
+        VStack(alignment: .leading, spacing: 6) {
+            Button { if !kurz { withAnimation(.easeOut(duration: 0.25)) { offen.toggle() } } } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(VerlaufLogik.quittungSaetze(quittung.teile), id: \.self) { satz in
+                        HStack(spacing: 7) {
+                            Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold))
+                            Text(satz).font(Sundartha.grotesk(13))
+                            if !kurz && !quittung.ergebnis.isEmpty { Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).rotationEffect(.degrees(offen ? 180 : 0)) }
+                        }
+                    }
+                }
+                .foregroundStyle(TafelFarbe.leise).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if kurz || offen {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(quittung.ergebnis, id: \.self) { Text($0).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit) }
+                }
+                .padding(.leading, 16)
+            }
         }
-        .foregroundStyle(TafelFarbe.gruen)
     }
 }
 
@@ -246,3 +265,32 @@ struct ChatFrageZeile: View {
         (Text(titel + ": ").foregroundColor(TafelFarbe.leise) + Text(text)).fixedSize(horizontal: false, vertical: true)
     }
 }
+
+#if DEBUG
+struct ChatQuittungDemo: View {
+    private static let termine = [
+        "Training: Lauf locker 25 min · Mo 30. Nov · 7:30",
+        "Training: Lauf locker 20 min · Di 1. Dez · 7:30",
+        "Training: Lauf locker 25 min · Mi 2. Dez · 7:30",
+        "Training: Lauf locker 20 min · Do 3. Dez · 7:30",
+        "Training: Lauf locker 25 min · Fr 4. Dez · 7:30",
+        "Training: Lauf locker 20 min · Sa 5. Dez · 8:30",
+        "Training: Langer Lauf 40 min · So 6. Dez · 9:00",
+        "Training: Kraft Beine + Rumpf · Mo 30. Nov · 18:30",
+        "Training: Kraft Oberkörper + Rumpf · Mi 2. Dez · 18:30",
+        "Training: Kraft Ganzkörper + Fuß · Fr 4. Dez · 18:30",
+        "Training: Fuß und Knöchel 10 min · Di 1. Dez · 8:10",
+        "Training: Fuß und Knöchel 10 min · Do 3. Dez · 8:10",
+        "Training: Fuß und Knöchel 10 min · Sa 5. Dez · 9:10"
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            Text("Alle 13 Termine stehen im Kalender.").font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.text)
+            ChatQuittung(quittung: .init(sitzung: "t", von: 0, bis: 0, teile: Array(repeating: "Kalender", count: 13), ergebnis: Self.termine, raus: nil, zuruecklegen: nil))
+            ChatQuittung(quittung: .init(sitzung: "t", von: 0, bis: 0, teile: ["Kalender", "Nachricht an Nora"], ergebnis: ["Zahnarzt · Di 1. Dez · 9:30"], raus: nil, zuruecklegen: nil))
+        }
+        .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color(red: 0.05, green: 0.1, blue: 0.2))
+    }
+}
+#endif

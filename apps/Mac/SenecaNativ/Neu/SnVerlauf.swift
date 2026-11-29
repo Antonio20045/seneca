@@ -379,7 +379,7 @@ struct SnWortwechsel: View, Equatable {
             } else if let ts, ts > 0 {
                 Text(Formate.hhmm(ts)).font(Schrift.mono(11)).foregroundStyle(TafelFarbe.leise)
             }
-            if let q = quittung { SnQuittungZeile(teile: q.teile) }
+            if let q = quittung, zug.antwort == nil { SnQuittungZeile(teile: q.teile) }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .accessibilityIdentifier("frage")
@@ -595,7 +595,8 @@ struct SnWarteZeile: View {
             if seit >= 8 { Text("· " + (seit < 60 ? "\(Int(seit)) s" : "\(Int(seit / 60)) min")).font(Schrift.mono(12)).foregroundStyle(TafelFarbe.leise) }
             if schritte > 0 {
                 Button { withAnimation(Kurve.sn(0.25)) { offen.toggle() } } label: {
-                    Text("· \(schritte) \(schritte == 1 ? "Schritt" : "Schritte") \(offen ? "▾" : "▸")").font(Schrift.mono(12)).foregroundStyle(TafelFarbe.leise).contentShape(Rectangle())
+                    HStack(spacing: 5) { Text("· " + VerlaufLogik.arbeitsschritte(schritte)); Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).rotationEffect(.degrees(offen ? 180 : 0)) }
+                        .font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }

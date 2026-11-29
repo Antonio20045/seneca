@@ -64,11 +64,8 @@ struct SpurView: View {
             let k = VerlaufLogik.spur(zug.schritte, dauerMs: dauer, antwort: zug.antwort != nil)
             VStack(alignment: .leading, spacing: 0) {
                 Button { withAnimation(Kurve.ease(0.4)) { offen.toggle() } } label: {
-                    HStack(spacing: 22) {
-                        Text((offen ? "▾ " : "▸ ") + k.titel).font(k.zeile.isEmpty ? Schrift.mono(12) : Schrift.grotesk(13))
-                        if !k.zeile.isEmpty { Text(k.zeile).font(Schrift.mono(12)) }
-                    }
-                    .foregroundStyle(ueber ? TafelFarbe.zweit : TafelFarbe.leise).lineLimit(1).contentShape(Rectangle())
+                    HStack(spacing: 6) { Text(k); Pfeil(offen: offen) }
+                        .font(Schrift.grotesk(13)).foregroundStyle(ueber ? TafelFarbe.zweit : TafelFarbe.leise).lineLimit(1).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .onHover { ueber = $0 }
@@ -87,7 +84,7 @@ struct SpurView: View {
         let reihe = buendeln(zug.schritte.filter { $0.art != .gedanke })
         return VStack(alignment: .leading, spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(reihe) { r in Self.zeile(r.schritt.ts, r.schritt.text + (r.n > 1 ? " ×\(r.n)" : ""), roh: roh ? r.schritt.tech ?? r.schritt.titel : nil, farbe: TafelFarbe.gruen) }
+                ForEach(reihe) { r in Self.zeile(r.schritt.ts, Arbeitsspur.mehrfach(r.schritt.text, r.n) + (r.n == 1 ? r.schritt.detail.map { " · " + $0 } ?? "" : ""), roh: roh ? r.schritt.tech ?? r.schritt.titel : nil, farbe: TafelFarbe.leise) }
                 if let a = zug.antwort { Self.zeile(a.ts, "Antwort geschrieben", roh: nil, farbe: TafelFarbe.himmel) }
             }
             .padding(.leading, 4)
@@ -115,10 +112,31 @@ struct QuittungErgebnis: View {
     var quittung: SenecaStand.Quittung
     var zuruecklegen: (SenecaStand.Zuruecklegen) -> Void
     @Environment(\.festeZeit) private var festeZeit
+    @State private var offen = false
+
+    private var kurz: Bool { quittung.ergebnis.count <= 3 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !quittung.ergebnis.isEmpty { Text(quittung.ergebnis.joined(separator: "   ")).font(Schrift.mono(12)).foregroundStyle(TafelFarbe.zweit) }
+        VStack(alignment: .leading, spacing: 8) {
+            Button { if !kurz { withAnimation(Kurve.ease(0.3)) { offen.toggle() } } } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(VerlaufLogik.quittungSaetze(quittung.teile), id: \.self) { satz in
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold))
+                            Text(satz)
+                            if !kurz && !quittung.ergebnis.isEmpty { Pfeil(offen: offen) }
+                        }
+                    }
+                }
+                .font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if kurz || offen {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(quittung.ergebnis, id: \.self) { Text($0).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.zweit) }
+                }
+                .padding(.leading, 18)
+            }
             HStack(spacing: 14) {
                 if let z = quittung.zuruecklegen {
                     TimelineView(.periodic(from: .now, by: 1)) { t in
@@ -133,6 +151,7 @@ struct QuittungErgebnis: View {
             }
             .padding(.top, 2)
         }
+        .accessibilityIdentifier("quittung")
     }
 }
 
@@ -263,11 +282,15 @@ struct SnZustandZeile: View {
 struct SnQuittungZeile: View {
     var teile: [String]
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
-            Text(teile.joined(separator: " · "))
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(VerlaufLogik.quittungSaetze(teile), id: \.self) { satz in
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold))
+                    Text(satz)
+                }
+            }
         }
-        .font(Schrift.mono(12)).foregroundStyle(TafelFarbe.gruen)
+        .font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise)
     }
 }
 
