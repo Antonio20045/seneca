@@ -100,10 +100,15 @@ struct SnGBild: View {
 
     private var anhaenge: [AnyView] {
         let u = URL(fileURLWithPath: probe)
-        return [AnyView(SnAnhangReihe(anhaenge: [ChatAnhang(url: u.appendingPathComponent("anmeldung.png"), name: "anmeldung.png", mime: "image/png", groesse: 610_000, vorher: 2_400_000),
-                                                 ChatAnhang(url: u.appendingPathComponent("Angebot-Boardinghouse.pdf"), name: "Lizenzen-Vodafone.pdf", mime: "application/pdf", groesse: 1_800_000),
-                                                 ChatAnhang(url: u.appendingPathComponent("Aufnahme 11.15.mov"), name: "Aufnahme 11.15.mov", mime: "video/quicktime", groesse: 140_000_000)],
-                                      entferne: { _ in }))]
+        ChatAnhang.ablage = AblageUebergabe()
+        let liste = [ChatAnhang(url: u.appendingPathComponent("anmeldung.png"), name: "anmeldung.png", mime: "image/png", groesse: 610_000, vorher: 2_400_000),
+                     ChatAnhang.von(u.appendingPathComponent("Angebot-Boardinghouse.pdf")),
+                     ChatAnhang(url: u.appendingPathComponent("Aufnahme 11.15.mov"), name: "Aufnahme 11.15.mov", mime: "video/quicktime", groesse: 140_000_000),
+                     ChatAnhang(url: u.appendingPathComponent("Archiv.zip"), name: "Archiv.zip", mime: "application/zip", groesse: 300_000_000)].compactMap { $0 }
+        return [AnyView(VStack(alignment: .leading, spacing: 18) {
+            SnAnhangReihe(anhaenge: liste, entferne: { _ in })
+            SnAnhangReihe(anhaenge: [liste[1]], uebertragung: true, entferne: { _ in })
+        })]
     }
 
     private var verlauf: [AnyView] {

@@ -58,6 +58,7 @@ final class AppModell: ObservableObject {
         let ov = OverviewStore()
         uebersicht = ov
         let echt = MacPfade.profil.echteDaten
+        if echt { ChatAnhang.ablage = AblageUebergabe() }
         snNotizblock = echt ? NotizblockModell(start: [], speicher: MacPfade.datenOrdner?.appendingPathComponent("notizblock.json"))
                             : NotizblockModell(start: BeispielDaten().notizen)
         snFenster = SnFensterModell(quelle: BeispielFenster())

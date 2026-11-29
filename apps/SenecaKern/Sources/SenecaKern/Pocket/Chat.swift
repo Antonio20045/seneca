@@ -590,7 +590,7 @@ final class ChatService: ObservableObject {
     func send(_ text: String, an p: ChatPartner, demoAntwort: String? = nil, anhaenge: [ChatAnhang] = []) async throws -> String {
         var text = text, anhaenge = anhaenge
         if anhaenge.isEmpty {
-            let z = ChatAnhang.zerlege(text)
+            let z = ChatAnhang.zerlege(text, nurMedien: true)
             if !z.namen.isEmpty { anhaenge = anhangMerker[ChatLogic.normiert(text)] ?? []; text = z.text }
         }
         if anhaenge.isEmpty, let command = ChatCommand.parse(text) { return await perform(command, fuer: p) }
@@ -599,6 +599,7 @@ final class ChatService: ObservableObject {
         if question.isEmpty, !anhaenge.isEmpty { question = ChatAnhang.leerText }
         let key = p.sessionKey(main: mainKey)
         if let problem = ChatAnhang.problem(anhaenge: anhaenge, text: question) { throw SenecaError.message(problem) }
+        (question, anhaenge) = try await ChatAnhang.ueberAblage(text: question, anhaenge: anhaenge)
         let nutzlast = try anhaenge.map { try $0.json() }
         let zeile = ChatAnhang.faden(text: question, anhaenge: anhaenge)
         if !anhaenge.isEmpty { anhangMerker[ChatLogic.normiert(zeile)] = anhaenge }

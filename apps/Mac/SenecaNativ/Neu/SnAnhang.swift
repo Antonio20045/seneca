@@ -45,12 +45,14 @@ struct SnAnhangChip: View {
 
 struct SnAnhangKachel: View {
     var anhang: ChatAnhang
+    var uebertragung = false
     var entferne: () -> Void
     var standbild: () -> Void = {}
     @State private var vorschau: NSImage?
 
     private func mb(_ n: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) }
     private var video: Bool { anhang.mime.hasPrefix("video/") }
+    private var problemKurz: String? { anhang.problem.map { $0.count > 20 ? "nicht möglich" : $0 } }
     private var seiten: String? { anhang.mime.contains("pdf") ? PDFDocument(url: anhang.url).map { "\($0.pageCount) Seiten" } : nil }
 
     var body: some View {
@@ -68,7 +70,7 @@ struct SnAnhangKachel: View {
                     }
                 HStack(spacing: 4) {
                     if anhang.vorher != nil { Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(TafelFarbe.gruen) }
-                    Text(anhang.vorher.map { mb($0) + " → " + mb(anhang.groesse) } ?? mb(anhang.groesse))
+                    Text((anhang.vorher.map { mb($0) + " → " + mb(anhang.groesse) } ?? mb(anhang.groesse)) + (anhang.viaAblage ? " · " + (uebertragung ? "wird übertragen …" : "kommt über die Ablage") : ""))
                 }
                 .font(Schrift.mono(11)).foregroundStyle(TafelFarbe.leise).monospacedDigit()
             } else {
@@ -80,10 +82,10 @@ struct SnAnhangKachel: View {
                     .frame(width: 30, height: 38).clipShape(RoundedRectangle(cornerRadius: 4))
                     VStack(alignment: .leading, spacing: 0) {
                         Text(anhang.name).font(Schrift.grotesk(13)).lineHeight(.exact(points: 18)).foregroundStyle(Color.white).lineLimit(1).truncationMode(.middle)
-                        Text(([mb(anhang.groesse), anhang.problem ?? seiten].compactMap { $0 }).joined(separator: " · ")).font(Schrift.mono(11))
+                        Text(([mb(anhang.groesse), problemKurz ?? (anhang.viaAblage ? (uebertragung ? "wird übertragen …" : "kommt über die Ablage") : seiten)].compactMap { $0 }).joined(separator: " · ")).font(Schrift.mono(11)).lineLimit(1)
                             .foregroundStyle(anhang.problem == nil ? TafelFarbe.leise : TafelFarbe.zweit).monospacedDigit()
                     }
-                    .frame(maxWidth: 160, alignment: .leading)
+                    .frame(maxWidth: 220, alignment: .leading)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
                 .background {
@@ -93,13 +95,14 @@ struct SnAnhangKachel: View {
                 .overlay { if anhang.problem != nil { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 1) } }
                 .contextMenu { Button("Entfernen", action: entferne) }
                 if anhang.problem != nil {
+                    if let p = anhang.problem, p.count > 20 { Text(p).font(Schrift.grotesk(12)).foregroundStyle(TafelFarbe.zweit).lineLimit(1) }
                     HStack(spacing: 0) {
-                        Text(ChatAnhang.hoechstens + " ").foregroundStyle(TafelFarbe.zweit)
+                        if anhang.problem == ChatAnhang.zuGross { Text(ChatAnhang.hoechstens + " ").foregroundStyle(TafelFarbe.zweit) }
                         if video { Button("Nur Standbild", action: standbild).buttonStyle(.plain).foregroundStyle(TafelFarbe.himmel); Text(" · ").foregroundStyle(TafelFarbe.zweit) }
                         Button("Entfernen", action: entferne).buttonStyle(.plain).foregroundStyle(TafelFarbe.himmel)
                     }
                     .font(Schrift.grotesk(12))
-                } else {
+                } else if !anhang.viaAblage {
                     Text(anhang.mime.contains("pdf") || anhang.mime.hasPrefix("text/") ? "wird gelesen, nicht verkleinert" : "geht so mit").font(Schrift.mono(11)).foregroundStyle(TafelFarbe.leise)
                 }
             }
@@ -128,6 +131,7 @@ struct SnStreifen: View {
 
 struct SnAnhangReihe: View {
     var anhaenge: [ChatAnhang]
+    var uebertragung = false
     var entferne: (UUID) -> Void
     var standbild: (ChatAnhang) -> Void = { _ in }
 
@@ -135,7 +139,7 @@ struct SnAnhangReihe: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 14) {
                 ForEach(anhaenge) { a in
-                    SnAnhangKachel(anhang: a, entferne: { entferne(a.id) }, standbild: { standbild(a) }).transition(.scale(scale: 0.9).combined(with: .opacity))
+                    SnAnhangKachel(anhang: a, uebertragung: uebertragung, entferne: { entferne(a.id) }, standbild: { standbild(a) }).transition(.scale(scale: 0.9).combined(with: .opacity))
                 }
             }
             .padding(.horizontal, 12).padding(.top, 8)

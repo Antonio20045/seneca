@@ -37,6 +37,7 @@ final class SnChatSteuerung: ObservableObject {
     }
     @Published private(set) var anhaenge: [ChatAnhang] = []
     @Published var hinweis: String?
+    @Published private(set) var uebertragung = false
     @Published private(set) var fokusAnfrage = 0
     @Published private(set) var gesendet = 0
     private var ladend = false
@@ -128,7 +129,7 @@ final class SnChatSteuerung: ObservableObject {
 
     var kannSenden: Bool {
         let hatText = !stand.text.allSatisfy(\.isWhitespace)
-        return (hatText || !anhaenge.isEmpty) && ChatAnhang.problem(anhaenge: anhaenge, text: stand.text) == nil
+        return (hatText || !anhaenge.isEmpty) && !uebertragung && ChatAnhang.problem(anhaenge: anhaenge, text: stand.text) == nil
     }
 
     func vorschlagen(_ text: String) {
@@ -140,9 +141,24 @@ final class SnChatSteuerung: ObservableObject {
         let text = eingabe.trimmingCharacters(in: .whitespacesAndNewlines)
         guard kannSenden else { return }
         let mit = anhaenge
-        eingabe = ""
-        anhaenge = []
-        sende(text, anhaenge: mit)
+        guard mit.contains(where: \.viaAblage) else {
+            eingabe = ""
+            anhaenge = []
+            return sende(text, anhaenge: mit)
+        }
+        hinweis = nil
+        uebertragung = true
+        Task {
+            defer { uebertragung = false }
+            do {
+                let r = try await ChatAnhang.ueberAblage(text: text, anhaenge: mit)
+                eingabe = ""
+                anhaenge = []
+                sende(r.text, anhaenge: r.rest)
+            } catch {
+                hinweis = (error as? LocalizedError)?.errorDescription ?? "Die Datei ist nicht beim Mitarbeiter angekommen."
+            }
+        }
     }
 
     func sende(_ text: String, anhaenge: [ChatAnhang] = []) {
@@ -372,7 +388,7 @@ struct SnChatEingabe: View {
     var body: some View {
         VStack(spacing: 8) {
             if !steuerung.anhaenge.isEmpty {
-                SnAnhangReihe(anhaenge: steuerung.anhaenge, entferne: { steuerung.entferne($0) }, standbild: { steuerung.standbild($0) }).padding(.top, 4)
+                SnAnhangReihe(anhaenge: steuerung.anhaenge, uebertragung: steuerung.uebertragung, entferne: { steuerung.entferne($0) }, standbild: { steuerung.standbild($0) }).padding(.top, 4)
             }
             zeile
         }
