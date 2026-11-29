@@ -38,7 +38,7 @@ export function zumWort(titel: string): string {
   return `${artikel(wort)[1] === "sie" ? "zur" : "zum"} ${wort}`;
 }
 
-export function heute(db: Register, ruhe: { grund: string; bis: number } | undefined, jetzt: number, tagBeginn: number, fragen: number) {
+export function heute(db: Register, ruhe: { grund: string; bis: number } | undefined, jetzt: number, tagBeginn: number, fragen: number, fensterBis?: number) {
   const ab = ruhe?.grund === "fokus" ? ruhe.bis : jetzt;
   const termine = termineAm(db, jetzt).filter((t: Termin) => !t.ganztag && t.start >= ab && !istFokus(t)), [a, b] = termine;
   if (ruhe?.grund === "fokus") {
@@ -54,7 +54,8 @@ export function heute(db: Register, ruhe: { grund: string; bis: number } | undef
   const offen = todos(db, "offen").filter((t) => !t.wiederkehrend && wann(t, tagBeginn) === "heute"), plan = einplanen(db, offen, jetzt);
   const zahl = (n: number, eins: string, viele: string) => (n ? [n === 1 ? eins : `${ZAHLWORT[n] ?? n} ${viele}`] : []);
   const teile = [...zahl(fragen, "eine Frage", "Fragen"), ...zahl(offen.length, "ein To-do", "To-dos"), ...zahl(termine.length, "ein Termin", "Termine")].join(", ");
-  const rest = plan.some((p) => !p.geplant_von) ? passtNicht(plan) : a ? `Ab ${uhrzeit(Number(termine.at(-1)?.ende))} gehört der Tag dir.` : "Der Rest des Tages gehört dir.";
+  const frei = Math.max(a ? Number(termine.at(-1)?.ende) : 0, fensterBis && fensterBis > jetzt && fensterBis - tagBeginn < regelMs("ein_tag_tage") ? fensterBis : 0);
+  const rest = plan.some((p) => !p.geplant_von) ? passtNicht(plan) : frei ? `Ab ${uhrzeit(frei)} gehört der Tag dir.` : "Der Rest des Tages gehört dir.";
   const satz = teile ? [`${teile[0].toUpperCase()}${teile.slice(1)}.`, rest] : ["Heute steht", "nichts mehr an."];
   return { satz, satz_folge: satz };
 }

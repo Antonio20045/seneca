@@ -15,6 +15,23 @@ struct TafelGrund: View {
     }
 }
 
+extension String {
+    var ruhig: String {
+        let klein: Set<String> = ["von", "seit", "heute", "km", "kg", "mal", "bis", "pro", "je", "aus", "und", "im", "am", "um", "ab", "noch", "min", "s"]
+        let lassen: Set<String> = ["GPS", "BMI", "HF", "HRV", "PR", "KW", "VO2"]
+        var erstes = true
+        return split(separator: " ", omittingEmptySubsequences: false).map { teil -> String in
+            let w = String(teil), buchst = w.filter(\.isLetter)
+            defer { if !buchst.isEmpty { erstes = false } }
+            guard buchst.count >= 2, buchst == buchst.uppercased(), !lassen.contains(buchst) else { return w }
+            let l = w.lowercased()
+            if buchst == "STD" { return l.replacingOccurrences(of: "std", with: "Std.") }
+            if ["km", "kg", "mal", "min"].contains(buchst.lowercased()) || (klein.contains(buchst.lowercased()) && !erstes) { return l }
+            return l.prefix(1).uppercased() + l.dropFirst()
+        }.joined(separator: " ")
+    }
+}
+
 extension View {
     @ViewBuilder func zeilenHoehe(_ punkte: CGFloat, schrift: CGFloat) -> some View {
         if #available(iOS 26, *) { lineHeight(.exact(points: punkte)) } else { lineSpacing(max(0, punkte - schrift * 1.28)) }
@@ -128,7 +145,7 @@ struct HeuteTafel: View {
                 }
             }
             .padding(.top, frage == nil ? 28 : 20)
-            ForEach(offline ? [] : stand.hinweise ?? [], id: \.self) { h in
+            ForEach(offline ? [] : Self.hinweisZeilen(stand.hinweise ?? []), id: \.self) { h in
                 Text(h).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise).zeilenHoehe(18, schrift: 13)
                     .padding(.leading, 40).padding(.top, 4)
             }
@@ -181,6 +198,15 @@ struct HeuteTafel: View {
             if let a = env["SENECA_DEMO_ABGLEICH"] { store.abgleich = SenecaStore.Abgleich(text: a, ansehen: a.hasSuffix("Ging nicht mehr")) }
         }
         #endif
+    }
+
+    static func hinweisZeilen(_ alle: [String]) -> [String] {
+        let ablage = alle.filter { $0.contains(" habe ich nach ") && $0.hasSuffix(" gelegt.") }
+        let rest = alle.filter { !ablage.contains($0) }
+        guard ablage.count > 1 else { return Array(alle.prefix(2)) }
+        let orte = Set(ablage.compactMap { $0.components(separatedBy: " habe ich nach ").last?.replacingOccurrences(of: " gelegt.", with: "").split(separator: "/").first.map(String.init) })
+        let wo = orte.count == 1 ? "nach \(orte.first!)" : "in deine Ablage"
+        return Array(rest.prefix(1)) + ["\(ablage.count) neue Dateien habe ich \(wo) einsortiert."]
     }
 
     private var laufZeile: some View {

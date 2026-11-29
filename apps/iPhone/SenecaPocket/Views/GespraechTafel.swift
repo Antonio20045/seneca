@@ -59,7 +59,7 @@ struct GespraechTafel: View {
     private var gespraech: some View {
         let hoert = model.gespraech.phase == .hoert
         return VStack(alignment: .leading, spacing: 0) {
-            Text("GESPRÄCH MIT \(partner.kopfName.uppercased())").mono(11, abstand: 1.2).foregroundStyle(TafelFarbe.zweit).padding(.top, 8)
+            Text("Gespräch mit \(partner.kopfName)").mono(11, abstand: 1.2).foregroundStyle(TafelFarbe.zweit).padding(.top, 8)
             if hoert { zuhoeren } else { spricht }
             Spacer(minLength: 0)
             Text(hoert ? "\(partner.kopfName) antwortet laut. „Danke, das war’s“ beendet das Gespräch." : "Sprich einfach dazwischen, dann hört \(partner.kopfName) auf.")
@@ -106,7 +106,7 @@ struct GespraechTafel: View {
         let t = GespraechTafelLogik.teile(ganz: antwort, gesprochen: model.gespraech.vorgelesen)
         return VStack(alignment: .leading, spacing: 0) {
             GespraechKugel(groesse: 120, mitte: 0.65).frame(maxWidth: .infinity).padding(.top, 40)
-            Text(model.gespraech.phase == .spricht ? "\(partner.kopfName.uppercased()) SPRICHT" : "\(partner.kopfName.uppercased()) DENKT")
+            Text(model.gespraech.phase == .spricht ? "\(partner.kopfName) spricht" : "\(partner.kopfName) denkt")
                 .mono(11, abstand: 1.2).foregroundStyle(TafelFarbe.leise).frame(maxWidth: .infinity).padding(.top, 28)
             Text(model.letzteFrage).font(Sundartha.grotesk(15)).zeilenHoehe(21, schrift: 15).foregroundStyle(TafelFarbe.leise)
                 .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 10)
@@ -137,7 +137,7 @@ struct GespraechTafel: View {
             }
             .ignoresSafeArea()
             VStack(spacing: 0) {
-                Text("\(partner.kopfName.uppercased()) HÖRT ZU").mono(11, abstand: 1.4).foregroundStyle(TafelFarbe.leise).padding(.top, 62)
+                Text("\(partner.kopfName) hÖrt zu").mono(11, abstand: 1.4).foregroundStyle(TafelFarbe.leise).padding(.top, 62)
                 ZStack {
                     Circle().strokeBorder(TafelFarbe.akzent.opacity(0.18), lineWidth: 1).frame(width: 236, height: 236)
                     Circle().fill(RadialGradient(stops: [.init(color: .white, location: 0), .init(color: TafelFarbe.akzent, location: 0.18),
@@ -160,7 +160,7 @@ struct GespraechTafel: View {
                     .buttonStyle(.plain)
                     rund("Tippen") { model.zuhoerEnde(.getippt); tippen() }
                 }
-                Text("ACTION BUTTON HALTEN · AUCH AUS DER TASCHE").mono(11, abstand: 0.6).foregroundStyle(TafelFarbe.aus).padding(.top, 20).padding(.bottom, 24)
+                Text("Action-Button halten · auch aus der Tasche").mono(11, abstand: 0.6).foregroundStyle(TafelFarbe.aus).padding(.top, 20).padding(.bottom, 24)
             }
             .frame(maxWidth: .infinity)
         }

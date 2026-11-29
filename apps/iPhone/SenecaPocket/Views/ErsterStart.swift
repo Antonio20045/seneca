@@ -147,7 +147,7 @@ struct ErsterStart: View {
         return ZStack(alignment: .top) {
             blau
             VStack(alignment: .leading, spacing: 0) {
-                Text("SCHRITT 3 VON 3 · GEHT AUCH SPÄTER").mono(11, abstand: 1.2).foregroundStyle(TafelFarbe.himmel)
+                Text("Schritt 3 von 3 · geht auch später").mono(11, abstand: 1.2).foregroundStyle(TafelFarbe.himmel)
                 titel("Steht auf der Uhr", "dieselbe Zahl?", 38, 1.06).padding(.top, 14)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 28).padding(.top, 90 * sy)

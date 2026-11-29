@@ -143,7 +143,7 @@ struct AnhangWahl: View {
                 .buttonStyle(.plain).padding(.top, 20)
             }
             HStack {
-                Text("ZULETZT").mono(11, .medium, abstand: 1.1).foregroundStyle(TafelFarbe.leise)
+                Text("Zuletzt").mono(11, .medium, abstand: 1.1).foregroundStyle(TafelFarbe.leise)
                 Spacer()
                 PhotosPicker(selection: $alleFotos, maxSelectionCount: 10, matching: .images) { Text("Alle Fotos").font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.himmel) }
             }

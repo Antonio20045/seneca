@@ -27,7 +27,7 @@ struct MeineLaeufe: View {
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 LaufZurueck(text: "Laufen", tun: zurueck)
-                Text("MEINE LÄUFE · AUS APPLE HEALTH").mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
+                Text("Meine Läufe · aus Apple Health").mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
                 if v.laeufe == nil {
                     Text("Lädt …").font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.leise).padding(.top, 20)
                 } else if alle.isEmpty {
@@ -39,9 +39,9 @@ struct MeineLaeufe: View {
                         .padding(.top, 8).padding(.bottom, 8)
                     ForEach(monate(alle), id: \.id) { m in
                         HStack {
-                            Text(m.name.uppercased()).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.zweit)
+                            Text(m.name).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.zweit)
                             Spacer()
-                            Text("\(LaufRechnen.zahl(m.laeufe.reduce(0) { $0 + $1.meter } / 1000)) KM · \(m.laeufe.count)").mono(11).foregroundStyle(TafelFarbe.leise)
+                            Text("\(LaufRechnen.zahl(m.laeufe.reduce(0) { $0 + $1.meter } / 1000)) km · \(m.laeufe.count)").mono(11).foregroundStyle(TafelFarbe.leise)
                         }
                         .padding(.top, 22).padding(.bottom, 6)
                         ForEach(m.laeufe) { zeile($0) }
@@ -65,7 +65,7 @@ struct MeineLaeufe: View {
     private func zeile(_ l: MeinLauf) -> some View {
         Button { Bewegung.mit(.wechsel) { offen = l } } label: {
             HStack(spacing: 14) {
-                Text(LaufRechnen.datum(l.start, "EEEEEE").replacingOccurrences(of: ".", with: "").uppercased() + LaufRechnen.datum(l.start, " d.")).mono(11).foregroundStyle(TafelFarbe.leise).frame(width: 52, alignment: .leading)
+                Text(LaufRechnen.datum(l.start, "EEEEEE").replacingOccurrences(of: ".", with: "") + LaufRechnen.datum(l.start, " d.")).mono(11).foregroundStyle(TafelFarbe.leise).frame(width: 52, alignment: .leading)
                 ZStack {
                     if let f = v.formen[l.id], !f.isEmpty { StreckenForm(form: f, breite: 1.2) } else { Circle().strokeBorder(Color.white.opacity(0.12), style: StrokeStyle(lineWidth: 1, dash: [2, 2])) }
                 }
@@ -96,7 +96,7 @@ struct MeinLaufDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 LaufZurueck(text: "Meine Läufe", tun: schliessen)
-                Text("\(LaufRechnen.datum(lauf.start, "EEEE, d. MMMM · HH:mm").uppercased()) · \(lauf.quelle.uppercased())").mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
+                Text("\(LaufRechnen.datum(lauf.start, "EEEE, d. MMMM · HH:mm")) · \(lauf.quelle)").mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
                 TafelSatz(vor: "\(LaufRechnen.zahl(lauf.meter / 1000, 2)) km in \(LaufRechnen.dauer(lauf.s)).", akzent: "Pace \(LaufRechnen.pace(lauf.pace)).").padding(.top, 8).padding(.bottom, 18)
                 karte
                 werte

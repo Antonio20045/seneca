@@ -56,7 +56,7 @@ struct LaufTitel: View {
         HStack(alignment: .lastTextBaseline) {
             Text(text).font(Sundartha.grotesk(15, .medium)).foregroundStyle(.white)
             Spacer()
-            Text(rechts).mono(11).foregroundStyle(TafelFarbe.leise)
+            Text((rechts).ruhig).mono(11).foregroundStyle(TafelFarbe.leise)
         }
         .padding(.top, 26).padding(.bottom, 10)
     }
@@ -112,7 +112,7 @@ struct LaufenStart: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 32)
-                Text("Laufen · " + LaufRechnen.datum(Date(), "'WOCHE' w").uppercased()).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
+                Text("Laufen · " + LaufRechnen.datum(Date(), "'Woche' w")).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
                 let satz = LaufRechnen.satzStart(liste, planKm: planKm, jetzt: Date())
                 TafelSatz(vor: satz.0, akzent: satz.1).padding(.top, 8).padding(.bottom, 4)
                 LaufStartKnopf(plan: LaufPlan.aus(k?.naechster, jetzt: Date()), liste: liste).padding(.top, 16)
@@ -182,7 +182,7 @@ struct LaufenStart: View {
     private var naechster: some View {
         let n = k?.naechster, tag = n?.datum.flatMap { ISO8601DateFormatter.tag.date(from: $0) }
         return VStack(alignment: .leading, spacing: 6) {
-            LaufTitel(text: "Nächster Lauf", rechts: tag.map { LaufRechnen.datum($0, "EEEE, d. MMM").uppercased() } ?? "")
+            LaufTitel(text: "Nächster Lauf", rechts: tag.map { LaufRechnen.datum($0, "EEEE, d. MMM") } ?? "")
             if let name = n?.name {
                 Text(name).font(Sundartha.serif(22, italic: true)).foregroundStyle(TafelFarbe.akzent)
                 if let b = n?.beschreibung { Text(b).font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(20, schrift: 14).fixedSize(horizontal: false, vertical: true) }
@@ -263,7 +263,7 @@ struct LaufenStart: View {
             Text(titel).font(Sundartha.grotesk(12)).foregroundStyle(TafelFarbe.zweit)
             Text(wert).font(Sundartha.grotesk(20, .medium)).monospacedDigit().foregroundStyle(.white)
             inhalt().frame(height: 40).padding(.vertical, 6)
-            Text(unter).mono(10).foregroundStyle(TafelFarbe.aus).lineLimit(2)
+            Text((unter).ruhig).mono(10).foregroundStyle(TafelFarbe.aus).lineLimit(2)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -300,16 +300,16 @@ struct AlleLaeufe: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     LaufZurueck(text: "Laufen", tun: zurueck)
-                    Text("Laufen · seit " + (liste.last.map { LaufRechnen.datum($0.datum, "MMM yyyy") } ?? "").uppercased()).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
+                    Text("Laufen · seit " + (liste.last.map { LaufRechnen.datum($0.datum, "MMM yyyy") } ?? "")).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
                     TafelSatz(vor: "\(liste.count) Läufe, \(LaufRechnen.zahl(gesamt, 0)) km.", akzent: liste.first.map { "Der letzte am \(LaufRechnen.datum($0.datum, "d. MMMM"))." } ?? "")
                         .padding(.top, 8).padding(.bottom, 16)
                     streifen(m) { id in withAnimation(Bewegung.wechsel.kurve) { leser.scrollTo(id, anchor: .top) } }
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: []) {
                         ForEach(m, id: \.id) { monat in
                             HStack {
-                                Text(monat.name.uppercased()).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.zweit)
+                                Text((monat.name).ruhig).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.zweit)
                                 Spacer()
-                                Text("\(LaufRechnen.zahl(monat.laeufe.reduce(0) { $0 + $1.km })) KM · \(monat.laeufe.count) \(monat.laeufe.count == 1 ? "Lauf" : "Läufe")").mono(11).foregroundStyle(TafelFarbe.leise)
+                                Text("\(LaufRechnen.zahl(monat.laeufe.reduce(0) { $0 + $1.km })) km · \(monat.laeufe.count) \(monat.laeufe.count == 1 ? "Lauf" : "Läufe")").mono(11).foregroundStyle(TafelFarbe.leise)
                             }
                             .padding(.top, 22).padding(.bottom, 6).id(monat.id)
                             ForEach(monat.laeufe) { l in zeile(l) }
@@ -344,7 +344,7 @@ struct AlleLaeufe: View {
     private func zeile(_ l: LaufDaten.Zeile) -> some View {
         Button { oeffnen(l.id) } label: {
             HStack(spacing: 14) {
-                Text(LaufRechnen.datum(l.datum, "EEEEEE").replacingOccurrences(of: ".", with: "").uppercased() + LaufRechnen.datum(l.datum, " d.")).mono(11).foregroundStyle(TafelFarbe.leise).frame(width: 52, alignment: .leading)
+                Text(LaufRechnen.datum(l.datum, "EEEEEE").replacingOccurrences(of: ".", with: "") + LaufRechnen.datum(l.datum, " d.")).mono(11).foregroundStyle(TafelFarbe.leise).frame(width: 52, alignment: .leading)
                 ZStack {
                     if let f = l.form { StreckenForm(form: f, breite: 1.2) } else { Circle().strokeBorder(Color.white.opacity(0.12), style: StrokeStyle(lineWidth: 1, dash: [2, 2])) }
                 }
@@ -378,7 +378,7 @@ struct LaufEinzelTafel: View {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 32)
                 if let lauf {
-                    Text(lauf.kopf).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
+                    Text((lauf.kopf).ruhig).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
                     TafelSatz(vor: vor(lauf), akzent: lauf.satz.dropFirst().joined(separator: " ")).padding(.top, 8).padding(.bottom, 18)
                     karte
                     kern(lauf)
@@ -459,7 +459,7 @@ struct LaufEinzelTafel: View {
                             RoundedRectangle(cornerRadius: 2).fill(k.schnellste ? Color.white : TafelFarbe.himmel.opacity(0.55))
                                 .frame(width: g.size.width * k.anteil, height: 4).frame(maxHeight: .infinity)
                         }
-                        Text(k.zeit).mono(11).foregroundStyle(k.schnellste ? .white : TafelFarbe.leise).frame(width: 40, alignment: .trailing)
+                        Text((k.zeit).ruhig).mono(11).foregroundStyle(k.schnellste ? .white : TafelFarbe.leise).frame(width: 40, alignment: .trailing)
                     }
                     .frame(height: 17)
                 }
@@ -521,7 +521,7 @@ struct LaufEinzelTafel: View {
         let da = werte.compactMap { $0 }.sorted()
         let lo = da.isEmpty ? 0 : da[Int(Double(da.count - 1) * 0.03)], hi = da.isEmpty ? 1 : da[Int(Double(da.count - 1) * 0.97)]
         return VStack(alignment: .leading, spacing: 2) {
-            Text(name).mono(10).foregroundStyle(TafelFarbe.aus)
+            Text((name).ruhig).mono(10).foregroundStyle(TafelFarbe.aus)
             GeometryReader { g in
                 let punkt = { (i: Int, v: Double) -> CGPoint in
                     let t = hi > lo ? (min(hi, max(lo, v)) - lo) / (hi - lo) : 0.5

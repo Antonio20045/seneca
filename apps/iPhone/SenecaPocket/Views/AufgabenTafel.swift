@@ -63,7 +63,7 @@ struct AufgabenTafel: View {
             TafelSatz(vor: satz.0, akzent: satz.1, groesse: offline ? 30 : 32, hoehe: offline ? 1.1 : 1.08)
                 .padding(.top, leer && !offline ? 8 : 14).padding(.bottom, offline || leer ? 6 : 0)
             if offline {
-                TafelKopf(links: "HEUTE", rechts: store.wartendeTodos.isEmpty && store.neueTodos.isEmpty ? nil : "TEILS NOCH NICHT AM MAC").padding(.top, 14).padding(.bottom, 2)
+                TafelKopf(links: "Heute", rechts: store.wartendeTodos.isEmpty && store.neueTodos.isEmpty ? nil : "Teils noch nicht übertragen").padding(.top, 14).padding(.bottom, 2)
                 ForEach(offen.filter { !store.wartendeTodos.contains($0.id) }) { zeile($0) }
                 neueZeilen
                 ForEach(offen.filter { store.wartendeTodos.contains($0.id) }) { zeile($0) }
@@ -72,23 +72,23 @@ struct AufgabenTafel: View {
                 ForEach(offen.filter { g.ids.contains($0.id) }) { zeile($0) }
                 let rest = offen.filter { !g.ids.contains($0.id) }
                 if !rest.isEmpty || !store.neueTodos.isEmpty {
-                    TafelKopf(links: "IN RUHE").padding(.top, 14).padding(.bottom, 2)
+                    TafelKopf(links: "In Ruhe").padding(.top, 14).padding(.bottom, 2)
                     ForEach(rest) { zeile($0) }
                     neueZeilen
                 }
             } else if !leer {
-                TafelKopf(links: "HEUTE").padding(.top, 14).padding(.bottom, 2)
+                TafelKopf(links: "Heute").padding(.top, 14).padding(.bottom, 2)
                 ForEach(offen) { zeile($0) }
                 neueZeilen
             }
             if !fertig.isEmpty {
-                TafelKopf(links: leer ? "ERLEDIGT HEUTE" : "ERLEDIGT", rechts: leer ? "\(fertig.count)" : nil).padding(.top, eng ? 14 : 10).padding(.bottom, eng ? 2 : 0)
+                TafelKopf(links: leer ? "Heute erledigt" : "Erledigt", rechts: leer ? "\(fertig.count)" : nil).padding(.top, eng ? 14 : 10).padding(.bottom, eng ? 2 : 0)
                 ForEach(fertig) { f in
                     TodoZeile(titel: f.titel, unter: AufgabenTafelLogik.fertigUnter(f), kreis: .fertig).transition(.opacity)
                 }
             }
             if let jeden = a.jeden_tag, !jeden.isEmpty, !offline {
-                TafelKopf(links: "JEDEN TAG").padding(.top, eng ? 14 : 10).padding(.bottom, eng ? 2 : 0)
+                TafelKopf(links: "Jeden Tag").padding(.top, eng ? 14 : 10).padding(.bottom, eng ? 2 : 0)
                 Fliess {
                     ForEach(jeden) { j in
                         Button { if !j.erledigt { store.todo("erledigt", j.id) } } label: {
@@ -157,7 +157,7 @@ struct AufgabenTafel: View {
         HStack(spacing: 10) {
             Circle().strokeBorder(TafelFarbe.leise, lineWidth: 1.5).frame(width: 8, height: 8)
             Text("Kein Netz").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.text)
-            Text("STAND \(HeuteTafelLogik.uhr(stand.jetzt))").mono(11).foregroundStyle(TafelFarbe.leise)
+            Text("Stand \(HeuteTafelLogik.uhr(stand.jetzt))").mono(11).foregroundStyle(TafelFarbe.leise)
         }
         .padding(.horizontal, 14).frame(height: 36)
         .background(Capsule().fill(Color.white.opacity(0.07)))

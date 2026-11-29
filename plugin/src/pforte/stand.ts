@@ -204,7 +204,7 @@ export function stand(db: Register, eingabe: { geraet: string; revision?: number
     zaehler: { braucht: braucht.length },
     wartet: wartetSatz([...braucht, ...fragen(db, "offen").filter((f) => !braucht.some((x) => x.id === f.id))].filter((f) => f.zustand === "offen"), braucht.filter((f) => f.zustand === "offen").length),
     ruhe: ruhe(db, jetzt) ?? null,
-    heute: heute(db, ruhe(db, jetzt), jetzt, tagBeginn, braucht.length + b.fragen.length),
+    heute: heute(db, ruhe(db, jetzt), jetzt, tagBeginn, braucht.length + b.fragen.length, b.fragen.length ? Number(b.fenster) + regelMs("fenster_dauer_min") : undefined),
     koerper: koerper(db, tagBeginn, ruhe(db, jetzt)),
     vorbei: ["abgelaufen", "zurueckgezogen"].flatMap((z) => fragen(db, z)).map((f) => ({ id: f.id, text: f.text, zustand: f.zustand, frist: f.frist, satz: f.grund,
       um: Number(ereignisse(db, { art: "uebergang", frage_id: String(f.id), grenze: 1 })[0]?.zeit) })).filter((f) => f.um >= tagBeginn),

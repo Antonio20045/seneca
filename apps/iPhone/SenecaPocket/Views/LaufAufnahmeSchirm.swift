@@ -104,7 +104,7 @@ private struct LaufBereit: View {
 
     private var pulsZeile: some View {
         let (farbe, text, hinweis): (Color, String, String?) = switch gurt.stand {
-        case .verbunden(let n): (Sundartha.gruen, "PULS VERBUNDEN · \(gurt.bpm.map { "\($0)" } ?? n.uppercased())", nil)
+        case .verbunden(let n): (Sundartha.gruen, "Puls verbunden · \(gurt.bpm.map { "\($0)" } ?? n)", nil)
         case .keinBluetooth: (Sundartha.bernstein, "Bluetooth aus oder nicht erlaubt", "Nur für einen Pulsgurt nötig. Zum Einschalten: iPhone-Einstellungen › Seneca › Bluetooth.")
         default: (Stil.tinte.leise, "Kein puls-sender", "Puls von der Garmin: an der Uhr „Herzfrequenz übertragen“ einschalten (Einstellungen › Sensoren & Zubehör › Handgelenk-Herzfrequenz).")
         }

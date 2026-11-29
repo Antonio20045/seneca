@@ -46,11 +46,11 @@ enum SucheLogik {
 
     static func tag(_ d: Date?, jetzt: Date, _ cal: Calendar = .current) -> String {
         guard let d else { return "" }
-        if cal.isDate(d, inSameDayAs: jetzt) { return "HEUTE" }
+        if cal.isDate(d, inSameDayAs: jetzt) { return "Heute" }
         if let t = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: jetzt)).day, t < 7 {
-            return t == 1 ? "GESTERN" : d.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "de_DE"))).uppercased()
+            return t == 1 ? "Gestern" : d.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "de_DE")))
         }
-        return d.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE"))).uppercased().replacingOccurrences(of: ".", with: "").replacingOccurrences(of: " ", with: ". ")
+        return d.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE"))).replacingOccurrences(of: ".", with: "").replacingOccurrences(of: " ", with: ". ")
     }
 }
 
@@ -120,7 +120,7 @@ struct SucheSicht: View {
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("\(t.nachricht.role == .user ? "DU" : t.partner.kopfName.uppercased()) · \(SucheLogik.tag(t.nachricht.date, jetzt: store.clock()))")
+                        Text("\(t.nachricht.role == .user ? "Du" : t.partner.kopfName) · \(SucheLogik.tag(t.nachricht.date, jetzt: store.clock()))")
                         Spacer()
                         Text(t.nachricht.date.map { HeuteTafelLogik.uhr($0.timeIntervalSince1970 * 1000) } ?? "")
                     }

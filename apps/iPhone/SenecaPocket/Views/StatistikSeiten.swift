@@ -23,13 +23,13 @@ struct StatZeile: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(links).mono(11).foregroundStyle(TafelFarbe.leise).frame(width: 88, alignment: .leading)
+            Text((links).ruhig).mono(11).foregroundStyle(TafelFarbe.leise).frame(width: 88, alignment: .leading)
             VStack(alignment: .leading, spacing: 1) {
                 Text(wert).font(Sundartha.grotesk(15)).monospacedDigit().foregroundStyle(.white)
                 if !unter.isEmpty { Text(unter).font(Sundartha.grotesk(12)).foregroundStyle(TafelFarbe.leise) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if !rechts.isEmpty { Text(rechts).mono(11).foregroundStyle(TafelFarbe.gruen) }
+            if !rechts.isEmpty { Text((rechts).ruhig).mono(11).foregroundStyle(TafelFarbe.gruen) }
         }
         .frame(minHeight: 46)
         .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
@@ -38,7 +38,7 @@ struct StatZeile: View {
 
 struct StatUeberschrift: View {
     var text: String
-    var body: some View { Text(text).mono(11, abstand: 1.1).fontWeight(.medium).foregroundStyle(TafelFarbe.leise) }
+    var body: some View { Text((text).ruhig).mono(11, abstand: 1.1).fontWeight(.medium).foregroundStyle(TafelFarbe.leise) }
 }
 
 struct StatHinweis: View {
@@ -101,7 +101,7 @@ struct JahrSicht: View {
         VStack(alignment: .leading, spacing: 0) {
             TafelSatz(vor: j.satz.first ?? "", akzent: j.satz.dropFirst().joined(separator: " "), groesse: 30, hoehe: 1.1).padding(.top, 14).padding(.bottom, 16)
             if monat {
-                HStack(spacing: 6) { ForEach(Array(["M", "D", "M", "D", "F", "S", "S"].enumerated()), id: \.offset) { _, t in Text(t).mono(11).foregroundStyle(TafelFarbe.aus).frame(width: (breite - 36) / 7) } }
+                HStack(spacing: 6) { ForEach(Array(["M", "D", "M", "D", "F", "S", "S"].enumerated()), id: \.offset) { _, t in Text((t).ruhig).mono(11).foregroundStyle(TafelFarbe.aus).frame(width: (breite - 36) / 7) } }
                     .padding(.bottom, 6)
                 StatRaster(raster: j.raster, namen: [], feld: (breite - 36) / 7, abstand: 6)
             } else {
@@ -118,7 +118,7 @@ struct JahrSicht: View {
                     HStack(spacing: 12) {
                         Text(z.first ?? "").font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.text).frame(maxWidth: .infinity, alignment: .leading)
                         Text(z.count > 1 ? z[1] : "").font(Sundartha.grotesk(14)).monospacedDigit().foregroundStyle(.white)
-                        Text(z.last ?? "").mono(11).foregroundStyle(TafelFarbe.leise).frame(width: 70, alignment: .trailing)
+                        Text((z.last ?? "").ruhig).mono(11).foregroundStyle(TafelFarbe.leise).frame(width: 70, alignment: .trailing)
                     }
                     .frame(minHeight: 44)
                     .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
@@ -149,7 +149,7 @@ struct StatStellKarte: View {
                 if unten != nil { knopf("−", -schritt) }
                 TextField("", value: $wert, format: .number.precision(.fractionLength(schritt < 1 ? 1 : 0)).locale(Locale(identifier: "de_DE")))
                     .font(Sundartha.grotesk(30, .medium)).foregroundStyle(.white).keyboardType(.decimalPad).fixedSize()
-                Text(einheit).mono(11).foregroundStyle(TafelFarbe.leise)
+                Text((einheit).ruhig).mono(11).foregroundStyle(TafelFarbe.leise)
                 if unten == nil { Spacer(); knopf("−", -schritt) }
                 knopf("+", schritt)
             }
@@ -231,8 +231,8 @@ struct TagSicht: View {
         let teile = wert.split(separator: " ")
         guard teile.count == 2, let z = Double(teile[0].replacingOccurrences(of: ",", with: ".")) else { return nil }
         switch teile[1] {
-        case "kg": return (z, "KG", "kg", 0.1)
-        case "km": return (z, "KM", "km", 0.1)
+        case "kg": return (z, "kg", "kg", 0.1)
+        case "km": return (z, "km", "km", 0.1)
         case "Min": return (z, "Min", "m", 1)
         default: return nil
         }
@@ -349,7 +349,7 @@ struct LesenTafel: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     Button(action: zurueck) { Text("‹ Statistik").font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.akzent).frame(height: 20) }.buttonStyle(.plain)
-                    Text(b.kopf).mono(11, abstand: 1).foregroundStyle(TafelFarbe.leise).padding(.top, 18)
+                    Text((b.kopf).ruhig).mono(11, abstand: 1).foregroundStyle(TafelFarbe.leise).padding(.top, 18)
                     (Text(b.titel + " ").font(Sundartha.serif(34, italic: true)).foregroundColor(TafelFarbe.akzent) + Text(b.satz).font(Sundartha.serif(34)).foregroundColor(.white))
                         .zeilenHoehe(36, schrift: 34).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding(.top, 6).padding(.bottom, 14)
                     if let s = b.seite, let a = b.anteil {
@@ -365,7 +365,7 @@ struct LesenTafel: View {
                     ForEach(Array(b.zuletzt.enumerated()), id: \.offset) { _, z in StatZeile(links: z.links, wert: z.wert, unter: z.unter) }
                     if let n = b.notiz {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(n.kopf).mono(11).foregroundStyle(TafelFarbe.leise)
+                            Text((n.kopf).ruhig).mono(11).foregroundStyle(TafelFarbe.leise)
                             Text(n.text).font(Sundartha.serif(19, italic: true)).foregroundStyle(.white).zeilenHoehe(24, schrift: 19)
                         }
                         .padding(.vertical, 14).padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading)

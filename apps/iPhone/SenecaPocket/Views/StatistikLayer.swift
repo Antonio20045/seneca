@@ -154,7 +154,7 @@ struct StatistikLayer: View {
                         .font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit).frame(height: 17)
                     HStack(alignment: .lastTextBaseline, spacing: 7) {
                         Text(k.wert).font(Sundartha.grotesk(30, .medium)).tracking(-0.5).monospacedDigit().foregroundStyle(.white).frame(height: 30)
-                        Text(k.einheit).mono(11).foregroundStyle(TafelFarbe.leise)
+                        Text((k.einheit).ruhig).mono(11).foregroundStyle(TafelFarbe.leise)
                     }
                 }
                 Spacer(minLength: 8)
@@ -174,7 +174,7 @@ struct StatistikLayer: View {
                                 else { Circle().fill(Color.white.opacity(0.08)) }
                             }
                             .frame(width: 9, height: 9)
-                            Text(t.t).mono(11).foregroundStyle(t.heute ? .white : TafelFarbe.aus)
+                            Text((t.t).ruhig).mono(11).foregroundStyle(t.heute ? .white : TafelFarbe.aus)
                         }
                         .frame(width: 12)
                     }
@@ -183,7 +183,7 @@ struct StatistikLayer: View {
                 HStack(spacing: 8) {
                     Capsule().fill(Color.white.opacity(0.1)).frame(width: 56, height: 3)
                         .overlay(alignment: .leading) { Capsule().fill(farbe(k.art)).frame(width: 56 * min(1, k.anteil ?? 0), height: 3) }
-                    Text(k.rechts).mono(11).foregroundStyle(TafelFarbe.leise)
+                    Text((k.rechts).ruhig).mono(11).foregroundStyle(TafelFarbe.leise)
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { zielOeffnen(k) }
@@ -203,7 +203,7 @@ struct StatistikLayer: View {
     }
 
     static let ziele: [String: (schluessel: String, titel: String, einheit: String, schritt: Double)] = [
-        "laufen": ("laufen_km", "Laufen pro Woche", "KM", 1), "kraft": ("kraft_mal", "Krafttraining pro Woche", "Mal", 1), "lesen": ("lesen_min", "Lesen pro Tag", "Min", 5)]
+        "laufen": ("laufen_km", "Laufen pro Woche", "km", 1), "kraft": ("kraft_mal", "Krafttraining pro Woche", "Mal", 1), "lesen": ("lesen_min", "Lesen pro Tag", "Min", 5)]
 
     private func zielOeffnen(_ k: SenecaStatistik.Karte) {
         guard allowTap(), StatistikLayer.ziele[k.art] != nil else { return }
@@ -285,7 +285,7 @@ struct EintragenBlatt: View {
                 Button("anderes Buch") { buchNeu = "" }.font(Sundartha.grotesk(14, .medium)).foregroundStyle(TafelFarbe.zweit).frame(height: 44)
             }
             .padding(.top, 24)
-            if let u = lesen?.unter, buchNeu == nil { Text(u).mono(11).foregroundStyle(TafelFarbe.leise) }
+            if let u = lesen?.unter, buchNeu == nil { Text((u).ruhig).mono(11).foregroundStyle(TafelFarbe.leise) }
             HStack(spacing: 8) {
                 ForEach([15, 30, 45], id: \.self) { n in
                     Button { minuten = n; andere = "" } label: { kachel("\(n)", "Min", an: andere.isEmpty && minuten == n, gross: true) }.buttonStyle(.plain)
@@ -340,7 +340,7 @@ struct EintragenBlatt: View {
     private func kachel(_ a: String, _ b: String, an: Bool, gross: Bool, rand: Bool = false) -> some View {
         VStack(spacing: 4) {
             Text(a).font(Sundartha.grotesk(gross ? 26 : 15, .medium))
-            Text(b).mono(11).opacity(0.7)
+            Text((b).ruhig).mono(11).opacity(0.7)
         }
         .foregroundStyle(an ? TafelFarbe.aufHimmel : rand ? TafelFarbe.text : .white)
         .frame(maxWidth: .infinity).frame(height: 72)
@@ -365,7 +365,7 @@ struct EintragenBlatt: View {
     private func feld(_ name: String, _ text: Binding<String>) -> some View {
         HStack {
             TextField("0", text: text).keyboardType(.decimalPad).font(Sundartha.grotesk(26, .medium)).foregroundStyle(.white)
-            Text(name.uppercased()).mono(11).foregroundStyle(TafelFarbe.leise)
+            Text((name).ruhig).mono(11).foregroundStyle(TafelFarbe.leise)
         }
         .padding(.horizontal, 16).frame(height: 72)
         .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.07)))

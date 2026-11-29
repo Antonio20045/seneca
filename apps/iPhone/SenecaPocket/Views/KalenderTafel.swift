@@ -110,11 +110,11 @@ struct KalenderTafel<Monat: View>: View {
     @ViewBuilder private var woche: some View {
         if let w = stand.kalender?.woche {
             VStack(alignment: .leading, spacing: 0) {
-                Text(w.kopf).mono(12).foregroundStyle(TafelFarbe.leise).padding(.top, 16)
+                Text((w.kopf).ruhig).mono(12).foregroundStyle(TafelFarbe.leise).padding(.top, 16)
                 if w.satz.count == 2 { TafelSatz(vor: w.satz[0], akzent: w.satz[1], groesse: 30, hoehe: 1.1).padding(.top, 8).padding(.bottom, 16) }
                 ForEach(w.tage, id: \.nr) { t in wochenTag(t) }
                 HStack {
-                    ForEach(["08", "14", "20"], id: \.self) { u in Text(u).mono(11).foregroundStyle(TafelFarbe.aus); if u != "20" { Spacer() } }
+                    ForEach(["08", "14", "20"], id: \.self) { u in Text((u).ruhig).mono(11).foregroundStyle(TafelFarbe.aus); if u != "20" { Spacer() } }
                 }
                 .padding(.leading, 58).padding(.top, 14)
             }
@@ -126,7 +126,7 @@ struct KalenderTafel<Monat: View>: View {
         let vorbei = t.datum < (stand.tag_beginn ?? stand.jetzt) && !heute
         return HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(t.kurz).mono(11, abstand: 0.8).foregroundStyle(heute ? TafelFarbe.jetzt : TafelFarbe.leise)
+                Text((t.kurz).ruhig).mono(11, abstand: 0.8).foregroundStyle(heute ? TafelFarbe.jetzt : TafelFarbe.leise)
                 Text("\(t.nr)").font(Sundartha.grotesk(22, .medium)).monospacedDigit().foregroundStyle(TafelFarbe.text)
             }
             .frame(width: 44, alignment: .leading)
@@ -138,15 +138,23 @@ struct KalenderTafel<Monat: View>: View {
                             let x = anteil(b.von), e = anteil(b.bis)
                             RoundedRectangle(cornerRadius: 3).fill(blockFarbe(b.art)).frame(width: max(4, (e - x) * g.size.width)).offset(x: x * g.size.width)
                         }
+                        if heute, let f = fensterHeute {
+                            RoundedRectangle(cornerRadius: 3).fill(blockFarbe("fenster")).frame(width: max(4, (anteil(f.bis) - anteil(f.von)) * g.size.width)).offset(x: anteil(f.von) * g.size.width)
+                        }
                     }
                 }
                 .frame(height: 10)
-                Text(t.text).font(Sundartha.grotesk(13)).zeilenHoehe(18, schrift: 13).foregroundStyle(t.warnung ? TafelFarbe.bernstein : TafelFarbe.zweit)
+                Text([t.text, heute ? fensterHeute?.text : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")).font(Sundartha.grotesk(13)).zeilenHoehe(18, schrift: 13).foregroundStyle(t.warnung ? TafelFarbe.bernstein : TafelFarbe.zweit)
             }
         }
         .frame(minHeight: 58)
         .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
         .opacity(vorbei ? 0.5 : 1)
+    }
+
+    private var fensterHeute: (von: Double, bis: Double, text: String)? {
+        guard let e = stand.kalender?.eintraege?.first(where: { $0.art == "fenster" }), let von = e.von, let bis = e.bis else { return nil }
+        return (von, bis, "\(e.titel ?? "Entscheiden") \(HeuteTafelLogik.uhr(von))")
     }
 
     private func anteil(_ ms: Double) -> CGFloat {
@@ -171,26 +179,26 @@ struct TerminDetail: View {
         let start = HeuteTafelLogik.datum(termin.start)
         let k = Calendar.current.dateComponents([.weekday, .day, .month], from: start)
         VStack(alignment: .leading, spacing: 0) {
-            Text("\(AufgabeWort.wochentag[(k.weekday ?? 1) - 1].uppercased()) \(k.day ?? 0). \(AufgabeWort.monat[(k.month ?? 1) - 1].uppercased()) · \(HeuteTafelLogik.uhr(termin.start)) BIS \(HeuteTafelLogik.uhr(termin.ende))")
+            Text("\(AufgabeWort.wochentag[(k.weekday ?? 1) - 1]) \(k.day ?? 0). \(AufgabeWort.monat[(k.month ?? 1) - 1]) · \(HeuteTafelLogik.uhr(termin.start)) bis \(HeuteTafelLogik.uhr(termin.ende))")
                 .mono(11, abstand: 1).foregroundStyle(TafelFarbe.leise).padding(.top, 20)
             Text(termin.titel).font(Sundartha.serif(34)).zeilenHoehe(35.4, schrift: 34).foregroundStyle(.white).padding(.top, 6).padding(.bottom, 14)
-            if let a = termin.ankunft { zeile("DU BIST DA", HeuteTafelLogik.uhr(a), termin.bescheid) }
-            if let o = termin.ort { zeile("WO", o, termin.entfernung_m.map { ($0 / 1000).formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "de_DE"))) + " km" }) }
+            if let a = termin.ankunft { zeile("Du bist da", HeuteTafelLogik.uhr(a), termin.bescheid) }
+            if let o = termin.ort { zeile("Wo", o, termin.entfernung_m.map { ($0 / 1000).formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "de_DE"))) + " km" }) }
             if let w = termin.weg_min {
                 let los = (termin.ankunft ?? termin.start) - w * 60_000
-                zeile("WEG", "\(Int(w)) Min zu Fuß", "los \(HeuteTafelLogik.uhr(los))" + (erinnern.map { " · Uhr erinnert \(HeuteTafelLogik.uhr(los - $0 * 60_000))" } ?? ""))
+                zeile("Weg", "\(Int(w)) Min zu Fuß", "los \(HeuteTafelLogik.uhr(los))" + (erinnern.map { " · Uhr erinnert \(HeuteTafelLogik.uhr(los - $0 * 60_000))" } ?? ""))
             }
             if let m = termin.mit, !m.isEmpty {
-                zeile("MIT", m.joined(separator: ", ")) {
+                zeile("Mit", m.joined(separator: ", ")) {
                     Button("Schreiben") { schliessen(); wege.oeffne(.chat()) }.font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.himmel).buttonStyle(.plain)
                 }
             }
-            if let b = TafelFarbe.bereichWort(termin.bereich) { zeile("BEREICH", b) }
+            if let b = TafelFarbe.bereichWort(termin.bereich) { zeile("Bereich", b) }
             if let n = termin.notiz {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 8) {
                         SenecaPunkt()
-                        Text("SENECA · \(HeuteTafelLogik.uhr(n.um))").mono(11).foregroundStyle(TafelFarbe.leise)
+                        Text("Seneca · \(HeuteTafelLogik.uhr(n.um))").mono(11).foregroundStyle(TafelFarbe.leise)
                     }
                     .padding(.bottom, 6)
                     Text(n.satz).font(Sundartha.grotesk(14)).zeilenHoehe(20, schrift: 14).foregroundStyle(TafelFarbe.text).fixedSize(horizontal: false, vertical: true)
@@ -214,7 +222,7 @@ struct TerminDetail: View {
 
     private func zeile(_ name: String, _ wert: String, _ unter: String? = nil, @ViewBuilder rechts: () -> some View = { EmptyView() }) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            Text(name).mono(11, abstand: 0.8).foregroundStyle(TafelFarbe.leise).frame(width: 84, alignment: .leading)
+            Text((name).ruhig).mono(11, abstand: 0.8).foregroundStyle(TafelFarbe.leise).frame(width: 84, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {
                 Text(wert).font(Sundartha.grotesk(15)).zeilenHoehe(21, schrift: 15).foregroundStyle(.white)
                 if let unter { Text(unter).font(Sundartha.grotesk(12)).zeilenHoehe(17, schrift: 12).foregroundStyle(TafelFarbe.leise) }

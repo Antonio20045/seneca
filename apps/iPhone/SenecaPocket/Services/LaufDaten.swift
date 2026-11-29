@@ -77,7 +77,7 @@ enum LaufRechnen {
     }
 
     static func kurz(_ d: Date, tag: Bool = true) -> String {
-        ((tag ? datum(d, "EEEEEE").replacingOccurrences(of: ".", with: "") + " " : "") + datum(d, "d. ") + datum(d, "LLL").replacingOccurrences(of: ".", with: "")).uppercased()
+        ((tag ? datum(d, "EEEEEE").replacingOccurrences(of: ".", with: "") + " " : "") + datum(d, "d. ") + datum(d, "LLL").replacingOccurrences(of: ".", with: ""))
     }
 
     static func wochenBeginn(_ jetzt: Date) -> Date {

@@ -82,10 +82,11 @@ function woche(db: Register, jetzt: number) {
   });
   const ende = new Date(tage[6].datum);
   const voll = tage.filter((t) => t.datum >= montag && t.datum + regelMs("ein_tag_tage") > jetzt).sort((a, b) => b.termine - a.termine)[0];
+  const artikel = (w: string) => /(en|ing|um|chen)$/.test(w) ? `das ${w}` : /(ung|heit|keit|e)$/.test(w) ? `die ${w}` : `der ${w}`;
   const wochenende = tage.slice(5).flatMap((t) => termineAm(db, t.datum).filter((x) => art(x) === "termin"));
   return {
     kopf: `Woche ${kalenderwoche(jetzt)} · ${new Date(montag).getDate()}. bis ${ende.getDate()}. ${MONAT[ende.getMonth()]}`,
-    satz: [voll?.termine ? `${TAG[new Date(voll.datum).getDay()]} braucht dich.` : "Eine ruhige Woche.", wochenende.length ? `Am Wochenende nur ${wochenende.length === 1 ? `der ${kurz(wochenende[0].titel).split(" ")[0]}` : `${wochenende.length} Termine`}.` : "Das Wochenende ist frei."],
+    satz: [voll?.termine ? `${TAG[new Date(voll.datum).getDay()]} braucht dich.` : "Eine ruhige Woche.", wochenende.length ? `Am Wochenende nur ${wochenende.length === 1 ? artikel(kurz(wochenende[0].titel).split(" ")[0]) : `${wochenende.length} Termine`}.` : "Das Wochenende ist frei."],
     tage,
   };
 }
