@@ -7,7 +7,7 @@ struct StatZahl: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .lastTextBaseline, spacing: 6) {
                 Text(zahl.first ?? "").font(Sundartha.grotesk(26, .medium)).tracking(-0.4).monospacedDigit().foregroundStyle(.white)
-                Text(zahl.dropFirst().first ?? "").mono(11).foregroundStyle(TafelFarbe.leise)
+                Text((zahl.dropFirst().first ?? "").ruhig).mono(11).foregroundStyle(TafelFarbe.leise)
             }
             .fixedSize()
             Text(zahl.last ?? "").font(Sundartha.grotesk(12)).foregroundStyle(TafelFarbe.leise)
@@ -84,7 +84,7 @@ struct StatLegende: View {
     var body: some View {
         HStack(spacing: 8) {
             RoundedRectangle(cornerRadius: 2).fill(TafelFarbe.gruen.opacity(0.45)).frame(width: 9, height: 9)
-            Text("Laufen oder kraft")
+            Text("Laufen oder Kraft")
             RoundedRectangle(cornerRadius: 2).fill(TafelFarbe.gruen).frame(width: 9, height: 9).padding(.leading, 8)
             Text("Beides oder lang")
         }

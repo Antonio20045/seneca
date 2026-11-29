@@ -169,7 +169,7 @@ struct MeinLaufDetail: View {
     @ViewBuilder private var puls: some View {
         if let p = d?.puls, p.count > 2 {
             let punkte = LaufVerlaufRechnen.ausduennen(p), lo = (p.map { $0[1] }.min() ?? 0) - 5, hi = (p.map { $0[1] }.max() ?? 1) + 5, ende = max(1, p.last?[0] ?? 1)
-            LaufTitel(text: "Puls", rechts: "\(Int(lo + 5)) BIS \(Int(hi - 5)) SCHLÄGE")
+            LaufTitel(text: "Puls", rechts: "\(Int(lo + 5)) bis \(Int(hi - 5)) Schläge")
             GeometryReader { g in
                 Path { pfad in
                     pfad.addLines(punkte.map { CGPoint(x: g.size.width * $0[0] / ende, y: g.size.height * (1 - ($0[1] - lo) / (hi - lo))) })

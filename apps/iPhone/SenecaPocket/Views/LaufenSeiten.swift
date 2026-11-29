@@ -75,7 +75,7 @@ extension View {
         overlay(alignment: .top) {
             HStack { LaufZurueck(text: text, tun: tun); Spacer() }
                 .padding(.horizontal, 24).padding(.top, 62).padding(.bottom, 6).frame(maxWidth: .infinity)
-                .background(LinearGradient(colors: [Color.black.opacity(0.8), Color.black.opacity(0.8), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+                .background(LinearGradient(stops: [.init(color: Color.black.opacity(0.94), location: 0), .init(color: Color.black.opacity(0.9), location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         }
     }
 }
@@ -124,18 +124,6 @@ struct LaufenStart: View {
                     letzte
                     trends
                 }
-                Button(action: meine) {
-                    HStack {
-                        Text("Meine Läufe").font(Sundartha.grotesk(15, .medium)).foregroundStyle(.white)
-                        Spacer()
-                        Text("aus Apple Health ›").mono(12).foregroundStyle(TafelFarbe.leise)
-                    }
-                    .frame(height: 54).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.09)).frame(height: 1) }
-                .padding(.top, 26)
-                .accessibilityIdentifier("meine-laeufe")
                 Button(action: alle) {
                     HStack {
                         Text("Alle Läufe").font(Sundartha.grotesk(15, .medium)).foregroundStyle(.white)
@@ -146,6 +134,7 @@ struct LaufenStart: View {
                 }
                 .buttonStyle(.plain)
                 .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.09)).frame(height: 1) }
+                .padding(.top, 26)
                 .accessibilityIdentifier("alle-laeufe")
             }
             .padding(.horizontal, 24).padding(.top, 62).padding(.bottom, 60)
@@ -157,7 +146,7 @@ struct LaufenStart: View {
     private var woche: some View {
         let w = LaufRechnen.woche(liste, jetzt: Date())
         return VStack(alignment: .leading, spacing: 10) {
-            LaufTitel(text: "Diese Woche", rechts: planKm.map { "PLAN \(LaufRechnen.zahl($0, 0)) KM" } ?? "")
+            LaufTitel(text: "Diese Woche", rechts: planKm.map { "Plan \(LaufRechnen.zahl($0, 0)) km" } ?? "")
             HStack(alignment: .top, spacing: 8) {
                 wert(LaufRechnen.zahl(w.km), planKm.map { "von \(LaufRechnen.zahl($0, 0)) km" } ?? "km")
                 wert("\(w.laeufe)", w.laeufe == 1 ? "Lauf" : "Läufe")
@@ -233,7 +222,7 @@ struct LaufenStart: View {
         let pace = mitPuls ? effizienz.map { 60000 / ($0 * 140) } : monate.compactMap { $0.count > 1 ? $0[1].d : nil }
         let km = Array((k?.km ?? []).suffix(12))
         return VStack(alignment: .leading, spacing: 0) {
-            LaufTitel(text: "Trends", rechts: "12 MONATE · 12 WOCHEN")
+            LaufTitel(text: "Trends", rechts: "12 Monate · 12 Wochen")
             HStack(alignment: .top, spacing: 12) {
                 trendKarte(mitPuls ? "Pace bei Puls 140" : "Pace je Monat", LaufRechnen.pace(pace.last), mitPuls ? "schneller ist oben" : "zu wenig Pulswerte, darum Pace allein") {
                     GeometryReader { g in
@@ -566,10 +555,10 @@ struct LaufEinzelTafel: View {
         let a = LaufRechnen.aehnlich(daten?.kennzahlen?.lauf.liste ?? [], zu: id)
         if a.count > 1, let l = a.first {
             let schnellster = a.min { ($0.pace ?? .infinity) < ($1.pace ?? .infinity) }?.id
-            LaufTitel(text: "Ähnlich lange Läufe", rechts: "\(LaufRechnen.zahl(max(0, l.km - max(1, l.km * 0.2)))) BIS \(LaufRechnen.zahl(l.km + max(1, l.km * 0.2))) KM")
+            LaufTitel(text: "Ähnlich lange Läufe", rechts: "\(LaufRechnen.zahl(max(0, l.km - max(1, l.km * 0.2)))) bis \(LaufRechnen.zahl(l.km + max(1, l.km * 0.2))) km")
             ForEach(a) { x in
                 HStack(spacing: 14) {
-                    Text(x.id == id ? "Dieser lauf" : LaufRechnen.kurz(x.datum))
+                    Text(x.id == id ? "Dieser Lauf" : LaufRechnen.kurz(x.datum))
                         .mono(10).foregroundStyle(x.id == id ? .white : TafelFarbe.leise).frame(width: 78, alignment: .leading)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(LaufRechnen.pace(x.pace)) pro km").font(Sundartha.grotesk(16, .medium)).monospacedDigit().foregroundStyle(.white)

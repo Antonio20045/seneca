@@ -106,7 +106,7 @@ private struct LaufBereit: View {
         let (farbe, text, hinweis): (Color, String, String?) = switch gurt.stand {
         case .verbunden(let n): (Sundartha.gruen, "Puls verbunden · \(gurt.bpm.map { "\($0)" } ?? n)", nil)
         case .keinBluetooth: (Sundartha.bernstein, "Bluetooth aus oder nicht erlaubt", "Nur für einen Pulsgurt nötig. Zum Einschalten: iPhone-Einstellungen › Seneca › Bluetooth.")
-        default: (Stil.tinte.leise, "Kein puls-sender", "Puls von der Garmin: an der Uhr „Herzfrequenz übertragen“ einschalten (Einstellungen › Sensoren & Zubehör › Handgelenk-Herzfrequenz).")
+        default: (Stil.tinte.leise, "Kein Pulssender", "Puls von der Garmin: an der Uhr „Herzfrequenz übertragen“ einschalten (Einstellungen › Sensoren & Zubehör › Handgelenk-Herzfrequenz).")
         }
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) { Circle().fill(farbe).frame(width: 8, height: 8); Text(text).mono(11, abstand: 1.1).foregroundStyle(Stil.tinte.zweit) }
@@ -117,7 +117,7 @@ private struct LaufBereit: View {
 
     private var gps: some View {
         let g = a.genauigkeit
-        let (farbe, text): (Color, String) = a.standortAus ? (Sundartha.koralle, "Standort aus") : g.map { $0 <= 20 ? (Sundartha.gruen, "GPS BEREIT · \(Int($0)) M") : (Sundartha.bernstein, "GPS UNGENAU · \(Int($0)) M") } ?? (Sundartha.bernstein, "Gps sucht …")
+        let (farbe, text): (Color, String) = a.standortAus ? (Sundartha.koralle, "Standort aus") : g.map { $0 <= 20 ? (Sundartha.gruen, "GPS bereit · \(Int($0)) m") : (Sundartha.bernstein, "GPS ungenau · \(Int($0)) m") } ?? (Sundartha.bernstein, "GPS sucht …")
         return HStack(spacing: 6) { Circle().fill(farbe).frame(width: 8, height: 8); Text(text).mono(11, abstand: 1.1).foregroundStyle(Stil.tinte.zweit) }
             .accessibilityIdentifier("lauf-gps")
     }
@@ -183,7 +183,7 @@ private struct LaufUnterwegs: View {
                 LaufKarte(punkte: l?.punkte ?? [], folgen: true).frame(maxHeight: .infinity).layoutPriority(-1)
                 VStack(alignment: .leading, spacing: 18) {
                     if let l, l.pausiert != nil {
-                        Text(l.gerettet ? "Gerettet · app war beendet" : l.auto ? "Auto-pause" : "Pausiert").mono(12, abstand: 1.2).foregroundStyle(Sundartha.bernstein)
+                        Text(l.gerettet ? "Gerettet · die App war beendet" : l.auto ? "Auto-Pause" : "Pausiert").mono(12, abstand: 1.2).foregroundStyle(Sundartha.bernstein)
                     }
                     VStack(alignment: .leading, spacing: 0) {
                         Text(LaufRechnen.zahl(m / 1000, 2)).font(Sundartha.grotesk(96, .light)).monospacedDigit().foregroundStyle(Sundartha.ink)
@@ -193,7 +193,7 @@ private struct LaufUnterwegs: View {
                     HStack(alignment: .top) {
                         LaufWert(wert: LaufRechnen.dauer(zeit), name: "Zeit").accessibilityIdentifier("lauf-zeit")
                         LaufWert(wert: LaufRechnen.pace(l?.paceJetzt(t.date)), name: "Pace")
-                        LaufWert(wert: LaufRechnen.pace(m > 50 ? zeit / m * 1000 : nil), name: "Ø PACE")
+                        LaufWert(wert: LaufRechnen.pace(m > 50 ? zeit / m * 1000 : nil), name: "Ø Pace")
                     }
                     if let p = a.pulsJetzt(t.date) { LaufWert(wert: "\(Int(p))", name: "Puls", groesse: 56) }
                     if let l, !l.km.isEmpty { liveSplits(l.splits) }
@@ -212,7 +212,7 @@ private struct LaufUnterwegs: View {
             VStack(spacing: 0) {
                 ForEach(Array(zeiten.enumerated().reversed()), id: \.offset) { i, s in
                     HStack {
-                        Text("KM \(i + 1)").mono(12, abstand: 1.1).foregroundStyle(Stil.tinte.leise)
+                        Text("Km \(i + 1)").mono(12, abstand: 1.1).foregroundStyle(Stil.tinte.leise)
                         Spacer()
                         Text(LaufRechnen.pace(s)).font(Sundartha.grotesk(20, .light)).monospacedDigit().foregroundStyle(s == bestes && zeiten.count > 1 ? Sundartha.gruen : Sundartha.ink)
                     }
@@ -227,7 +227,7 @@ private struct LaufUnterwegs: View {
 
     private func ziel(_ p: LaufPlan, m: Double, zeit: Double) -> some View {
         let rest = p.km.map { max(0, $0 * 1000 - m) }
-        let teile = [p.km.map { "ZIEL \(LaufRechnen.zahl($0, 1)) KM" }, p.pace.map { "\(LaufRechnen.pace($0)) /KM" }, rest.map { $0 > 0 ? "NOCH \(LaufRechnen.zahl($0 / 1000, 2))" : "Ziel erreicht" }]
+        let teile = [p.km.map { "Ziel \(LaufRechnen.zahl($0, 1)) km" }, p.pace.map { "\(LaufRechnen.pace($0)) pro km" }, rest.map { $0 > 0 ? "noch \(LaufRechnen.zahl($0 / 1000, 2)) km" : "Ziel erreicht" }]
         return Text(teile.compactMap { $0 }.joined(separator: " · ")).mono(12, abstand: 1.1).foregroundStyle(Sundartha.gruen)
     }
 
@@ -265,10 +265,10 @@ private struct LaufFertig: View {
                             .accessibilityIdentifier("lauf-fertig")
                         HStack(alignment: .top) {
                             LaufWert(wert: LaufRechnen.dauer(zeit), name: "Zeit", groesse: 30)
-                            LaufWert(wert: LaufRechnen.pace(schnitt), name: "Ø PACE", groesse: 30)
+                            LaufWert(wert: LaufRechnen.pace(schnitt), name: "Ø Pace", groesse: 30)
                             LaufWert(wert: "\(Int(l.aufstieg))", name: "Höhenmeter", groesse: 30)
-                            LaufWert(wert: "\(Int(l.kcal.rounded()))", name: "Kcal", groesse: 30).accessibilityIdentifier("lauf-kcal")
-                            if let p = l.pulsMittel { LaufWert(wert: "\(Int(p))", name: "Ø PULS", groesse: 30) }
+                            LaufWert(wert: "\(Int(l.kcal.rounded()))", name: "kcal", groesse: 30).accessibilityIdentifier("lauf-kcal")
+                            if let p = l.pulsMittel { LaufWert(wert: "\(Int(p))", name: "Ø Puls", groesse: 30) }
                         }
                         .padding(.top, 20)
                         Text(vergleich(l, schnitt: schnitt)).font(Sundartha.grotesk(15)).foregroundStyle(Stil.tinte.zweit).padding(.top, 18)

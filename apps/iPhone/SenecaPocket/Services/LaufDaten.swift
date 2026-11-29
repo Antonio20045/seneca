@@ -140,7 +140,7 @@ enum LaufRechnen {
         if tage == 0 { return ("Heute gelaufen.", "Das zählt, egal wie schnell.") }
         if tage >= 3 { return ("Seit \(tage) Tagen kein Lauf.", "Fang klein an, aber fang an.") }
         if let p = planKm, p > 0 {
-            return w.km >= p ? ("\(zahl(w.km)) km diese Woche.", "Der Plan ist erfüllt.") : ("\(zahl(w.km)) km diese Woche.", "Noch \(zahl(p - w.km)) bis zum Plan.")
+            return w.km >= p ? ("\(zahl(w.km)) km diese Woche.", "Der Plan ist erfüllt.") : ("\(zahl(w.km)) km diese Woche.", "Noch \(zahl(p - w.km)) km bis zum Plan.")
         }
         return ("\(zahl(w.km)) km diese Woche.", "Gestern war gestern.")
     }
