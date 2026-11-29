@@ -9,14 +9,14 @@ import { mitarbeiter } from "../team.ts";
 
 export type Modell = (system: string, text: string) => Promise<string>;
 export const ueberUnteragent = (sub: OpenClawPluginApi["runtime"]["subagent"]): Modell => async (system, prompt) => {
-  const sessionKey = `agent:claude:nachlese-${uhr.jetzt().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const sessionKey = `agent:claude:subagent:nachlese-${uhr.jetzt().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   try {
     const { runId } = await sub.run({ sessionKey, idempotencyKey: sessionKey, message: `${system}\n\n${prompt}`, model: regelText("modell_haiku"), promptMode: "minimal", deliver: false });
     const ende = await sub.waitForRun({ runId, timeoutMs: regelMs("nachlese_zeit_s") });
     if (ende.status !== "ok") throw new Error(`Nachlese-Lauf ${ende.status}`);
     return text((await sub.getSessionMessages({ sessionKey, limit: 4 })).messages.findLast((m) => (m as { role?: string }).role === "assistant"));
   } finally {
-    await sub.deleteSession({ sessionKey });
+    await sub.deleteSession({ sessionKey }).catch(() => undefined);
   }
 };
 const AUFTRAG = "Du liest ein Gespräch zwischen Antonio und seinem Mitarbeiter nach und hältst fest, was gilt. Heraus kommen null bis drei Einträge, nur wenn Antonio etwas entscheidet (entscheidung), eine Vorliebe nennt (vorliebe), etwas korrigiert (korrektur; auch Ärger wie „das habe ich schon gesagt“: dann als regel, was künftig anders läuft) oder eine dauerhafte Regel setzt (regel). Fragen, Smalltalk, Dank und bloße Zustimmung sind keine Einträge. Jeder Eintrag: art, wortlaut (Antonios Worte, unverändert aus seinem Satz), kern (ein Satz in Alltagssprache, was gilt), fuer (Mitarbeiter oder alle, sonst weglassen), bezug (Liste: nur Kennungen aus den offenen Dingen, die diese Entscheidung erledigt oder stoppt, dazu thema:<Wort>), ersetzt (Nummer eines geltenden Eintrags zum selben Thema, den der neue überholt). Steht dieselbe Entscheidung schon unter den geltenden Einträgen, gib sie nicht noch einmal aus. Antworte nur mit JSON {\"eintraege\":[...]}.";
