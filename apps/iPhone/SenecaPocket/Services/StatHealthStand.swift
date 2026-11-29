@@ -28,6 +28,14 @@ struct StatLauf: Equatable, Identifiable, Codable {
 
     var km: Double { meter / 1000 }
     var pace: Double { km > 0 ? dauer / km : 0 }
+
+    var meldeWerte: [String: JSONWert] {
+        var w: [String: JSONWert] = ["km": .zahl((km * 100).rounded() / 100), "dauer_s": .zahl(dauer.rounded()), "quelle": .text(quelle)]
+        if let a = aufstieg { w["hm"] = .zahl(a.rounded()) }
+        if let p = pulsMittel { w["puls"] = .zahl(p.rounded()) }
+        if let k = kmZeiten?.filter(\.voll), !k.isEmpty { w["km_s"] = .liste(k.map { .zahl($0.sekunden.rounded()) }) }
+        return w
+    }
 }
 
 enum StatLaufRechnen {
@@ -91,6 +99,7 @@ enum StatHealthGrund {
 struct StatHealthStand: Codable, Equatable {
     static let aktuelleVersion = 2
     static let fensterTage = 400
+    static let ersteMeldung = Date(timeIntervalSince1970: 1_761_367_987)
 
     var version = StatHealthStand.aktuelleVersion
     var laeufe: [String: StatLauf] = [:]
@@ -101,6 +110,8 @@ struct StatHealthStand: Codable, Equatable {
     var aktualisiert: Date?
     var gemeldet: Set<String> = []
     var spurGemeldet: Set<String>? = nil
+    var profilGemeldet: String? = nil
+    var alteGemeldet: Bool? = nil
 
     mutating func uebernehmen(laeufe neu: [StatLauf], geloescht: [String], anker: Data?, seit: Date) {
         let hatteDaten = !laeufe.isEmpty
@@ -131,13 +142,7 @@ struct StatHealthStand: Codable, Equatable {
     }
 
     var zuMelden: [(id: String, art: String, werte: [String: JSONWert])] {
-        let l = laeufe.values.filter { fertig.contains($0.id) && !gemeldet.contains($0.id) }.map { l in
-            var w: [String: JSONWert] = ["km": .zahl((l.km * 100).rounded() / 100), "dauer_s": .zahl(l.dauer.rounded()), "quelle": .text(l.quelle)]
-            if let a = l.aufstieg { w["hm"] = .zahl(a.rounded()) }
-            if let p = l.pulsMittel { w["puls"] = .zahl(p.rounded()) }
-            if let k = l.kmZeiten?.filter(\.voll), !k.isEmpty { w["km_s"] = .liste(k.map { .zahl($0.sekunden.rounded()) }) }
-            return (id: l.id, art: "lauf", werte: w)
-        }
+        let l = laeufe.values.filter { fertig.contains($0.id) && !gemeldet.contains($0.id) }.map { (id: $0.id, art: "lauf", werte: $0.meldeWerte) }
         let g = gewichte.filter { !gemeldet.contains($0.key) }.map { (id: $0.key, art: "gewicht", werte: ["kg": JSONWert.zahl(($0.value.kg * 10).rounded() / 10)]) }
         return l + g
     }

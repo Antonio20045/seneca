@@ -21,6 +21,52 @@ enum HealthStatistik {
     private static let laufSchreiben: Set<HKSampleType> = [.workoutType(), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.activeEnergyBurned), HKQuantityType(.heartRate), HKSeriesType.workoutRoute()]
     private static let laufLesen: Set<HKObjectType> = [.workoutType(), HKQuantityType(.heartRate), HKQuantityType(.bodyMass), HKSeriesType.workoutRoute()]
 
+    private static let profilLesen: Set<HKObjectType> = [HKCharacteristicType(.dateOfBirth), HKQuantityType(.height)]
+
+    static func profilErlaubnisFehlt() async -> Bool {
+        await withCheckedContinuation { c in
+            store.getRequestStatusForAuthorization(toShare: [], read: profilLesen) { status, _ in c.resume(returning: status == .shouldRequest) }
+        }
+    }
+
+    static func profilErlaubnisFragen() async {
+        try? await store.requestAuthorization(toShare: [], read: profilLesen)
+    }
+
+    static func profil() async -> (geboren: String?, cm: Int?) {
+        var geboren: String?
+        if let c = try? store.dateOfBirthComponents(), let j = c.year, let m = c.month, let t = c.day { geboren = String(format: "%04d-%02d-%02d", j, m, t) }
+        let cm: Double? = await withCheckedContinuation { c in
+            store.execute(HKSampleQuery(sampleType: HKQuantityType(.height), predicate: nil, limit: 1,
+                                        sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)]) { _, s, _ in
+                c.resume(returning: (s?.first as? HKQuantitySample)?.quantity.doubleValue(for: .meterUnit(with: .centi)))
+            })
+        }
+        return (geboren, cm.flatMap { $0 > 50 && $0 < 260 ? Int($0.rounded()) : nil })
+    }
+
+    static func alteLaeufe(vor: Date) async -> [StatLauf]? {
+        let pred = NSCompoundPredicate(andPredicateWithSubpredicates: [HKQuery.predicateForSamples(withStart: nil, end: vor, options: .strictEndDate), HKQuery.predicateForWorkouts(with: .running)])
+        let workouts: [HKWorkout]? = await withCheckedContinuation { c in
+            store.execute(HKSampleQuery(sampleType: .workoutType(), predicate: pred, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, s, fehler in
+                c.resume(returning: fehler == nil ? (s as? [HKWorkout]) ?? [] : nil)
+            })
+        }
+        guard let workouts else { return nil }
+        var laeufe = workouts.compactMap(grunddaten)
+        for von in stride(from: 0, to: laeufe.count, by: 10) {
+            let bis = min(von + 10, laeufe.count)
+            let d = await details(ids: laeufe[von..<bis].map(\.id))
+            for i in von..<bis {
+                guard let x = d[laeufe[i].id] else { return nil }
+                laeufe[i].pulsMittel = x.pulsMittel
+                laeufe[i].pulsMax = x.pulsMax
+                laeufe[i].kmZeiten = x.kmZeiten
+            }
+        }
+        return laeufe
+    }
+
     static func laufErlaubnisFehlt() async -> Bool {
         guard verfuegbar else { return false }
         return await withCheckedContinuation { c in

@@ -8,7 +8,7 @@ signale:
 rundgang: ["07:00"]
 befugnisse:
   unterauftrag_an: [recherche]
-  werkzeuge: [exec, seneca_kalender]
+  werkzeuge: [exec, seneca_kalender, seneca_lesen]
   ablage_schreiben: [Privat]
   live_nur_mit_ja: true
 modellstufen:

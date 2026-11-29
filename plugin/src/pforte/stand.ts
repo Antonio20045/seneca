@@ -1,4 +1,4 @@
-import { aktiveLaeufe, auftraege, kostenSeit, ereignisse, faelligeWirkungen, fragen, hole, vorschlagDaten, kinder, beendeteLaeufe, revision, spaeterBis, termineAm, todos, uhr, wert, werte, wiederholungenSeit, zurueckgenommen, type Zeile } from "../register/lesen.ts";
+import { aktiveLaeufe, auftraege, eintraegeSeit, kostenSeit, ereignisse, faelligeWirkungen, fragen, hole, vorschlagDaten, kinder, beendeteLaeufe, revision, spaeterBis, termineAm, todos, uhr, wert, werte, wiederholungenSeit, zurueckgenommen, type Zeile } from "../register/lesen.ts";
 import { istFokus } from "./planen.ts";
 import { aufgaben } from "./aufgaben.ts";
 import { berichte, rueckblick, tagesZahlen } from "./berichte.ts";
@@ -292,12 +292,17 @@ export function lesenWerkzeug(db: Register, was: string, id?: string, wer?: stri
   const jetzt = uhr.jetzt(), zeile = (a: Zeile) => `${a.id} „${a.titel}“ (${a.projekt ?? "ohne Projekt"}) ist ${a.zustand}. Wortlaut: ${a.wortlaut}. Stand: ${a.letzter_stand || "noch nichts"}. Nächster Schritt: ${a.naechster_schritt || "offen"}.`;
   if (was === "auftrag" && id) return zeile(hole(db, "auftrag", id));
   if (was === "auftraege") return auftraege(db, ["vorgeschlagen", "geparkt", "bereit", "laeuft", "wartet", "wartet_auf_abnahme"]).filter((a) => a.quelle !== "dauerauftrag" && (a.verantwortlich === wer || a.auftraggeber === wer) && (!id || a.projekt === id)).map(zeile).join("\n") || "Du hast keine offenen Aufträge.";
-  if (was === "tag") return tagSicht(db, jetzt);
+  if (was === "tag" || was === "koerper") return (was === "tag" ? tagSicht : koerperSicht)(db, jetzt);
   if (was === "team") return team(db, jetzt).map((t) => `${t.name}: ${t.zustand}${t.satz ? `, ${t.satz}` : ""}`).join("\n");
   if (was === "status" || was === "fragen" || was === "auftrag") return statusSicht(db, jetzt);
   const praefix = { profil: "profil:", fakten: "fakt:", kontakt: "kontakt:" }[was];
   if (!praefix) throw new Error(`seneca_lesen kennt ${was} nicht.`);
   return [...werte(db, praefix)].map(([k, v]) => `${k}: ${v}`).join("\n") || "Nichts hinterlegt.";
+}
+
+function koerperSicht(db: Register, jetzt: number): string {
+  const art = (a: string) => eintraegeSeit(db, 0).filter((x) => x.art === a).map((x) => ({ ...JSON.parse(String(x.werte)), datum: new Date(Number(x.zeit)).toLocaleDateString("sv-SE") })), profil = art("profil").at(-1), gewicht = art("gewicht"), laeufe = art("lauf"), [j, m, t] = String(profil?.geboren ?? "").split("-").map(Number), n = new Date(jetzt), summe = (l: { km?: number }[]) => Math.round(l.reduce((s, x) => s + Number(x.km ?? 0), 0));
+  return JSON.stringify({ alter: profil?.geboren ? n.getFullYear() - j - (n < new Date(n.getFullYear(), m - 1, t) ? 1 : 0) : "unbekannt, kommt aus der iPhone-App nach der Health-Erlaubnis", groesse_cm: profil?.groesse_cm ?? "unbekannt", gewicht_kg: gewicht.at(-1) ?? "unbekannt", gewicht_davor: gewicht.slice(-regelZahl("koerper_laeufe"), -1).map((g) => `${g.datum} ${g.kg}`), laeufe_gesamt: laeufe.length, erster_lauf: laeufe[0]?.datum ?? null, summe_km: summe(laeufe), pro_monat: Object.fromEntries([...Map.groupBy(laeufe, (l) => l.datum.slice(0, 7))].map(([k, l]) => [k, { laeufe: l.length, km: summe(l) }])), letzte_laeufe: laeufe.slice(-regelZahl("koerper_laeufe")).reverse().map(({ datum, km, dauer_s, puls, hm, quelle }) => ({ datum, km, dauer_s, puls, hm, quelle })) });
 }
 
 function statusSicht(db: Register, jetzt: number): string {

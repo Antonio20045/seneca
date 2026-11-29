@@ -45,3 +45,12 @@ test("PF11 Datei aus dem Gespräch: Vorschau nur aus der Ablage, Text als Inhalt
   for (const weg of ["../../etc/passwd", "/etc/hosts", "_sicherung/geheim.txt", "sundartha"]) assert.equal(datei(weg).inhalt, undefined);
   zurueck();
 });
+
+test("PF11 Trainer liest Körperdaten: was die App aus Health meldet, steht in seneca_lesen koerper mit Alter, Größe, Gewicht und allen Läufen", async () => {
+  const p = ladePlugin(), melde = (k: string, art: string, werte: object, zeit: string) => p.methode("seneca.handeln", { kennung: k, geraet: "iphone", art: "eintrag.neu", wert: { art, werte, zeit: new Date(zeit).getTime() } });
+  um("10:00", "2026-11-29");
+  for (const [art, werte, zeit] of [["profil", { geboren: "1985-12-24", groesse_cm: 182 }, "2026-11-29T09:00"], ["gewicht", { kg: 84.5 }, "2026-11-20T07:00"], ["lauf", { km: 10, dauer_s: 3000, puls: 150 }, "2025-10-25T06:00"], ["lauf", { km: 5, dauer_s: 1500, puls: 140 }, "2026-11-28T06:00"]] as const) melde(`k-${zeit}`, art, werte, zeit);
+  const sicht = JSON.parse(String(await p.werkzeug("seneca_lesen", "agent:trainer:main", "trainer", { was: "koerper" })));
+  assert.deepEqual([sicht.alter, sicht.groesse_cm, sicht.gewicht_kg.kg, sicht.laeufe_gesamt, sicht.erster_lauf, sicht.summe_km], [40, 182, 84.5, 2, "2025-10-25", 15]);
+  assert.deepEqual([sicht.letzte_laeufe[0].datum, sicht.pro_monat["2026-11"]], ["2026-11-28", { laeufe: 1, km: 5 }]);
+});
