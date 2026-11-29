@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { hole } from "../src/register/lesen.ts";
-import { uebergang } from "../src/register/schreiben.ts";
+import { eintragSetzen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { faelligeAuftraegeJob } from "../src/arbeitsdienst/jobs.ts";
 import { auftragVonAntonio, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
 
@@ -84,4 +88,47 @@ test("PF14 Fortschritt kommt live aus den Aufträgen des Projekts, hält zählt 
   const zeile = (p.methode("seneca.stand", { sicht: "tafel" }) as { tafeln: { titel: string; baustein: { zeilen: { zeichen: string; grund: string }[] } }[] }).tafeln.find((t) => t.titel === "Zeilen")?.baustein.zeilen.find((z) => z.zeichen === "laeuft");
   assert.match(zeile?.grund ?? "", /Vierter Schritt/, "die laufende Zeile zeigt ihren letzten Schritt");
   assert.ok(r.anzeige_id);
+});
+
+test("PF14 Statistik aus eintraege: Zahlen und Verlauf rechnet garmin.py aus denselben Einträgen, Alter steht dabei, ungültige Messgrößen werden abgewiesen", async () => {
+  const ordner = mkdtempSync(join(tmpdir(), "seneca-stat-")), p = ladePlugin(ordner), t0 = um("09:00"), tag = (d: number) => new Date(`2026-11-${d}T12:00:00`).getTime();
+  nurWach(p.db, "trainer");
+  auftragVonAntonio(p.db, "Server umbauen", { projekt: "Umbau" });
+  await p.werkzeug("seneca_anzeige", "agent:produkt:x", "produkt", tafel("Server-Umbau"));
+  for (const [art, d, werte] of [["lauf", 25, { km: 5 }], ["lauf", 23, { km: 7 }], ["lauf", 17, { km: 10 }], ["satz", 24, { u: "K", kg: 50, w: 8 }], ["satz", 24, { u: "K", kg: 50, w: 8 }], ["satz", 26, { u: "K", kg: 50, w: 8 }], ["nacht", 25, { gesamt_h: 7.5 }], ["nacht", 26, { gesamt_h: 6.5 }]] as [string, number, object][]) eintragSetzen(p.db, { art, werte, zeit: tag(d), quelle: "garmin" });
+  const zahl = (titel: string, metrik: string, mehr: object = {}) => ({ titel, quelle: "eintraege", metrik, ...mehr });
+  const stat = (zahlen: object[], baustein: object = { art: "verlauf", quelle: "eintraege" }) => ({ anzeigenart: "tafel", titel: "Diese Woche", werte: { zahlen, baustein } });
+  const gut = await p.werkzeug("seneca_anzeige", "agent:trainer:x", "trainer", stat([zahl("Laufen", "lauf.km", { ziel: "laufen_km", einheit: "km" }), zahl("Krafteinheiten", "kraft.tage", { rechnung: "tage" }), zahl("Schlaf", "nacht.gesamt_h", { rechnung: "schnitt", format: "stunden" })]));
+  assert.ok(gut.anzeige_id);
+  type Z = { wert: number | null; anzeige: string | null; ziel: number | null; frisch: number | null; alt_s: number | null };
+  type S = { tafeln: { id: string; titel: string; satz: string; zahlen: Z[]; baustein: { reihen: { form: string; ziel: number | null; punkte: [string, number][] }[] } }[] };
+  const sicht = () => p.methode("seneca.stand", { sicht: "tafel" }) as S;
+  assert.deepEqual([sicht().tafeln[0].titel, sicht().tafeln[0].zahlen[0].wert, sicht().tafeln[0].satz], ["Diese Woche", null, "Die Zahlen werden beim nächsten Abgleich gerechnet."], "die Statistik steht vor den übrigen Tafeln, vor dem Abgleich ohne Werte");
+  const stub = join(mkdtempSync(join(tmpdir(), "seneca-py-")), "garminconnect");
+  mkdirSync(stub);
+  writeFileSync(join(stub, "__init__.py"), "Garmin = exercises = None\n");
+  const skript = `import json, sys; sys.path.insert(0, ${JSON.stringify(join(import.meta.dirname, "../../garmin"))}); import garmin as g\ne, _, t = g.register_lesen(${JSON.stringify(join(ordner, "register.sqlite"))})\nprint(json.dumps({"stand": ${t0}, "tafeln": {x["id"]: g.tafelrechnen(x, e, ${t0}) for x in t}}))`;
+  wertSetzen(p.db, "statistik:kennzahlen", execFileSync("python3", ["-c", skript], { env: { ...process.env, PYTHONPATH: join(stub, "..") } }).toString(), "garmin");
+  wertSetzen(p.db, "ziel:laufen_km", "25", "test");
+  let t = sicht().tafeln[0];
+  assert.deepEqual(t.zahlen.map((z) => [z.wert, z.anzeige, z.alt_s]), [[12, null, 0], [2, null, 0], [7, "7:00", 0]]);
+  assert.equal(t.zahlen[0].ziel, 25);
+  assert.equal(t.satz, "Zwei Läufe, zwei Krafteinheiten, Schlaf im Schnitt 7:00.");
+  assert.deepEqual(t.baustein.reihen.map((r) => [r.form, r.punkte.length]), [["menge", 12], ["menge", 12], ["zustand", 1]]);
+  assert.deepEqual(t.baustein.reihen[0].punkte.slice(-2).map((x) => x[1]), [10, 12]);
+  spaeter(2 * 3600000);
+  t = sicht().tafeln[0];
+  assert.deepEqual([t.zahlen[0].alt_s, t.zahlen[0].frisch], [7200, t0], "ein hängender Abgleich zeigt sein Alter, die Zahlen bleiben");
+  const falsch: [object[], object, RegExp][] = [
+    [[zahl("x", "lauf.gibtsnicht")], {}, /Messgröße lauf.gibtsnicht/],
+    [[zahl("x", "puls.km")], {}, /Messgröße puls.km/],
+    [[zahl("x", "lauf.km", { rechnung: "median" })], {}, /rechnung ist/],
+    [[zahl("x", "lauf.km", { ziel: "tempo" })], {}, /ziel ist eine Zahl oder/],
+    [[{ titel: "x", quelle: "auftraege" }], { art: "verlauf", quelle: "eintraege" }, /braucht Zahlen aus eintraege/],
+    [[zahl("x", "lauf.km")], { art: "liste", quelle: "eintraege" }, /nimmt die Quelle eintraege nicht/],
+    [[zahl("x", "lauf.km")], { art: "verlauf", quelle: "eintraege", wochen: 99 }, /wochen liegt zwischen/],
+    [[{ titel: "x", quelle: "stand", metrik: "lauf.km" }], { art: "liste", quelle: "stand" }, /nur bei der Quelle eintraege/],
+  ];
+  for (const [zahlen, baustein, muster] of falsch) assert.match((await p.werkzeug("seneca_anzeige", "agent:trainer:x", "trainer", { ...stat(zahlen, { art: "verlauf", quelle: "eintraege", ...baustein }), id: gut.anzeige_id })).fehler, muster);
+  assert.equal(sicht().tafeln[0].zahlen.length, 3, "die alte Fassung bleibt");
 });

@@ -11,12 +11,33 @@ struct TafelAlter: Decodable, Equatable {
 struct TafelZahl: Decodable, Equatable, Identifiable {
     var titel: String
     var wert: Double
+    var anzeige: String?
     var einheit: String?
     var ziel: Double?
     var quelle: String?
     var frisch: Double?
     var alt_s: Double?
     var id: String { titel }
+
+    private enum Schluessel: String, CodingKey { case titel, wert, anzeige, einheit, ziel, quelle, frisch, alt_s }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Schluessel.self)
+        titel = try c.decode(String.self, forKey: .titel)
+        wert = (try? c.decode(Double.self, forKey: .wert)) ?? .nan
+        anzeige = try? c.decode(String.self, forKey: .anzeige)
+        einheit = try? c.decode(String.self, forKey: .einheit)
+        ziel = try? c.decode(Double.self, forKey: .ziel)
+        quelle = try? c.decode(String.self, forKey: .quelle)
+        frisch = try? c.decode(Double.self, forKey: .frisch)
+        alt_s = try? c.decode(Double.self, forKey: .alt_s)
+    }
+}
+
+struct TafelReihe: Equatable {
+    var menge: Bool
+    var punkte: [TafelPunkt]
+    var ziel: Double?
 }
 
 struct TafelZeile: Decodable, Equatable, Identifiable {
@@ -53,6 +74,7 @@ enum TafelBaustein: Equatable {
     case vergleich(balken: [TafelBalken])
     case verlauf(menge: Bool, punkte: [TafelPunkt])
     case fortschritt(fertig: Int, gesamt: Int, schritte: [TafelSchritt])
+    case reihen([TafelReihe])
 }
 
 struct TafelDaten: Decodable, Equatable, Identifiable {
@@ -68,7 +90,12 @@ struct TafelDaten: Decodable, Equatable, Identifiable {
     var quellen: [TafelAlter]
 
     private enum Schluessel: String, CodingKey { case id, titel, von, satz, fehler, frisch, alt_s, zahlen, baustein }
-    private enum BausteinSchluessel: String, CodingKey { case art, quelle, frisch, alt_s, zeilen, mehr, balken, form, punkte, fertig, gesamt, schritte }
+    private enum BausteinSchluessel: String, CodingKey { case art, quelle, frisch, alt_s, zeilen, mehr, balken, form, punkte, fertig, gesamt, schritte, reihen }
+    private struct Roh: Decodable {
+        var form: String?
+        var punkte: [[Weich<Wert>]]?
+        var ziel: Double?
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Schluessel.self)
@@ -89,6 +116,10 @@ struct TafelDaten: Decodable, Equatable, Identifiable {
             baustein = .liste(zeilen: (try? b.decode([Weich<TafelZeile>].self, forKey: .zeilen))?.compactMap(\.wert) ?? [], mehr: (try? b.decode(Int.self, forKey: .mehr)) ?? 0)
         case "vergleich":
             baustein = .vergleich(balken: (try? b.decode([Weich<TafelBalken>].self, forKey: .balken))?.compactMap(\.wert) ?? [])
+        case "verlauf" where b.contains(.reihen):
+            baustein = .reihen(((try? b.decode([Weich<Roh>].self, forKey: .reihen)) ?? []).compactMap(\.wert).map { r in
+                TafelReihe(menge: r.form != "zustand", punkte: (r.punkte ?? []).compactMap { p in p.count == 2 ? p[0].wert?.text.flatMap { t in p[1].wert?.zahl.map { TafelPunkt(tag: t, wert: $0) } } : nil }, ziel: r.ziel)
+            })
         case "verlauf":
             let roh = (try? b.decode([[Weich<Wert>]].self, forKey: .punkte)) ?? []
             baustein = .verlauf(menge: ((try? b.decode(String.self, forKey: .form)) ?? "menge") == "menge",
@@ -142,8 +173,12 @@ enum TafelLogik {
         "Stand \(HeuteTafelLogik.uhr(t.frisch ?? jetzt))"
     }
 
+    static func keineVerbindung(getrenntSeit: Date?, jetzt: Double) -> String {
+        "Keine Verbindung seit \(HeuteTafelLogik.uhr((getrenntSeit?.timeIntervalSince1970).map { $0 * 1000 } ?? jetzt))"
+    }
+
     static func hinweis(_ t: TafelDaten, jetzt: Double, verbunden: Bool, getrenntSeit: Date?, grenzeS: Double) -> String? {
-        if !verbunden { return "Keine Verbindung seit \(HeuteTafelLogik.uhr((getrenntSeit?.timeIntervalSince1970).map { $0 * 1000 } ?? jetzt))" }
+        if !verbunden { return keineVerbindung(getrenntSeit: getrenntSeit, jetzt: jetzt) }
         let alt = t.quellen.filter { ($0.alt_s ?? 0) > grenzeS }
         guard let aelteste = alt.compactMap(\.frisch).min() else { return alt.isEmpty ? nil : "Zahlen sind nicht frisch" }
         var worte: [String] = []
@@ -157,7 +192,7 @@ enum TafelLogik {
     }
 
     static func zahlText(_ w: Double) -> String {
-        w == w.rounded() ? String(Int(w)) : String(format: "%.1f", w).replacingOccurrences(of: ".", with: ",")
+        w.isNaN ? "–" : w == w.rounded() ? String(Int(w)) : String(format: "%.1f", w).replacingOccurrences(of: ".", with: ",")
     }
 
     static func kurzTag(_ iso: String) -> String {

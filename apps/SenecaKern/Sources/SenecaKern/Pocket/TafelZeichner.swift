@@ -15,6 +15,24 @@ enum TafelGroesse {
     static let klein: CGFloat = 15, mittel: CGFloat = 20, gross: CGFloat = 40
 }
 
+struct TafelMass: Equatable {
+    var klein = TafelGroesse.klein, mittel = TafelGroesse.mittel, gross = TafelGroesse.gross
+    var schmal = false
+    static let mac = TafelMass()
+    static let telefon = TafelMass(klein: 14, mittel: 17, gross: 30, schmal: true)
+}
+
+private struct TafelMassSchluessel: EnvironmentKey {
+    static let defaultValue = TafelMass.mac
+}
+
+extension EnvironmentValues {
+    var tafelMass: TafelMass {
+        get { self[TafelMassSchluessel.self] }
+        set { self[TafelMassSchluessel.self] = newValue }
+    }
+}
+
 struct TafelPuls: View {
     @State private var an = false
     var body: some View {
@@ -45,15 +63,20 @@ struct TafelZeichner: View {
     var jetzt: Double
     var hinweis: String?
     @Environment(\.tafelSchrift) private var schrift
+    @Environment(\.tafelMass) private var mass
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             kopf
             if let f = tafel.fehler {
-                Text(TafelLogik.ruhig(f)).font(schrift(TafelGroesse.mittel)).foregroundStyle(TafelFarbe.zweit).padding(.top, 40)
+                Text(TafelLogik.ruhig(f)).font(schrift(mass.mittel)).foregroundStyle(TafelFarbe.zweit).padding(.top, mass.schmal ? 28 : 40)
             } else {
-                if !tafel.zahlen.isEmpty { zahlen.padding(.top, 44) }
-                if let b = tafel.baustein { baustein(b).padding(.top, 52) }
+                if case .reihen(let r)? = tafel.baustein {
+                    TafelStatistik(zahlen: tafel.zahlen, reihen: r, jetzt: jetzt).padding(.top, mass.schmal ? 32 : 44)
+                } else {
+                    if !tafel.zahlen.isEmpty { zahlen.padding(.top, mass.schmal ? 32 : 44) }
+                    if let b = tafel.baustein { baustein(b).padding(.top, mass.schmal ? 36 : 52) }
+                }
             }
         }
         .accessibilityIdentifier("tafel-\(tafel.id)")
@@ -61,25 +84,47 @@ struct TafelZeichner: View {
 
     private var kopf: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let h = hinweis { Text(h).font(schrift(TafelGroesse.klein)).foregroundStyle(TafelFarbe.himmel).accessibilityIdentifier("tafel-hinweis") }
-            HStack(alignment: .firstTextBaseline, spacing: 16) {
-                Text(tafel.titel).font(schrift(TafelGroesse.gross)).foregroundStyle(Color.white).lineLimit(2)
-                Spacer(minLength: 16)
-                if tafel.fehler == nil { Text(TafelLogik.stand(tafel, jetzt)).font(schrift(TafelGroesse.klein)).foregroundStyle(TafelFarbe.leise) }
+            if let h = hinweis { Text(h).font(schrift(mass.klein)).foregroundStyle(TafelFarbe.himmel).accessibilityIdentifier("tafel-hinweis") }
+            if mass.schmal {
+                Text(tafel.titel).font(schrift(mass.gross)).foregroundStyle(Color.white).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                if tafel.fehler == nil { Text(TafelLogik.stand(tafel, jetzt)).font(schrift(mass.klein)).foregroundStyle(TafelFarbe.leise) }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                    Text(tafel.titel).font(schrift(mass.gross)).foregroundStyle(Color.white).lineLimit(2)
+                    Spacer(minLength: 16)
+                    if tafel.fehler == nil { Text(TafelLogik.stand(tafel, jetzt)).font(schrift(mass.klein)).foregroundStyle(TafelFarbe.leise) }
+                }
             }
-            if let s = tafel.satz, tafel.fehler == nil { Text(s).font(schrift(TafelGroesse.mittel)).foregroundStyle(TafelFarbe.zweit) }
+            if let s = tafel.satz, tafel.fehler == nil { Text(s).font(schrift(mass.mittel)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true) }
         }
     }
 
-    private var zahlen: some View {
+    @ViewBuilder private var zahlen: some View {
+        if mass.schmal { schmaleZahlen } else { breiteZahlen }
+    }
+
+    private var schmaleZahlen: some View {
+        HStack(alignment: .top, spacing: 16) {
+            ForEach(tafel.zahlen) { z in
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(TafelLogik.zahlText(z.wert)).font(schrift(mass.gross)).foregroundStyle(Color.white).lineLimit(1).minimumScaleFactor(0.6)
+                    if let n = nach(z) { Text(n).font(schrift(mass.klein)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true) }
+                    Text(z.titel).font(schrift(mass.klein)).foregroundStyle(TafelFarbe.leise).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private var breiteZahlen: some View {
         HStack(alignment: .top, spacing: 56) {
             ForEach(tafel.zahlen) { z in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(TafelLogik.zahlText(z.wert)).font(schrift(TafelGroesse.gross)).foregroundStyle(Color.white)
-                        if let n = nach(z) { Text(n).font(schrift(TafelGroesse.mittel)).foregroundStyle(TafelFarbe.zweit) }
+                        Text(TafelLogik.zahlText(z.wert)).font(schrift(mass.gross)).foregroundStyle(Color.white)
+                        if let n = nach(z) { Text(n).font(schrift(mass.mittel)).foregroundStyle(TafelFarbe.zweit) }
                     }
-                    Text(z.titel).font(schrift(TafelGroesse.klein)).foregroundStyle(TafelFarbe.leise)
+                    Text(z.titel).font(schrift(mass.klein)).foregroundStyle(TafelFarbe.leise)
                 }
             }
         }
@@ -96,6 +141,7 @@ struct TafelZeichner: View {
         case .vergleich(let balken): vergleich(balken)
         case .verlauf(let menge, let punkte): verlauf(menge, punkte)
         case .fortschritt(let fertig, let gesamt, let schritte): fortschritt(fertig, gesamt, schritte)
+        case .reihen: EmptyView()
         }
     }
 
@@ -104,17 +150,18 @@ struct TafelZeichner: View {
             ForEach(zeilen) { z in
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     TafelZeichen(art: TafelZeichenArt(rawValue: z.zeichen) ?? .naechstes)
-                    Text(z.wer ?? "").font(schrift(TafelGroesse.klein)).foregroundStyle(TafelFarbe.zweit).frame(width: 112, alignment: .leading)
+                    if !mass.schmal { Text(z.wer ?? "").font(schrift(mass.klein)).foregroundStyle(TafelFarbe.zweit).frame(width: 112, alignment: .leading) }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(z.titel).font(schrift(TafelGroesse.mittel)).foregroundStyle(z.zeichen == "fertig" || z.zeichen == "naechstes" ? TafelFarbe.leise : Color.white).fixedSize(horizontal: false, vertical: true)
-                        if let g = z.grund { Text(g).font(schrift(TafelGroesse.klein)).foregroundStyle(TafelFarbe.leise).lineLimit(1) }
+                        Text(z.titel).font(schrift(mass.mittel)).foregroundStyle(z.zeichen == "fertig" || z.zeichen == "naechstes" ? TafelFarbe.leise : Color.white).fixedSize(horizontal: false, vertical: true)
+                        if mass.schmal, let w = z.wer, !w.isEmpty { Text(w).font(schrift(mass.klein)).foregroundStyle(TafelFarbe.zweit).lineLimit(1) }
+                        if let g = z.grund { Text(g).font(schrift(mass.klein)).foregroundStyle(TafelFarbe.leise).lineLimit(mass.schmal ? 2 : 1) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, mass.schmal ? 9 : 6)
             }
-            if mehr > 0 { Text("und \(mehr) weitere").font(schrift(TafelGroesse.klein)).foregroundStyle(TafelFarbe.leise).padding(.top, 8).padding(.leading, 28) }
-            if zeilen.isEmpty { Text("Nichts zu zeigen.").font(schrift(TafelGroesse.mittel)).foregroundStyle(TafelFarbe.leise) }
+            if mehr > 0 { Text("und \(mehr) weitere").font(schrift(mass.klein)).foregroundStyle(TafelFarbe.leise).padding(.top, 8).padding(.leading, 28) }
+            if zeilen.isEmpty { Text("Nichts zu zeigen.").font(schrift(mass.mittel)).foregroundStyle(TafelFarbe.leise) }
         }
     }
 
@@ -126,12 +173,12 @@ struct TafelZeichner: View {
         let spitze = max(balken.map(\.wert).max() ?? 1, 1)
         return VStack(alignment: .leading, spacing: 14) {
             ForEach(Array(balken.enumerated()), id: \.element.id) { i, b in
-                HStack(spacing: 16) {
-                    Text(b.name).font(schrift(TafelGroesse.klein)).foregroundStyle(TafelFarbe.zweit).frame(width: 160, alignment: .leading).lineLimit(1)
+                HStack(spacing: mass.schmal ? 12 : 16) {
+                    Text(b.name).font(schrift(mass.klein)).foregroundStyle(TafelFarbe.zweit).frame(width: mass.schmal ? 104 : 160, alignment: .leading).lineLimit(1)
                     GeometryReader { g in
                         Capsule().fill(i == 0 ? TafelFarbe.himmel : TafelFarbe.aus).frame(width: max(6, g.size.width * b.wert / spitze), height: 8).frame(maxHeight: .infinity, alignment: .center)
                     }.frame(height: 20)
-                    Text(TafelLogik.zahlText(b.wert)).font(schrift(TafelGroesse.mittel)).foregroundStyle(Color.white).frame(width: 48, alignment: .trailing)
+                    Text(TafelLogik.zahlText(b.wert)).font(schrift(mass.mittel)).foregroundStyle(Color.white).frame(width: 48, alignment: .trailing)
                 }
             }
         }
@@ -159,7 +206,7 @@ struct TafelZeichner: View {
             .frame(height: 180)
             if let a = punkte.first, let z = punkte.last {
                 HStack { Text(TafelLogik.kurzTag(a.tag)); Spacer(); Text(TafelLogik.zahlText(z.wert)).foregroundStyle(TafelFarbe.himmel) }
-                    .font(schrift(TafelGroesse.klein)).foregroundStyle(TafelFarbe.leise)
+                    .font(schrift(mass.klein)).foregroundStyle(TafelFarbe.leise)
             }
         }
     }
@@ -173,14 +220,14 @@ struct TafelZeichner: View {
                         Capsule().fill(TafelFarbe.himmel).frame(width: gesamt > 0 ? g.size.width * CGFloat(fertig) / CGFloat(gesamt) : 0, height: 4)
                     }.frame(maxHeight: .infinity, alignment: .center)
                 }.frame(height: 20)
-                Text("\(fertig) von \(gesamt)").font(schrift(TafelGroesse.mittel)).foregroundStyle(Color.white)
+                Text("\(fertig) von \(gesamt)").font(schrift(mass.mittel)).foregroundStyle(Color.white)
             }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(schritte) { s in
                     HStack(alignment: .firstTextBaseline, spacing: 0) {
                         TafelZeichen(art: TafelZeichenArt(rawValue: s.zeichen) ?? .naechstes)
-                        Text(s.name).font(schrift(TafelGroesse.mittel)).foregroundStyle(s.zeichen == "fertig" ? TafelFarbe.leise : Color.white).frame(maxWidth: .infinity, alignment: .leading)
-                        if let b = s.bis { Text(kurz(b)).font(schrift(TafelGroesse.klein)).foregroundStyle(TafelFarbe.zweit).padding(.leading, 16) }
+                        Text(s.name).font(schrift(mass.mittel)).foregroundStyle(s.zeichen == "fertig" ? TafelFarbe.leise : Color.white).frame(maxWidth: .infinity, alignment: .leading)
+                        if let b = s.bis { Text(kurz(b)).font(schrift(mass.klein)).foregroundStyle(TafelFarbe.zweit).padding(.leading, 16) }
                     }
                     .padding(.vertical, 6)
                 }

@@ -7,7 +7,7 @@ struct SnTafelnSeite: View {
     private struct Anlass: Equatable { var revision: Int?; var verbunden: Bool }
 
     var body: some View {
-        SnTafelnInhalt(sicht: sicht, verbunden: store.isConnected, getrenntSeit: store.getrenntSeit, angesehen: { store.handle("anzeige.angesehen", ziel: $0) }) { SnStatistikEcht(store: store) }
+        SnTafelnInhalt(sicht: sicht, verbunden: store.isConnected, getrenntSeit: store.getrenntSeit, angesehen: { store.handle("anzeige.angesehen", ziel: $0) })
             .task(id: Anlass(revision: store.stand?.revision, verbunden: store.isConnected)) { await lade() }
     }
 
@@ -17,24 +17,23 @@ struct SnTafelnSeite: View {
     }
 }
 
-struct SnTafelnInhalt<Statistik: View>: View {
+struct SnTafelnInhalt: View {
     var sicht: TafelSicht?
     var verbunden: Bool
     var getrenntSeit: Date?
     var angesehen: (String) -> Void
-    @ViewBuilder var statistik: () -> Statistik
     @State private var gewaehlt: String?
     @State private var gemeldet: Set<String> = []
     @FocusState private var fokus: Bool
 
     private var tafeln: [TafelDaten] { sicht?.tafeln ?? [] }
-    private var aktuell: TafelDaten? { tafeln.first { $0.id == gewaehlt } }
+    private var aktuell: TafelDaten? { tafeln.first { $0.id == gewaehlt } ?? tafeln.first }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !tafeln.isEmpty { titelzeile.padding(.top, 92).padding(.horizontal, 96) }
+            if tafeln.count > 1 { titelzeile.padding(.top, 92).padding(.horizontal, 96) }
             ZStack {
-                if let t = aktuell { tafel(t) } else { statistik().padding(.top, tafeln.isEmpty ? 0 : 24) }
+                if let t = aktuell { tafel(t).id(t.id) } else { leer }
             }
         }
         .environment(\.tafelSchrift) { Schrift.grotesk($0) }
@@ -47,14 +46,19 @@ struct SnTafelnInhalt<Statistik: View>: View {
 
     private var titelzeile: some View {
         HStack(spacing: 28) {
-            ForEach([("Statistik", String?.none)] + tafeln.map { ($0.titel, String?.some($0.id)) }, id: \.0) { t in
-                Button { wechsle(t.1) } label: {
-                    Text(t.0).font(Schrift.grotesk(TafelGroesse.klein)).foregroundStyle(t.1 == gewaehlt ? Color.white : TafelFarbe.leise).lineLimit(1).contentShape(Rectangle())
+            ForEach(tafeln) { t in
+                Button { wechsle(t.id) } label: {
+                    Text(t.titel).font(Schrift.grotesk(TafelGroesse.klein)).foregroundStyle(t.id == aktuell?.id ? TafelFarbe.himmel : TafelFarbe.leise).lineLimit(1).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityIdentifier("tafel-titel-\(t.1 ?? "statistik")")
+                .buttonStyle(.plain).accessibilityIdentifier("tafel-titel-\(t.id)")
             }
             Spacer()
         }
+    }
+
+    private var leer: some View {
+        Text("Noch keine Tafeln. Dein Trainer baut die Statistik, wenn du ihn darum bittest.").font(Schrift.grotesk(TafelGroesse.mittel)).foregroundStyle(TafelFarbe.leise)
+            .frame(maxWidth: 560, alignment: .leading).padding(.horizontal, 96).padding(.top, 140).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func tafel(_ t: TafelDaten) -> some View {
@@ -62,7 +66,7 @@ struct SnTafelnInhalt<Statistik: View>: View {
         return ScrollView(.vertical, showsIndicators: false) {
             TafelZeichner(tafel: t, jetzt: j, hinweis: TafelLogik.hinweis(t, jetzt: j, verbunden: verbunden, getrenntSeit: getrenntSeit, grenzeS: TafelLogik.grenzeS()))
                 .frame(maxWidth: 960, alignment: .leading)
-                .padding(.horizontal, 96).padding(.top, 56).padding(.bottom, 140)
+                .padding(.horizontal, 96).padding(.top, tafeln.count > 1 ? 56 : 120).padding(.bottom, 140)
                 .frame(maxWidth: .infinity)
         }
         .snRandAus(oben: 20, obenFrei: 0)
@@ -70,16 +74,15 @@ struct SnTafelnInhalt<Statistik: View>: View {
     }
 
     private func springe(_ schritt: Int) -> KeyPress.Result {
-        guard !tafeln.isEmpty else { return .ignored }
-        let ids: [String?] = [nil] + tafeln.map { $0.id }
-        let i = ids.firstIndex { $0 == gewaehlt } ?? 0
-        wechsle(ids[min(max(i + schritt, 0), ids.count - 1)])
+        guard tafeln.count > 1 else { return .ignored }
+        let i = tafeln.firstIndex { $0.id == aktuell?.id } ?? 0
+        wechsle(tafeln[min(max(i + schritt, 0), tafeln.count - 1)].id)
         return .handled
     }
 
-    private func wechsle(_ id: String?) {
+    private func wechsle(_ id: String) {
         withAnimation(.easeOut(duration: 0.2)) { gewaehlt = id }
-        if let id, !gemeldet.contains(id) { gemeldet.insert(id); angesehen(id) }
+        if !gemeldet.contains(id) { gemeldet.insert(id); angesehen(id) }
     }
 }
 
@@ -97,7 +100,7 @@ enum SnTafelnProbe {
         return s
     }
 
-    static func ablauf(_ host: NSView, _ ordner: String) async {
+    static func ablauf(_ host: NSView, _ ordner: String, anzahl: Int) async {
         var p: [String] = []
         func ok(_ was: String, _ b: Bool) { p.append((b ? "OK      " : "FEHLER  ") + was) }
         func bild(_ name: String) {
@@ -121,12 +124,16 @@ enum SnTafelnProbe {
             return bild(name)
         }
         bild("0-statistik")
-        let namen = ["1-vergleich", "2-liste-zahlen", "3-verlauf", "4-fortschritt", "5-fehler", "6-unbekannt-weggelassen"]
-        for n in namen { await taste(124, "\u{F703}"); bild(n) }
-        await taste(123, "\u{F702}"); bild("7-pfeil-links")
-        for _ in 0..<5 { await taste(123, "\u{F702}") }
-        bild("8-zurueck-bei-statistik")
-        ok("Pfeiltasten wechseln durch \(namen.count) Tafeln und zurück zur Statistik (Bilder 0 bis 8)", true)
+        if let zahl = ProcessInfo.processInfo.environment["SENECA_TAFEL_KLICK"]?.split(separator: ",").compactMap({ Double($0) }), zahl.count == 2 {
+            await SnBedienProbe.klick(host, CGPoint(x: zahl[0], y: zahl[1]))
+            bild("0-statistik-zweite-zahl")
+            return
+        }
+        for n in 1..<max(1, anzahl) { await taste(124, "\u{F703}"); bild("\(n)-tafel") }
+        await taste(123, "\u{F702}"); bild("pfeil-links")
+        for _ in 0..<anzahl { await taste(123, "\u{F702}") }
+        bild("zurueck-bei-erster")
+        ok("Pfeiltasten wechseln durch \(anzahl) Tafeln und zurück zur ersten", true)
         try? (p.joined(separator: "\n") + "\n").write(toFile: "\(ordner)/ablauf.txt", atomically: true, encoding: .utf8)
     }
 }

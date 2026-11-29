@@ -86,6 +86,8 @@ tafel_zahlen_max 3
 tafel_zeilen_max 12
 tafel_tage_standard 14
 tafel_tage_max 90
+tafel_wochen_standard 12
+tafel_wochen_max 52
 tafel_alt_min 60 app
 ereignis_daten_max_bytes 65536
 spaeter_vor_frist_min 30 vorschlag

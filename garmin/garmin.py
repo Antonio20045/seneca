@@ -316,8 +316,24 @@ TAG_GRENZE_H = 4
 MOBILITY = ("yoga", "pilates", "mobility", "breathwork", "stretching")
 MUSKEL = {"Beine": ("SQUAT", "LUNGE", "HIP", "CALF", "LEG", "KNIEBEUGE", "AUSFALL", "BEIN"), "Rücken": ("DEADLIFT", "ROW", "PULL", "KREUZHEB", "RUDER", "KLIMMZ", "LAT"),
           "Brust": ("BENCH", "PUSH_UP", "CHEST", "BANKDR", "BRUS", "LIEGESTÜTZ"), "Schultern": ("SHOULDER", "RAISE", "OVERHEAD", "SCHULTER"), "Arme": ("CURL", "TRICEP", "BIZEPS", "TRIZEPS"), "Rumpf": ("PLANK", "CRUNCH", "CORE", "SIT_UP")}
-ABGELEITET = {"1rm": lambda w: w["kg"] * (1 + w["w"] / 30), "volumen": lambda w: w["kg"] * w["w"], "pace_s": lambda w: w["dauer_s"] / w["km"], "h": lambda w: w["dauer_s"] / 3600, "anzahl": lambda w: 1}
+ABGELEITET = {"1rm": lambda w: w["kg"] * (1 + w["w"] / 30), "volumen": lambda w: w["kg"] * w["w"], "pace_s": lambda w: w["dauer_s"] / w["km"], "h": lambda w: w["dauer_s"] / 3600, "anzahl": lambda w: 1, "tage": lambda w: 1}
 RECHNUNG = {"summe": sum, "schnitt": lambda v: sum(v) / len(v), "max": max, "min": min, "anzahl": len, "letzter": lambda v: v[-1]}
+ARTEN = {"kraft": lambda x: x["art"] == "satz" or (x["art"] == "aktivitaet" and x["w"].get("typ") == "strength_training")}
+MENGE = ("summe", "anzahl", "tage")
+
+
+def rechne(name, paare):
+    return len({t for t, _ in paare}) if name == "tage" else RECHNUNG[name]([v for _, v in paare])
+
+
+def gruppiert(d, e, ab, schluessel):
+    art, feld = d["metrik"].split(".", 1)
+    passt = ARTEN.get(art, lambda x: x["art"] == art)
+    gruppen = {}
+    for x in e:
+        if passt(x) and x["zeit"] >= ab and all(str(x["w"].get(k)) == str(v) for k, v in (d.get("filter") or {}).items()):
+            gruppen.setdefault(schluessel(x["zeit"]), []).append((tag_von(x["zeit"]), ABGELEITET[feld](x["w"]) if feld in ABGELEITET else float(x["w"][feld])))
+    return gruppen
 
 
 def leer(v):
@@ -457,23 +473,41 @@ def register_lesen(pfad):
     db.row_factory = sqlite3.Row
     e = [{"id": r["id"], "art": r["art"], "zeit": r["zeit"], "quelle": r["quelle"], "kennung": r["handlung_kennung"], "w": json.loads(r["werte"])}
          for r in db.execute("SELECT * FROM eintrag WHERE zustand = 'gueltig' ORDER BY zeit")]
-    return e, [dict(r) for r in db.execute("SELECT id, titel, werte, besitzer, zustand FROM anzeige WHERE art = 'statistik' AND zustand IN ('aktiv', 'grau')")]
+    kopf = "SELECT id, titel, werte, besitzer, zustand FROM anzeige WHERE art = ? AND zustand IN ('aktiv', 'grau')"
+    return e, [dict(r) for r in db.execute(kopf, ("statistik",))], [dict(r) for r in db.execute(kopf, ("tafel",))]
 
 
 def auswerten(a, e, jetzt):
     try:
         d = json.loads(a["werte"])
-        art, feld = d["metrik"].split(".", 1)
-        xs = [x for x in e if x["art"] == art and x["zeit"] >= jetzt - int(d.get("zeitraum_tage", 84)) * TAG_MS and all(str(x["w"].get(k)) == str(v) for k, v in (d.get("filter") or {}).items())]
         schluessel = {"tag": tag_von, "woche": woche_von, "monat": lambda z: tag_von(z).replace(day=1), "einzeln": tag_von}[d.get("gruppe", "woche")]
-        gruppen = {}
-        for x in xs:
-            gruppen.setdefault(schluessel(x["zeit"]), []).append(ABGELEITET[feld](x["w"]) if feld in ABGELEITET else float(x["w"][feld]))
-        punkte = [[k.isoformat(), round(RECHNUNG[d.get("rechnung", "summe")](v), 2)] for k, v in sorted(gruppen.items())]
+        gruppen = gruppiert(d, e, jetzt - int(d.get("zeitraum_tage", 84)) * TAG_MS, schluessel)
+        punkte = [[k.isoformat(), round(rechne(d.get("rechnung", "summe"), v), 2)] for k, v in sorted(gruppen.items())]
         return {"id": a["id"], "titel": a["titel"], "von": a["besitzer"], "grund": d.get("grund"), "metrik": d["metrik"], "bereich": d.get("bereich"), "diagramm": d.get("diagramm", "balken"), "einheit": d.get("einheit", ""), "ziel": d.get("ziel"),
                 "punkte": punkte, "wert": punkte[-1][1] if punkte else None, "trend": round(punkte[-1][1] - punkte[0][1], 2) if len(punkte) > 1 else None, "grau": a["zustand"] == "grau"}
     except Exception as fehler:
         return {"id": a["id"], "titel": a["titel"], "von": a["besitzer"], "fehler": f"{type(fehler).__name__}: {fehler}", "grau": a["zustand"] == "grau"}
+
+
+def tafelzahl(z, e, jetzt, wochen):
+    try:
+        r = z.get("rechnung", "summe")
+        montag = woche_von(jetzt)
+        reihe = [montag - timedelta(weeks=i) for i in range(wochen - 1, -1, -1)]
+        gruppen = gruppiert(z, e, int(datetime.combine(reihe[0], datetime.min.time(), ZONE).timestamp() * 1000), woche_von)
+        punkte = [[w.isoformat(), round(rechne(r, gruppen[w]), 2) if w in gruppen else (0 if r in MENGE else None)] for w in reihe]
+        return {"wert": punkte[-1][1], "n": len(gruppen.get(montag, [])), "reihe": [p for p in punkte if p[1] is not None]}
+    except Exception as fehler:
+        return {"fehler": f"{type(fehler).__name__}: {fehler}"}
+
+
+def tafelrechnen(a, e, jetzt):
+    try:
+        d = json.loads(a["werte"])
+        wochen = int((d.get("baustein") or {}).get("wochen", 12))
+    except (ValueError, TypeError, AttributeError):
+        return []
+    return [tafelzahl(z, e, jetzt, wochen) if z.get("quelle") == "eintraege" else None for z in d.get("zahlen", [])]
 
 
 def serien(tage, heute):
@@ -502,7 +536,7 @@ def aufbau(montag, lang0, km0):
     return kurve
 
 
-def kennzahlen(e, anzeigen, prognose, jetzt):
+def kennzahlen(e, anzeigen, tafeln, prognose, jetzt):
     heute = tag_von(jetzt)
     montag = heute - timedelta(days=heute.weekday())
     wochen = [montag - timedelta(weeks=i) for i in range(51, -1, -1)]
@@ -550,11 +584,13 @@ def kennzahlen(e, anzeigen, prognose, jetzt):
                     "tag": reihe(art("tag"), "schritte", "ruhepuls", "stress", "bb_hoch", "bb_tief", "intensiv_min", "acwr", "vo2max", "status"),
                     "gewicht": [[tag_von(x["zeit"]).isoformat(), x["w"]["kg"]] for x in art("gewicht") if x["zeit"] >= jetzt - 365 * TAG_MS]},
         "statistiken": [auswerten(a, e, jetzt) for a in anzeigen],
+        "stand": jetzt,
+        "tafeln": {a["id"]: tafelrechnen(a, e, jetzt) for a in tafeln},
     }
 
 
 def abgleich(api, pfad, tage):
-    alt, anzeigen = register_lesen(pfad)
+    alt, anzeigen, tafeln = register_lesen(pfad)
     da, heute, neu = {x["kennung"] for x in alt if x["kennung"]}, datetime.now(ZONE).date(), []
     for a in api.get_activities_by_date((heute - timedelta(days=tage)).isoformat(), heute.isoformat()):
         if f"garmin:akt:{a['activityId']}" not in da:
@@ -567,7 +603,7 @@ def abgleich(api, pfad, tage):
     garmin = [x["zeit"] for x in gesamt if x["quelle"] == "garmin" and x["art"] in ("lauf", "aktivitaet")]
     loeschen = {x["id"] for x in gesamt if x["art"] == "lauf" and x["quelle"] == "iphone" and any(abs(x["zeit"] - z) < NAH_MS for z in garmin)}
     jetzt = int(datetime.now(timezone.utc).timestamp() * 1000)
-    k = kennzahlen([x for x in gesamt if x["id"] not in loeschen], anzeigen, versuche("prognose", lambda: prognosen(api)), jetzt)
+    k = kennzahlen([x for x in gesamt if x["id"] not in loeschen], anzeigen, tafeln, versuche("prognose", lambda: prognosen(api)), jetzt)
     k["lauf"]["naechster"] = versuche("naechster", lambda: naechster(api, heute + timedelta(days=1 if any(tag_von(x["zeit"]) == heute for x in gesamt if x["art"] == "lauf") else 0)))
     return {"eintraege": eintraege, "loeschen": sorted(loeschen), "kennzahlen": k}
 

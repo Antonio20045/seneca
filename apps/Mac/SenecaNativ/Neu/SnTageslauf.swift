@@ -59,16 +59,8 @@ enum HeuteBild {
                         }
                     case "chat-echt":
                         SnChatBild(stand: s, agent: env["SENECA_AGENT"] ?? Hauptagent.id, frageId: env["SENECA_FRAGE"], strom: env["SENECA_STROM"])
-                    case "statistik":
-                        if let d = HeuteTafelLogik.beispielStatistik(env["SENECA_STATISTIK"]) {
-                            SnStatistikTafel(daten: d, stand: Date().timeIntervalSince1970 * 1000, bereich: StatBereich.allCases.first { "\($0)" == env["SENECA_STAT_BEREICH"] },
-                                             zeitraum: StatZeitraum(rawValue: env["SENECA_STAT_ZEITRAUM"] ?? "") ?? .woche)
-                        }
-                        SnGeruestBild(stand: s, aktiv: .statistik, dock: false)
                     case "tafeln":
-                        SnTafelnInhalt(sicht: SnTafelnProbe.sicht(env), verbunden: env["SENECA_TAFEL_GETRENNT"] == nil, getrenntSeit: env["SENECA_TAFEL_GETRENNT"].flatMap(Double.init).map { Date(timeIntervalSince1970: $0) }, angesehen: { _ in }) {
-                            if let d = HeuteTafelLogik.beispielStatistik(env["SENECA_STATISTIK"]) { SnStatistikTafel(daten: d, stand: Date().timeIntervalSince1970 * 1000) }
-                        }
+                        SnTafelnInhalt(sicht: SnTafelnProbe.sicht(env), verbunden: env["SENECA_TAFEL_GETRENNT"] == nil, getrenntSeit: env["SENECA_TAFEL_GETRENNT"].flatMap(Double.init).map { Date(timeIntervalSince1970: $0) }, angesehen: { _ in })
                         SnGeruestBild(stand: s, aktiv: .statistik, dock: false)
                     case "buendel":
                         SnBuendelTafel(stand: s, handle: { _, _, _ in }, pause: {})
@@ -123,12 +115,10 @@ enum HeuteBild {
             let host = NSHostingView(rootView: seite)
             fenster.contentView = host
             for _ in 0..<50 { try? await Task.sleep(for: .milliseconds(50)); host.layoutSubtreeIfNeeded(); CATransaction.flush() }
-            if let ablauf = env["SENECA_TAFEL_ABLAUF"] { await SnTafelnProbe.ablauf(host, ablauf) }
-            if let ablauf = env["SENECA_STAT_ABLAUF"] { await SnStatistikProbe.ablauf(host, ablauf) }
+            if let ablauf = env["SENECA_TAFEL_ABLAUF"] { await SnTafelnProbe.ablauf(host, ablauf, anzahl: SnTafelnProbe.sicht(env)?.tafeln.count ?? 1) }
             if let ablauf = env["SENECA_HEUTE_ABLAUF"] { await SnBedienProbe.heute(host, ablauf) }
             if let ablauf = env["SENECA_KACHEL_ABLAUF"] { await SnBedienProbe.kachel(host, ablauf) }
             if let ablauf = env["SENECA_MEETING_ABLAUF"] { await SnBedienProbe.meeting(host, ablauf) }
-            if let ablauf = env["SENECA_ZURUECK_ABLAUF"] { await SnBedienProbe.ablauf(host, ablauf) }
             if let ablauf = env["SENECA_ABNAHME"] { await SnBedienProbe.abnahme(host, ablauf); exit(0) }
             if let mess = env["SENECA_MESS"] { await SnChatMessung.laufe(host, mess, dauer: env["SENECA_FILM_DAUER"].flatMap(Double.init) ?? 20) }
             if let film = env["SENECA_FILM"], let dauer = env["SENECA_FILM_DAUER"].flatMap(Double.init) {
