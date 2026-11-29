@@ -111,6 +111,7 @@ const ARTEN: Record<string, (db: Register, h: Handlung) => string> = {
   "termin.zuruecklegen": (db, h) => (wertSetzen(db, `zurueckgelegt:${h.ziel}`, "ja", h.geraet), terminVerschieben(db, h.kennung, String(h.ziel), h.wert as Wert)),
   "vorschlag.anders": (db, h) => (wertSetzen(db, `vorschlag:zeit:${h.ziel}`, String(Number((h.wert as Wert)?.start)), h.geraet), antwort(db, { ...h, wert: { wahl: "ja" } })),
   "kalender.lassen": setze((h) => `kalender:lassen:${h.ziel}`),
+  "projekt.abhaken": setze((h) => `haken:${h.ziel}`),
   "geraet.aktivitaet": (db, h) => setze(() => "aktivitaet")(db, h) && setze(() => "uhr:starten", () => regelMs("uhr_starten_min"))(db, h),
   koerper: (db, h) => {
     const w = h.wert as Wert;

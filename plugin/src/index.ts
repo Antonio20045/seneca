@@ -70,13 +70,10 @@ const WERKZEUGE: [string, string, TSchema, Ausfuehren][] = [
     (db, k, { grund, lage, zusatz, rueckfragen, haengt, ...p }) => p.art === "antwort" ? werkzeugAntwort(db, k.sitzung, String(p.frage_id), String(p.antwort), p.nachricht_kennung as string | undefined)
       : p.art === "zurueckziehen" ? fragenZurueckziehen(db, String(p.frage_id), k.agent, String(p.text))
       : { frage_id: werkzeugFrage(db, k.sitzung, { ...(p as unknown as NeueFrage), art: String(p.fragenart ?? "auswahl"), von: k.agent, mehr: { grund, lage, zusatz, rueckfragen, haengt } }) }],
-  ["seneca_projekt", "Projekt fortschreiben: Untertitel, worum es geht (ein Satz für Antonio), Stand in einem Satz, Phasen (fertig, jetzt, offen), Start (ms), nach (wartet auf Projekt), ruht (Grund).",
-    Type.Object({ name: S, untertitel: O(S), worum: O(S), satz: O(S), phasen: O(Type.Array(Type.Object({ name: S, zustand: S }))), start: O(Z), nach: O(S), ruht: O(S) }),
-    (db, k, p) => {
-      const { name, ...rest } = p;
-      if (!wert(db, `projekt:${name}`) && rest.worum) statistikAnlass(db, k.agent, { art: "ziel", thema: `projekt ${name}`, satz: String(rest.worum) });
-      return { ok: wertSetzen(db, `projekt:${name}`, JSON.stringify(rest), k.agent) > 0 };
-    }],
+  ["seneca_projekt", "Projekt fortschreiben (nur die Felder, die du schickst, ändern sich): Untertitel, worum es geht (ein Satz für Antonio), Stand in einem Satz, Start (ms), nach (wartet auf Projekt), ruht (Grund). Phasen sind die Meilensteine (zustand fertig, jetzt, offen; ziel: ein Satz; bis: Datum in ms) mit den konkreten Einheiten als eintraege: titel, wann (Beginn in ms), dauer_min, art (lauf, kraft, mobilitaet, frei), details (kurz, z. B. Sätze und Wiederholungen), termin_id (uid des Kalendertermins). Schick die ganze Liste der Phasen mit allen Einträgen, sie ersetzt die alte. Erledigt setzt Seneca selbst, nie du: ein Lauf oder eine Aktivität am selben Tag oder Antonios Haken.",
+    Type.Object({ name: S, untertitel: O(S), worum: O(S), satz: O(S), phasen: O(Type.Array(Type.Object({ name: S, zustand: S, ziel: O(S), bis: O(Z), eintraege: O(Type.Array(Type.Object({ titel: S, wann: Z, dauer_min: O(Z), art: O(S), details: O(S), termin_id: O(S) }))) }))), start: O(Z), nach: O(S), ruht: O(S) }),
+    (db, k, { name, ...rest }) => ((alt) => (!alt && rest.worum && statistikAnlass(db, k.agent, { art: "ziel", thema: `projekt ${name}`, satz: String(rest.worum) }),
+      { ok: wertSetzen(db, `projekt:${name}`, JSON.stringify({ ...JSON.parse(alt?.wert ?? "{}"), ...rest }), k.agent) > 0 }))(wert(db, `projekt:${name}`))],
   ["seneca_lernen", "Korrektur von Antonio an genau einem Ort lernen: skill, profil, sperre oder fakt.",
     Type.Object({ nachricht_kennung: O(S), wortlaut: S, ort: S, ziel: S, kern: S, wiederholung_von: O(Z),
       aenderung: Type.Object({ skill: O(S), alt: O(S), neu: O(S), schluessel: O(S), wert: O(S) }) }),

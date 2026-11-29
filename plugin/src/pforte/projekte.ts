@@ -1,10 +1,11 @@
-import { aktiveLaeufe, auftraege, fragen, werte } from "../register/lesen.ts";
+import { aktiveLaeufe, auftraege, eintraegeSeit, fragen, kalenderTag, wert, werte } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { lebensbereich, regelMs } from "../regeln.ts";
 import { anzeigeName } from "../team.ts";
 import { ZAHLWORT } from "./heute.ts";
 
-type Phase = { name: string; zustand: "fertig" | "jetzt" | "offen" };
+type Phase = { name: string; zustand: "fertig" | "jetzt" | "offen"; eintraege?: { titel: string; wann: number; art?: string }[] };
+const mitErledigt = (db: Register, name: string, phasen: Phase[]): Phase[] => ((getan) => phasen.map((ph) => ({ ...ph, eintraege: ph.eintraege?.map((e) => ((id) => ({ ...e, id, erledigt: wert(db, `haken:${id}`)?.wert === "ja" || (e.art === "lauf" ? ["lauf"] : e.art === "kraft" ? ["satz", "training"] : ["aktivitaet"]).some((a) => getan.has(`${a}|${kalenderTag(e.wann)}`)) }))(`${name}|${e.wann}|${e.titel}`)) })))(new Set(eintraegeSeit(db, Math.min(...phasen.flatMap((ph) => (ph.eintraege ?? []).map((e) => e.wann))) - regelMs("ein_tag_tage")).map((x) => `${x.art}|${kalenderTag(Number(x.zeit))}`)));
 type Projekt = { untertitel?: string; worum?: string; satz?: string; phasen?: Phase[]; start?: number; ruht?: string | boolean; nach?: string; bereich?: string };
 
 export function blaetter(db: Register, jetzt: number) {
@@ -26,7 +27,7 @@ export function projekte(db: Register, fokus: boolean, bl: ReturnType<typeof bla
   const liste = [...new Set([...reg.keys(), ...bl.map((a) => a.projekt).filter((p): p is string => !!p)])].filter((n) => !reg.get(n)?.ruht).map((name) => {
     const p = reg.get(name) ?? {}, mine = bl.filter((a) => a.projekt === name);
     const zustand = mine.some((a) => a.auf_dich) ? "braucht" : mine.some((a) => a.lauf) ? "laeuft" : "wartet";
-    return { name, bereich: lebensbereich(`${name} ${p.untertitel ?? ""} ${p.worum ?? ""}`, p.bereich), untertitel: p.untertitel ?? null, worum: p.worum ?? null, satz: p.satz ?? null, phasen: p.phasen ?? [], zustand, start: p.start ?? null };
+    return { name, bereich: lebensbereich(`${name} ${p.untertitel ?? ""} ${p.worum ?? ""}`, p.bereich), untertitel: p.untertitel ?? null, worum: p.worum ?? null, satz: p.satz ?? null, phasen: mitErledigt(db, name, p.phasen ?? []), zustand, start: p.start ?? null };
   }).sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity) || a.name.localeCompare(b.name, "de"));
   const n = liste.filter((p) => p.zustand === "braucht").length;
   const wort = n === 1 ? "Eins braucht" : `${(ZAHLWORT[n] ?? String(n)).replace(/^./, (c) => c.toUpperCase())} brauchen`;
