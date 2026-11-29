@@ -77,17 +77,17 @@ function bericht(db: Register, auftrag: string) {
 }
 
 function team(db: Register, jetzt: number) {
-  const laeufe = aktiveLaeufe(db);
+  const laeufe = aktiveLaeufe(db), bei = [...werte(db, "antwortet:agent:")];
   const tagBeginn = letzteUhrzeit(regelText("tag_grenze"), jetzt);
   return mitarbeiter().map((name) => {
     const l = laeufe.find((x) => x.mitarbeiter === name);
     const r = wert(db, `ruht:${name}`);
-    const ruht = r?.wert === "ja" && (r.gueltig_bis ?? Infinity) > jetzt;
+    const ruht = r?.wert === "ja" && (r.gueltig_bis ?? Infinity) > jetzt, antwort = bei.filter(([k, v]) => k.startsWith(`antwortet:agent:${name}:`) && Number(v) > jetzt - regelMs("antwortet_max_min")).map(([, v]) => Number(v)).sort((a, b) => a - b)[0];
     const zuletzt = l ? undefined : beendeteLaeufe(db, name, tagBeginn)[0];
     const teil = l && ereignisse(db, { art: "befund", auftrag_id: String(l.auftrag_id) }).find((e) => JSON.parse(String(e.daten)).art === "teilergebnis");
     const pruef = l && kinder(db, String(l.auftrag_id)).filter((k) => k.arbeitsart === "pruefen" && k.zustand === "erledigt").sort((x, y) => Number(y.geaendert) - Number(x.geaendert))[0];
     const urteil = JSON.parse(String(pruef?.ergebnis ?? "{}"));
-    return { name, zustand: l ? (l.zustand === "haengt" ? "hängt" : "arbeitet") : ruht ? "ruht" : "frei", satz: l?.letzter_schritt ?? null, seit: l?.gestartet ?? null, ort: l?.ort ?? null,
+    return { name, zustand: l ? (l.zustand === "haengt" ? "hängt" : "arbeitet") : antwort ? "arbeitet" : ruht ? "ruht" : "frei", satz: l?.letzter_schritt ?? (antwort ? "arbeitet an deiner Anfrage" : null), seit: l?.gestartet ?? antwort ?? null, ort: l?.ort ?? null,
       projekt: l ? projektVon(db, l.auftrag_id) : null, rest_min: l ? restMin(db, l, jetzt) : null,
       zuletzt: zuletzt ? { satz: getan(db, zuletzt), um: zuletzt.beendet_um, art: zuletzt.arbeitsart } : null, auftrag_id: l?.auftrag_id ?? null, titel: l ? hole(db, "auftrag", String(l.auftrag_id))?.titel ?? null : null,
       schritte: l ? ereignisse(db, { art: "lauf.schritt", auftrag_id: String(l.auftrag_id), seit: Number(l.gestartet), grenze: regelZahl("team_schritte") }).reverse().map((e) => ({ um: e.zeit, satz: e.satz })) : [],

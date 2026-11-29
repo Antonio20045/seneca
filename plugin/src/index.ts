@@ -30,7 +30,7 @@ import { aufAntoniosWort, handeln, nurAntonioTodo } from "./zugang/handeln.ts";
 import { mitarbeiterVerwalten, type Eingabe } from "./mitarbeiter/verwalten.ts";
 import { eintraegeSeit, ereignisse, revision, termineAm, todos, uhr, wert } from "./register/lesen.ts";
 import { oeffne, type Register } from "./register/schema.ts";
-import { gespraechAnzeigeSetzen, gespraechAnzeigen, imGespraech } from "./pforte/gespraech.ts";
+import { antwortet, gespraechAnzeigeSetzen, gespraechAnzeigen, imGespraech } from "./pforte/gespraech.ts";
 import { buch, jahr, lauf, monat, tag, uebung, woche } from "./quellen/statistik.ts";
 import { anzeigeSetzen, eintragAendern, eintragSetzen, ereignis, todoSetzen, wertSetzen, type NeueFrage, type TodoAktion } from "./register/schreiben.ts";
 import { lebensbereich, letzteUhrzeit, naechsteUhrzeit, regelMs, regelText, regelZahl, sekundenAusMs } from "./regeln.ts";
@@ -176,7 +176,7 @@ export default {
 
     api.on("before_prompt_build", (event, ctx) => {
       const sitzung = ctx.sessionKey ?? "";
-      merkeNachricht(sitzung, event.messages);
+      merkeNachricht(sitzung, event.messages); antwortet(db, sitzung, true);
       const text = kontext(db, sitzung, skillLeser);
       return text ? { prependContext: text } : undefined;
     });
@@ -187,9 +187,9 @@ export default {
       const dollar = nutzung.some((u) => u.cost?.total !== undefined) ? summe((u) => u.cost?.total) : undefined;
       const tokens = { ein: summe((u) => (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0)), aus: summe((u) => u.output), cent: dollar === undefined ? undefined : Math.round(dollar * 100) };
       agentEnde(db, ctx.sessionKey ?? "", `${event.error ?? ""}${JSON.stringify(event.messages.at(-1) ?? "")}`, tokens);
-      unteragentEnde(db, ctx.sessionKey ?? "", tokens);
+      unteragentEnde(db, ctx.sessionKey ?? "", tokens); antwortet(db, ctx.sessionKey ?? "", false);
     });
-    api.on("run_stopped", (event) => event.sessions.forEach((s) => laufGestoppt(db, s.sessionKey)));
+    api.on("run_stopped", (event) => event.sessions.forEach((s) => { laufGestoppt(db, s.sessionKey); antwortet(db, s.sessionKey, false); }));
     api.on("subagent_spawned", (event, ctx) => unteragentMerken(db, event.childSessionKey, { an: event.agentId, modus: event.mode, lauf: event.runId, modell: event.resolvedModel ?? null }, ctx.requesterSessionKey ?? ""));
 
     api.on("before_tool_call", (event, ctx) => pruefeAufruf(db, { werkzeug: event.toolName, params: event.params, sitzung: ctx.sessionKey ?? "", agent: ctx.agentId ?? "", aufrufId: event.toolCallId, ruhe: () => ruhe(db, uhr.jetzt()) }, nachrichtVon(ctx.sessionKey ?? "")));

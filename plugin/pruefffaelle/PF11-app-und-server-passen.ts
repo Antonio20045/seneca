@@ -54,3 +54,8 @@ test("PF11 Trainer liest Körperdaten: was die App aus Health meldet, steht in s
   assert.deepEqual([sicht.alter, sicht.groesse_cm, sicht.gewicht_kg.kg, sicht.laeufe_gesamt, sicht.erster_lauf, sicht.summe_km], [40, 182, 84.5, 2, "2025-10-25", 15]);
   assert.deepEqual([sicht.letzte_laeufe[0].datum, sicht.pro_monat["2026-11"]], ["2026-11-28", { laeufe: 1, km: 5 }]);
 });
+
+test("PF11 Antwortet ein Mitarbeiter im Gespräch oder im Hintergrund, steht er im Stand als arbeitend, bis das Ende kommt", () => {
+  const p = ladePlugin(), z = () => (p.methode("seneca.stand", { geraet: "iphone" }) as { team: { id: string; zustand: string }[] }).team.find((t) => t.id === "trainer")?.zustand, s = (k: string) => `agent:trainer:${k}`;
+  p.kontext(s("main")); p.kontext(s("subagent:x")); p.ende(s("main")); const mitHintergrund = z(); p.ende(s("subagent:x")); assert.deepEqual([mitHintergrund, z()], ["arbeitet", "frei"]);
+});

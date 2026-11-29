@@ -1,14 +1,15 @@
-import { anzeigen, wert } from "../register/lesen.ts";
+import { anzeigen, uhr, wert } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { anzeigeEntfernen, anzeigeSetzen } from "../register/schreiben.ts";
-import { regelZahl } from "../regeln.ts";
-import { anzeigeName } from "../team.ts";
+import { anzeigeEntfernen, anzeigeSetzen, wertSetzen } from "../register/schreiben.ts";
+import { regelMs, regelZahl } from "../regeln.ts";
+import { anzeigeName, mitarbeiter } from "../team.ts";
 
 const PRUEFE: Record<string, (w: Record<string, unknown>, db: Register) => unknown> = {
   kennzahl: (w) => w.wert != null,
   tabelle: (w) => Array.isArray(w.spalten) && Array.isArray(w.zeilen),
   verweis: (w, db) => statistiken(db).some((s) => s.id === w.statistik),
 };
+export const antwortet = (db: Register, sitzung: string, ja: boolean): void => { const [, wer] = sitzung.split(":"), k = `antwortet:${sitzung}`; if (mitarbeiter().includes(wer) && !sitzung.includes(":lauf-") && (Number(wert(db, k)?.wert) > uhr.jetzt() - regelMs("antwortet_max_min")) !== ja) wertSetzen(db, k, ja ? String(uhr.jetzt()) : "0", wer); };
 const statistiken = (db: Register): { id: string }[] => JSON.parse(wert(db, "statistik:kennzahlen")?.wert ?? "null")?.statistiken ?? [];
 const projektVon = (sitzung: string) => `gespraech:${sitzung}`;
 
