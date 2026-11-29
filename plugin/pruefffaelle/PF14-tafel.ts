@@ -123,6 +123,8 @@ test("PF14 Statistik aus eintraege: Zahlen und Verlauf rechnet garmin.py aus den
     [[zahl("x", "lauf.gibtsnicht")], {}, /Messgröße lauf.gibtsnicht/],
     [[zahl("x", "puls.km")], {}, /Messgröße puls.km/],
     [[zahl("x", "lauf.km", { rechnung: "median" })], {}, /rechnung ist/],
+    [[zahl("x", "lauf.km", { filter: { tage: 7 } })], {}, /trifft in den Einträgen nie/],
+    [[zahl("x", "kraft.tage", { rechnung: "anzahl" })], {}, /braucht die rechnung tage/],
     [[zahl("x", "lauf.km", { ziel: "tempo" })], {}, /ziel ist eine Zahl oder/],
     [[{ titel: "x", quelle: "auftraege" }], { art: "verlauf", quelle: "eintraege" }, /braucht Zahlen aus eintraege/],
     [[zahl("x", "lauf.km")], { art: "liste", quelle: "eintraege" }, /nimmt die Quelle eintraege nicht/],

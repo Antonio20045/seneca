@@ -80,7 +80,9 @@ function eintrag(db: Register, o: Record<string, unknown>, id: string | undefine
   if (!feld || !roh.length || !(ABGELEITET.includes(feld) || roh.some((w) => feld in w))) throw new Error(`Die Messgröße ${String(o.metrik)} gibt es in den Einträgen nicht (art.feld, zum Beispiel lauf.km, kraft.tage, nacht.gesamt_h).`);
   if (!RECHNUNGEN.includes(rechnung)) throw new Error(`rechnung ist ${RECHNUNGEN.join(", ")}.`);
   if (o.format !== undefined && o.format !== "stunden") throw new Error("format ist stunden oder fehlt.");
-  nur(filter, Object.keys(filter as object), "Der Filter von eintraege");
+  if (feld === "tage" && rechnung !== "tage") throw new Error("Die Messgröße kraft.tage braucht die rechnung tage.");
+  const treffer = Object.entries(nur(filter, Object.keys(filter as object), "Der Filter von eintraege")).every(([k, v]) => roh.some((w) => String(w[k]) === String(v)));
+  if (!treffer) throw new Error("Der Filter von eintraege trifft in den Einträgen nie; er nennt Felder der Messgröße (zum Beispiel u: Kniebeuge), nie einen Zeitraum, die Woche ist fest.");
   const k = JSON.parse(wert(db, "statistik:kennzahlen")?.wert ?? "null") as { stand?: number; tafeln?: Record<string, Reihe12[]> } | null, r = id ? k?.tafeln?.[id]?.[i] : null;
   if (r?.fehler) throw new Error(`Die Messgröße ${String(o.metrik)} ließ sich nicht rechnen.`);
   const frisch = r && k?.stand ? k.stand : null, w = r?.wert ?? null, n = rechnung === "tage" ? w : r?.n ?? null;
