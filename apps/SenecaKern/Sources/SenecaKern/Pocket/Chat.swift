@@ -335,7 +335,7 @@ enum ChatLogic {
         "toolsearch": "Seneca denkt nach …", "sessions_list": "Seneca schaut, wer gerade woran arbeitet …",
         "seneca_auftrag": "Seneca kümmert sich um den Auftrag …", "seneca_fortschreiben": "Seneca hält den Stand fest …",
         "seneca_frage": "Seneca bereitet eine Frage an dich vor …", "seneca_projekt": "Seneca schreibt das Projekt fort …",
-        "seneca_lernen": "Seneca merkt sich deine Korrektur …", "seneca_einstellen": "Seneca stellt etwas ein …",
+        "seneca_einstellen": "Seneca stellt etwas ein …",
         "seneca_anzeige": "Seneca baut eine Ansicht …", "seneca_todo": "Seneca kümmert sich um die To-dos …",
         "seneca_eintrag": "Seneca trägt etwas ein …", "seneca_kalender": "Seneca schaut in den Kalender …",
     ]

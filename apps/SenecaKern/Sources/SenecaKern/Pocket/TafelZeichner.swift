@@ -86,8 +86,7 @@ struct TafelZeichner: View {
     }
 
     private func nach(_ z: TafelZahl) -> String? {
-        let e = z.einheit.map { " \($0)" } ?? ""
-        if let ziel = z.ziel { return "von \(TafelLogik.zahlText(ziel))\(e)" }
+        if let ziel = z.ziel { return TafelLogik.zielText(ziel, z.einheit) }
         return z.einheit
     }
 
@@ -106,9 +105,11 @@ struct TafelZeichner: View {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     TafelZeichen(art: TafelZeichenArt(rawValue: z.zeichen) ?? .naechstes)
                     Text(z.wer ?? "").font(schrift(TafelGroesse.klein)).foregroundStyle(TafelFarbe.zweit).frame(width: 112, alignment: .leading)
-                    Text(z.titel).font(schrift(TafelGroesse.mittel)).foregroundStyle(z.zeichen == "fertig" || z.zeichen == "naechstes" ? TafelFarbe.leise : Color.white)
-                        .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-                    if let s = z.seit { Text(kurz(s)).font(schrift(TafelGroesse.klein)).foregroundStyle(TafelFarbe.zweit).padding(.leading, 16) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(z.titel).font(schrift(TafelGroesse.mittel)).foregroundStyle(z.zeichen == "fertig" || z.zeichen == "naechstes" ? TafelFarbe.leise : Color.white).fixedSize(horizontal: false, vertical: true)
+                        if let g = z.grund { Text(g).font(schrift(TafelGroesse.klein)).foregroundStyle(TafelFarbe.leise).lineLimit(1) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.vertical, 6)
             }

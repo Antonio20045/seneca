@@ -26,6 +26,7 @@ struct TafelZeile: Decodable, Equatable, Identifiable {
     var projekt: String?
     var zeichen: String
     var seit: Double?
+    var grund: String?
 }
 
 struct TafelSchritt: Decodable, Equatable, Identifiable {
@@ -148,6 +149,11 @@ enum TafelLogik {
         var worte: [String] = []
         for q in alt { if let w = q.quelle.map({ quellWort[$0] ?? "\($0.capitalized) hängt" }), !worte.contains(w) { worte.append(w) } }
         return "Zahlen von \(HeuteTafelLogik.uhr(aelteste)), \(worte.first ?? "eine Quelle hängt")"
+    }
+
+    static func zielText(_ ziel: Double, _ einheit: String?) -> String {
+        let e = ziel == 1 ? einheit : einheit?.split(separator: " ").map { w in w.count > 3 && (w.hasSuffix("e") || w.hasSuffix("er") || w.hasSuffix("el")) ? "\(w)n" : String(w) }.joined(separator: " ")
+        return "von \(zahlText(ziel))" + (e.map { " \($0)" } ?? "")
     }
 
     static func zahlText(_ w: Double) -> String {

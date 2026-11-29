@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { faelligeAuftraegeJob } from "../src/arbeitsdienst/jobs.ts";
-import { fragen, geltendeEintraege, hole } from "../src/register/lesen.ts";
+import { auftraege, fragen, geltendeEintraege, hole } from "../src/register/lesen.ts";
 import { nachleseJob, ueberUnteragent } from "../src/lernen/nachlese.ts";
 import { wertSetzen } from "../src/register/schreiben.ts";
 import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
@@ -54,4 +54,27 @@ test("PF13 Antonio entscheidet im Gespräch: Eintrag ohne Werkzeugaufruf, Fragen
   assert.match(p.kontext(p.starts[0].sessionKey) ?? "", /Was gilt[\s\S]*Brücken/);
   assert.equal(geltendeEintraege(p.db, "engineer", 5).length, 0);
   zurueck();
+});
+
+test("PF13 Korrektur, die sich technisch sperren lässt, wird genau ein Auftrag an Engineering; eine neue ersetzt die alte samt Auftrag", async () => {
+  const p = ladePlugin();
+  um("10:00");
+  nurWach(p.db, "produkt");
+  const sage = async (kennung: string, text: string, eintrag: object) => {
+    p.nachricht("agent:produkt:sitzung-x", kennung, text);
+    p.llm.antworten.push(JSON.stringify({ eintraege: [eintrag] }));
+    p.haken("agent_end", { messages: [{ role: "assistant", content: "Verstanden." }], success: true }, { sessionKey: "agent:produkt:sitzung-x" });
+    await nachleseJob(p.db, ueberUnteragent(p.unteragent as never));
+  };
+  const sperren = () => auftraege(p.db, ["bereit"]).filter((a) => String(a.titel).startsWith("Sperre:"));
+  const wort = "Trag nie wieder selbst Termine ein, das macht nur Seneca.";
+  await sage("m-1", wort, { art: "korrektur", wortlaut: wort, kern: "Termine trägt nur Seneca ein.", sperrbar: true });
+  const [erste] = geltendeEintraege(p.db, "produkt", 5), a = sperren();
+  assert.deepEqual(a.map((x) => [x.verantwortlich, x.wortlaut_quelle, x.auftraggeber]), [["engineer", `eintrag:${erste.nr}`, "antonio"]]);
+  await sage("m-2", wort, { art: "korrektur", wortlaut: wort, kern: "Termine trägt nur Seneca ein.", sperrbar: true });
+  assert.equal(sperren().length, 1, "dieselbe Korrektur gibt keinen zweiten Auftrag");
+  await sage("m-3", "Eine Vorliebe: kurze Antworten bitte.", { art: "vorliebe", wortlaut: "kurze Antworten bitte", kern: "Antworten kurz.", sperrbar: true });
+  assert.equal(sperren().length, 1, "eine Vorliebe wird nie gesperrt");
+  await sage("m-4", "Doch, Termine darfst du wieder selbst eintragen.", { art: "korrektur", wortlaut: "Termine darfst du wieder selbst eintragen", kern: "Termine trägt auch der Mitarbeiter ein.", ersetzt: Number(erste.nr) });
+  assert.deepEqual([geltendeEintraege(p.db, "produkt", 5).length, hole(p.db, "auftrag", String(a[0].id)).zustand, sperren().length], [2, "verworfen", 0]);
 });

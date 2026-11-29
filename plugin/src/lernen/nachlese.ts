@@ -3,9 +3,9 @@ import { join } from "node:path";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import { auftraege, ereignisse, fragen, geltendeEintraege, offeneNachlesen, uhr, wert } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { befund, entscheidungFesthalten, ereignis } from "../register/schreiben.ts";
+import { auftragAnlegen, befund, entscheidungFesthalten, ereignis, uebergang } from "../register/schreiben.ts";
 import { regelMs, regelText, regelZahl } from "../regeln.ts";
-import { mitarbeiter } from "../team.ts";
+import { mandat, mitarbeiter } from "../team.ts";
 
 export type Modell = (system: string, text: string) => Promise<string>;
 export const ueberUnteragent = (sub: OpenClawPluginApi["runtime"]["subagent"]): Modell => async (system, prompt) => {
@@ -20,9 +20,9 @@ export const ueberUnteragent = (sub: OpenClawPluginApi["runtime"]["subagent"]): 
     await sub.deleteSession({ sessionKey }).catch(() => undefined);
   }
 };
-const AUFTRAG = "Du liest ein Gespräch zwischen Antonio und seinem Mitarbeiter nach und hältst fest, was gilt. Heraus kommen null bis drei Einträge, nur wenn Antonio etwas entscheidet (entscheidung), eine Vorliebe nennt (vorliebe), etwas korrigiert (korrektur; auch Ärger wie „das habe ich schon gesagt“: dann als regel, was künftig anders läuft) oder eine dauerhafte Regel setzt (regel). Fragen, Smalltalk, Dank und bloße Zustimmung sind keine Einträge. Jeder Eintrag: art, wortlaut (Antonios Worte, unverändert aus seinem Satz), kern (ein Satz in Alltagssprache, was gilt), fuer (Mitarbeiter oder alle, sonst weglassen), bezug (Liste: nur Kennungen aus den offenen Dingen, die diese Entscheidung erledigt oder stoppt, dazu thema:<Wort>), ersetzt (Nummer eines geltenden Eintrags zum selben Thema, den der neue überholt). Steht dieselbe Entscheidung schon unter den geltenden Einträgen, gib sie nicht noch einmal aus. Antworte nur mit JSON {\"eintraege\":[...]}.";
+const AUFTRAG = "Du liest ein Gespräch zwischen Antonio und seinem Mitarbeiter nach und hältst fest, was gilt. Heraus kommen null bis drei Einträge, nur wenn Antonio etwas entscheidet (entscheidung), eine Vorliebe nennt (vorliebe), etwas korrigiert (korrektur; auch Ärger wie „das habe ich schon gesagt“: dann als regel, was künftig anders läuft) oder eine dauerhafte Regel setzt (regel). Fragen, Smalltalk, Dank und bloße Zustimmung sind keine Einträge. Jeder Eintrag: art, wortlaut (Antonios Worte, unverändert aus seinem Satz), kern (ein Satz in Alltagssprache, was gilt), fuer (Mitarbeiter oder alle, sonst weglassen), bezug (Liste: nur Kennungen aus den offenen Dingen, die diese Entscheidung erledigt oder stoppt, dazu thema:<Wort>), ersetzt (Nummer eines geltenden Eintrags zum selben Thema, den der neue überholt oder dem er widerspricht), sperrbar (true nur bei korrektur oder regel, die sich technisch erzwingen lässt, etwa als Sperre im Ausgang oder bei den Werkzeugen; nicht bei Ton, Stil oder Geschmack). Steht dieselbe Entscheidung schon unter den geltenden Einträgen, gib sie nicht noch einmal aus. Antworte nur mit JSON {\"eintraege\":[...]}.";
 const SPERRE = "Prüfe, ob die neue Frage einem geltenden Eintrag Antonios widerspricht oder wiederholt, was er schon entschieden hat. Antworte nur mit der Nummer des Eintrags, sonst mit 0.";
-type Roh = { art?: string; wortlaut?: string; kern?: string; fuer?: string; bezug?: string[]; ersetzt?: number };
+type Roh = { art?: string; wortlaut?: string; kern?: string; fuer?: string; bezug?: string[]; ersetzt?: number; sperrbar?: boolean };
 
 const text = (m: unknown): string => { const c = (m as { content?: string | { text?: string }[] } | undefined)?.content; return typeof c === "string" ? c : (c ?? []).map((b) => b.text ?? "").join(""); };
 const gilt = (db: Register, wer: string) => geltendeEintraege(db, wer, regelZahl("kontext_gilt"));
@@ -32,6 +32,15 @@ function offen(db: Register, wer: string): { zeilen: string[]; erlaubt: Set<stri
   const zeilen = [...fragen(db, "offen").filter((f) => f.von === wer).map((f) => `frage:${f.id} „${f.text}“`), ...auftraege(db, ["bereit", "laeuft", "wartet", "wartet_auf_abnahme", "geparkt"]).filter((a) => a.verantwortlich === wer).map((a) => `auftrag:${a.id} „${a.titel}“`),
     ...pakete.filter((b) => b.zustand !== "fertig").map((b) => `paket:${b.issue} ${b.titel ?? ""}`)];
   return { zeilen, erlaubt: new Set(zeilen.map((z) => z.split(" ")[0])) };
+}
+
+function sperreAnEngineering(db: Register, nr: number, kern: string, wortlaut: string, ersetzt: number | undefined, anlegen: boolean): void {
+  const offen = auftraege(db, ["bereit", "laeuft", "wartet", "wartet_auf_abnahme", "geparkt"]), an = regelText("bausystem"), titel = `Sperre: ${kern}`.slice(0, regelZahl("titel_zeichen"));
+  const alt = offen.find((a) => a.wortlaut_quelle === `eintrag:${ersetzt}` && a.zustand === "bereit");
+  if (alt) uebergang(db, "auftrag", String(alt.id), "verworfen", `Eintrag ${nr} ersetzt Eintrag ${ersetzt}`);
+  if (!anlegen || offen.some((a) => a !== alt && a.titel === titel && a.verantwortlich === an)) return;
+  auftragAnlegen(db, { art: "eigener", quelle: "du", wortlaut, wortlaut_quelle: `eintrag:${nr}`, titel, ziel: `Die Regel „${kern}“ (Eintrag ${nr}) ist technisch gesperrt, mit Prüffall`, abnahme: "Prüffall zeigt die Sperre", abnahme_durch: "antonio",
+    pruefer_noetig: true, verantwortlich: an, auftraggeber: "antonio", bereich: mandat(an).bereich[0], arbeitsart: "bauen" }, { eintrag: nr });
 }
 
 function paketHalten(nr: string, grund: string): void {
@@ -61,7 +70,9 @@ async function lesen(db: Register, wer: string, kennung: string, { gesagt, antwo
   for (const r of liste.slice(0, regelZahl("nachlese_max"))) {
     const wortlaut = r.wortlaut && gesagt.includes(r.wortlaut) ? r.wortlaut : gesagt, art = (["entscheidung", "vorliebe", "korrektur", "regel"] as const).find((a) => a === r.art), bezug = (r.bezug ?? []).filter((b) => /^thema:/.test(b) || erlaubt.has(b));
     if (!art || bekannt.some((e) => e.satz === wortlaut || (r.kern && JSON.parse(String(e.daten)).kern === r.kern))) continue;
-    entscheidungFesthalten(db, { wer: team.includes(String(r.fuer)) ? String(r.fuer) : wer, geraet: "gespraech", kennung, wortlaut, art, kern: r.kern, bezug, ersetzt: bekannt.some((e) => Number(e.nr) === r.ersetzt) ? r.ersetzt : undefined });
+    const ersetzt = bekannt.some((e) => Number(e.nr) === r.ersetzt) ? r.ersetzt : undefined;
+    const nr = entscheidungFesthalten(db, { wer: team.includes(String(r.fuer)) ? String(r.fuer) : wer, geraet: "gespraech", kennung, wortlaut, art, kern: r.kern, bezug, ersetzt });
+    sperreAnEngineering(db, nr, r.kern ?? wortlaut, wortlaut, ersetzt, r.sperrbar === true && (art === "korrektur" || art === "regel"));
     for (const b of bezug.filter((x) => x.startsWith("paket:"))) paketHalten(b.slice(6), wortlaut);
   }
 }

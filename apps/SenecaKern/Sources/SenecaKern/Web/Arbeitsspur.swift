@@ -150,7 +150,6 @@ enum Arbeitsspur {
         case "fortschreiben": return "Fortschritt festgehalten"
         case "frage": return "Frage gestellt"
         case "projekt": return "Projekt aktualisiert"
-        case "lernen": return "Etwas dazugelernt"
         case "einstellen": return "Einstellung geändert"
         case "eintrag": return "Eintrag festgehalten"
         default: return "Angaben aktualisiert"

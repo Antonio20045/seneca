@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hole } from "../src/register/lesen.ts";
+import { uebergang } from "../src/register/schreiben.ts";
 import { auftragVonAntonio, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
 
 type Sicht = { jetzt: number; tafeln: { id: string; titel: string; fehler?: string; satz: string; zahlen: { wert: number; frisch: number; alt_s: number }[]; baustein: { art: string; zeilen: { titel: string }[] } }[] };
@@ -36,11 +37,14 @@ test("PF14 gültige Tafel wird angelegt und rechnet frisch mit Alter, ungültige
     const r = await p.werkzeug("seneca_anzeige", "agent:produkt:x", "produkt", { ...tafel("Server-Umbau", mehr), id: gut.anzeige_id });
     assert.match(r.fehler, muster);
   }
+  uebergang(p.db, "auftrag", auftragVonAntonio(p.db, "Zugang klären", { projekt: "Umbau" }), "wartet", "test", { wartet_auf: "Antonios Zugangsdaten", folge: "weiter", naechster_anlass: um("23:00"), letzter_stand: "Zugang fehlt" });
+  const h = await p.werkzeug("seneca_anzeige", "agent:produkt:x", "produkt", { ...tafel("Hält", { baustein: { art: "liste", quelle: "stand", filter: { zeichen: "haelt" } } }) });
+  assert.equal((p.methode("seneca.stand", { sicht: "tafel" }) as { tafeln: { id: string; baustein: { zeilen: { grund: string | null }[] } }[] }).tafeln.find((t) => t.id === h.anzeige_id)?.baustein.zeilen[0].grund, "Wartet auf: Zugangsdaten");
   assert.deepEqual(hole(p.db, "anzeige", gut.anzeige_id), vorher);
   assert.match((await p.werkzeug("seneca_anzeige", "agent:recherche:x", "recherche", { ...tafel("Meine"), id: gut.anzeige_id })).fehler, /gehört Produkt/);
   assert.match((await p.werkzeug("seneca_anzeige", "agent:produkt:x", "produkt", tafel("T".repeat(41)))).fehler, /höchstens 40 Zeichen/);
   s = p.methode("seneca.stand", { sicht: "tafel" }) as Sicht;
-  assert.deepEqual([s.tafeln.length, s.tafeln[0].titel, s.tafeln[0].fehler], [1, "Server-Umbau", undefined]);
+  assert.deepEqual([s.tafeln.length, s.tafeln[0].titel, s.tafeln[0].fehler], [2, "Server-Umbau", undefined]);
 });
 
 test("PF14 höchstens sechs Tafeln, der Anleger nimmt eine weg", async () => {
