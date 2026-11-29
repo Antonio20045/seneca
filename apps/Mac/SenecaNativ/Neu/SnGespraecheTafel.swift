@@ -121,12 +121,13 @@ struct SnGespraechRand: View {
     var agent: String
     var frage: SenecaStand.Frage? = nil
     var zuProjekten: () -> Void
+    @State private var alleArbeit = false
 
     private var mitglied: SenecaStand.Mitglied? { stand?.team?.first { $0.id == agent } }
     private var projekt: SenecaStand.Projekt? { mitglied?.projekt.flatMap { p in stand?.projekte?.liste?.first { $0.name == p } } }
 
     var body: some View {
-        if let s = stand, let f = frage { SnFrageMehrRand(frage: f, stand: s) } else if agent == Hauptagent.id { heute } else if let s = stand { VStack(alignment: .leading, spacing: 30) { arbeit(s); if let p = projekt { projektRand(s, p) } }.frame(width: 252, alignment: .topLeading) }
+        if let s = stand, let f = frage { SnFrageMehrRand(frage: f, stand: s) } else if agent == Hauptagent.id { heute } else if let s = stand { ScrollView(.vertical, showsIndicators: false) { VStack(alignment: .leading, spacing: 30) { arbeit(s); if let p = projekt { projektRand(s, p) } }.frame(width: 252, alignment: .topLeading).padding(.bottom, 60) }.frame(width: 252) }
     }
 
     private func arbeit(_ s: SenecaStand) -> some View {
@@ -134,8 +135,12 @@ struct SnGespraechRand: View {
         return VStack(alignment: .leading, spacing: 2) {
             etikett("Seine Arbeit").padding(.bottom, 6)
             if mine.isEmpty { Text("Gerade nichts.").font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise) }
-            ForEach(mine.prefix(6)) { SnAuftragsZeile(b: $0, jetzt: s.jetzt, ort: "team") }
-            if mine.count > 6 { Text("\(mine.count - 6) weitere").font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).padding(.top, 4) }
+            ForEach(alleArbeit ? mine : Array(mine.prefix(6))) { SnAuftragsZeile(b: $0, jetzt: s.jetzt, ort: "team") }
+            if mine.count > 6 {
+                Button { withAnimation(Kurve.sn(0.3)) { alleArbeit.toggle() } } label: {
+                    Text(alleArbeit ? "weniger" : "\(mine.count - 6) weitere ›").font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.himmel).padding(.top, 4).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
         }
     }
 

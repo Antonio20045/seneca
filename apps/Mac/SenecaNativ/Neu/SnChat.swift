@@ -280,6 +280,7 @@ struct SnChatSeite: View {
                             .frame(width: rand, height: max(0, g.size.height - 108 - 128), alignment: .topLeading)
                         } else {
                             SnGespraechRand(stand: stand, agent: agent, frage: mehrFrage, zuProjekten: { modell.gehe(.projekte) })
+                                .frame(height: max(0, g.size.height - 108 - 20), alignment: .top)
                         }
                     }
                     .padding(.leading, g.size.width - 40 - rand).padding(.top, 108)
