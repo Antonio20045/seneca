@@ -1,4 +1,4 @@
-import { aktiveLaeufe, antwortSatz, ereignisse, hole, kinder, kostenSeit, laeufe, laufZurSitzung, offeneFrage, uhr, unbestaetigt, wasGilt, wert, type Zeile } from "../register/lesen.ts";
+import { aktiveLaeufe, antwortSatz, auftraege, ereignisse, hole, kinder, kostenSeit, laeufe, laufZurSitzung, offeneFrage, uhr, unbestaetigt, wasGilt, wert, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { auftragAnlegen, auftragSetzen, befund, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, type NeueFrage } from "../register/schreiben.ts";
 import { naechsteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
@@ -39,16 +39,15 @@ export function zurueckMitWartezeit(db: Register, a: Zeile, anlass: string): voi
   else uebergang(db, "auftrag", String(a.id), "bereit", anlass, felder);
 }
 
-function startFrage(db: Register, a: Zeile, grund: string): void {
-  const id = String(a.id);
-  befund(db, { art: "fehler", auftrag_id: id, satz: `${a.verantwortlich} startet nicht, zweimal gleich abgelehnt. ${grund}` });
-  const frage = frageStellen(db, {
-    auftrag_id: id, von: "arbeitsdienst:start", art: "auswahl", text: `${a.verantwortlich} kann „${a.titel}“ nicht starten. Neu versuchen?`,
-    was_passiert_ist: `Der Start wurde zweimal gleich abgelehnt. ${grund}`, wenn_nichts: `Seneca versucht es in ${regelText("start_nachfassen_h")} Stunden noch einmal.`,
-    empfehlung: "Erst die Ursache beheben, dann neu versuchen.",
-    optionen: [{ wert: "weiter", text: "Neu versuchen", folge: "Der Auftrag startet sofort." }, { wert: "anhalten", text: "Anhalten", folge: "Der Auftrag wird geparkt." }],
-  });
-  uebergang(db, "auftrag", id, "wartet", "start_abgelehnt", { wartet_auf: `frage:${frage}`, folge: "Der Auftrag ruht bis zur Antwort.", naechster_anlass: uhr.jetzt() + regelMs("start_nachfassen_h") });
+const OFFEN = ["bereit", "laeuft", "wartet", "wartet_auf_abnahme", "geparkt"];
+
+function startFehlerAnEngineering(db: Register, a: Zeile, grund: string): void {
+  const an = regelText("bausystem"), schluessel = `startfehler:${grund.replace(/\W+/g, " ").trim().slice(0, regelZahl("start_fehler_schluessel_zeichen"))}`;
+  if (Number(a.fehlversuche) < regelZahl("start_fehler_auftrag_ab") || auftraege(db, OFFEN).some((x) => x.wortlaut_quelle === schluessel)) return;
+  befund(db, { art: "fehler", auftrag_id: String(a.id), satz: `${a.verantwortlich} startet nicht, mehrfach gleich abgelehnt. ${grund}` });
+  auftragAnlegen(db, { art: "eigener", quelle: "eigene_idee", wortlaut: `${a.verantwortlich} kann „${a.titel}“ nicht starten, ${a.fehlversuche} Versuche gleich abgelehnt. Fehlermeldung: ${grund}`, wortlaut_quelle: schluessel,
+    titel: `Start scheitert: ${grund.replace(/^Start abgelehnt: (Error: )?/, "").slice(0, regelZahl("titel_zeichen"))}`, ziel: "Mitarbeiter starten wieder; Ursache im Plugin behoben, sonst genau beschrieben, wer sie beheben muss.",
+    abnahme: "Ein Start gelingt wieder, mit Beleg", abnahme_durch: "beleg", pruefer_noetig: false, verantwortlich: an, auftraggeber: regelText("dauerauftraege_von"), bereich: mandat(an).bereich[0], arbeitsart: "bauen" });
 }
 
 export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promise<string> {
@@ -78,8 +77,8 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
     const grund = limitMerken(db, abos[0], String(fehler), uhr.jetzt()) ? "Abo am Limit" : `Start abgelehnt: ${String(fehler)}`;
     const wieder = grund !== "Abo am Limit" && laeufe(db, String(a.id)).at(-2)?.grund === grund;
     laufEnde(db, laufId, "abgebrochen", { grund });
-    if (wieder) startFrage(db, hole(db, "auftrag", String(a.id)), grund);
-    else zurueckMitWartezeit(db, hole(db, "auftrag", String(a.id)), "start_abgelehnt");
+    zurueckMitWartezeit(db, hole(db, "auftrag", String(a.id)), "start_abgelehnt");
+    if (wieder) startFehlerAnEngineering(db, hole(db, "auftrag", String(a.id)), grund);
   }
   return "gestartet";
 }
@@ -98,7 +97,7 @@ export function kontext(db: Register, sitzung: string, skill: SkillLeser): strin
   const wer = String(l.mitarbeiter), a = hole(db, "auftrag", String(l.auftrag_id)), m = mandat(wer), eltern = a.eltern_id ? hole(db, "auftrag", String(a.eltern_id)) : undefined;
   const verbraucht = kostenSeit(db, 0, { auftrag_id: String(a.id) });
   const teile: [string, boolean][] = [
-    [`Seneca-Lauf ${l.id}. Am Ende rufst du seneca_fortschreiben auf: letzter Stand, Beleg, nächster Schritt, Ergebnis weiter, wartet oder fertig. Hängt ein Teil an einem Unterauftrag, einer Frage oder einem Zugang, arbeite am nächsten Teil weiter, der nicht davon abhängt, und schreib weiter fort; wartet nur, wenn kein Teil mehr ohne das geht. Braucht ein Teil etwas von Antonio (Zugang, Entscheidung), frag ihn mit seneca_frage samt Empfehlung (kurze Überschrift, Antwort-Etiketten höchstens drei Wörter, langer Text in folge), statt es nur in den nächsten Schritt zu schreiben. Wartest du auf Antonio, geh bei jedem Anlass einmal die offenen Pakete durch: Geht eines ohne seine Antwort, arbeite daran oder gib es ab. Bleibst du bei wartet, schreib in den Stand je Paket kurz, woran es hängt. Ist ein Ergebnis fertig und grün und fehlt nur Antonios Freigabe (etwa das Approve eines PR), frag ihn kurz mit seneca_frage: Link, Empfehlung, kurz „PR … freigeben?“. Hat dein Auftrag schon eine offene Frage, stell die neue am Unterauftrag (auftrag_id), sonst ersetzt sie die alte.`, true],
+    [`Seneca-Lauf ${l.id}. Am Ende rufst du seneca_fortschreiben auf: letzter Stand, Beleg, nächster Schritt, Ergebnis weiter, wartet oder fertig. Hängt ein Teil an einem Unterauftrag, einer Frage oder einem Zugang, arbeite am nächsten Teil weiter, der nicht davon abhängt, und schreib weiter fort; wartet nur, wenn kein Teil mehr ohne das geht. Ob etwas Antonios Sache ist, sagt sein Grundsatz oben unter „Was gilt“; alles andere entscheidest und tust du selbst. Ist es seine Sache, frag ihn mit seneca_frage samt Empfehlung (kurze Überschrift, Antwort-Etiketten höchstens drei Wörter, langer Text in folge), statt es nur in den nächsten Schritt zu schreiben. Wartest du auf Antonio, geh bei jedem Anlass einmal die offenen Pakete durch: Geht eines ohne seine Antwort, arbeite daran oder gib es ab. Bleibst du bei wartet, schreib in den Stand je Paket kurz, woran es hängt. Hat dein Auftrag schon eine offene Frage, stell die neue am Unterauftrag (auftrag_id), sonst ersetzt sie die alte.`, true],
     [`Alles, was Antonio liest (Frage, Stand, Rückmeldung, Berichtskopf), schreibst du in Alltagssprache, so wie du es ihm am Tisch sagen würdest. Keine internen Nummern: keine Auftrags-, Lauf- oder Run-Nummern, keine Commit-Kürzel. Links nur als lesbares Ziel, z. B. „PR 6411 bei Hermes“. Überschrift: ein Satz, höchstens ${regelZahl("frage_text_zeichen")} Zeichen. Erklärung: höchstens zwei Sätze. Antwort-Etiketten: höchstens ${regelZahl("frage_etikett_woerter")} Wörter, der lange Text steht als Beschreibung in folge. Nummern, Links und Belege gehören in den Bericht und in die Ablage. Das Werkzeug weist Texte mit Nummern zurück; formuliere dann neu.`, true],
     [`${rolle(wer)}\nBefugnisse: Unteraufträge an ${m.befugnisse.unterauftrag_an.join(", ")}; Werkzeuge ${m.befugnisse.werkzeuge.join(", ")}; Zugänge ${m.zugaenge.join(", ")}.`, false],
     [wasGilt(db, wer), true],

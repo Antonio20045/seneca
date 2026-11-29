@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, rmdirSync, rmSync, statfsSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { aktiveLaeufe, auftraege, ereignisse, faelligeAuftraege, faelligeWirkungen, fragen, hole, naechsteFaelligkeit, laeufeSeit, termineAm, todos, uhr, vorschlagDaten, wert, werte, type Zeile } from "../register/lesen.ts";
+import { aktiveLaeufe, auftraege, ereignisse, faelligeAuftraege, faelligeWirkungen, fragen, hole, naechsteFaelligkeit, termineAm, todos, uhr, vorschlagDaten, wert, werte, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { sichern } from "../register/sichern.ts";
 import { anzeigeEntfernen, auftragAnlegen, auftragSetzen, befund, ereignis, frageBeantworten, frageStellen, frageWirkt, vorschlagAnlegen, laufEnde, todoSetzen, uebergang, wertSetzen, type Wirkung } from "../register/schreiben.ts";
@@ -32,7 +32,6 @@ export function wahrheitPruefen(db: Register, jetzt: number): void {
 export async function faelligeAuftraegeJob(db: Register, starte: Starter): Promise<number | undefined> {
   const jetzt = uhr.jetzt();
   wahrheitPruefen(db, jetzt);
-  for (const f of fragen(db, "offen").filter((f) => f.von === "arbeitsdienst:start")) { const a = hole(db, "auftrag", String(f.auftrag_id)); if (a.zustand === "wartet" && laeufeSeit(db, String(a.verantwortlich), Number(f.gestellt) + 1).some((l) => l.run_id)) { uebergang(db, "frage", String(f.id), "zurueckgezogen", "start_wieder_frei", { grund: "Der Start klappt wieder." }); uebergang(db, "auftrag", String(a.id), "bereit", "start_wieder_frei", { naechster_anlass: Math.max(jetzt, Number(a.naechster_anlass)) }); } }
   for (const f of fragen(db, "offen").filter((f) => f.von === "arbeitsdienst:kostenrahmen")) {
     uebergang(db, "frage", String(f.id), "zurueckgezogen", "kosten_ohne_grenze", { grund: "Kosten halten keinen Auftrag mehr an." });
     if (hole(db, "auftrag", String(f.auftrag_id)).zustand === "wartet") uebergang(db, "auftrag", String(f.auftrag_id), "bereit", "kosten_ohne_grenze", { naechster_anlass: jetzt });
@@ -55,7 +54,7 @@ function wirkung(db: Register, f: Zeile, a: Zeile, jetzt: number): void {
   if (f.art === "vorschlag" && a.zustand === "vorgeschlagen") vorschlagWirkt(db, id, f, jetzt);
   if (f.art === "vorschlag" && antwort === "nein" && termin && f.antwort_geraet !== "frist") zweitesNein(db, id, termin);
   if (f.art === "vorschlag") return;
-  const anhalten = antwort === "anhalten" && ["arbeitsdienst:haengt", "arbeitsdienst:start"].includes(String(f.von));
+  const anhalten = antwort === "anhalten" && f.von === "arbeitsdienst:haengt";
   if (f.von === "arbeitsdienst:haengt") {
     const lauf = aktiveLaeufe(db).find((l) => l.auftrag_id === id);
     if (lauf && anhalten) laufEnde(db, String(lauf.id), "abgebrochen", { grund: "angehalten" });

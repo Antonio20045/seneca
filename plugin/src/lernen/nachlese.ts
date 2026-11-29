@@ -22,6 +22,8 @@ export const ueberUnteragent = (sub: OpenClawPluginApi["runtime"]["subagent"]): 
 };
 const AUFTRAG = "Du liest ein Gespräch zwischen Antonio und seinem Mitarbeiter nach und hältst fest, was gilt. Heraus kommen null bis drei Einträge, nur wenn Antonio etwas entscheidet (entscheidung), eine Vorliebe nennt (vorliebe), etwas korrigiert (korrektur; auch Ärger wie „das habe ich schon gesagt“: dann als regel, was künftig anders läuft) oder eine dauerhafte Regel setzt (regel). Fragen, Smalltalk, Dank und bloße Zustimmung sind keine Einträge. Jeder Eintrag: art, wortlaut (Antonios Worte, unverändert aus seinem Satz), kern (ein Satz in Alltagssprache, was gilt), fuer (Mitarbeiter oder alle, sonst weglassen), bezug (Liste: nur Kennungen aus den offenen Dingen, die diese Entscheidung erledigt oder stoppt, dazu thema:<Wort>), ersetzt (Nummer eines geltenden Eintrags zum selben Thema, den der neue überholt oder dem er widerspricht), sperrbar (true nur bei korrektur oder regel, die sich technisch erzwingen lässt, etwa als Sperre im Ausgang oder bei den Werkzeugen; nicht bei Ton, Stil oder Geschmack, und nicht, wenn Antonio sagt, die Sperre sei schon eingebaut). Steht dieselbe Entscheidung schon unter den geltenden Einträgen, gib sie nicht noch einmal aus. Antworte nur mit JSON {\"eintraege\":[...]}.";
 const SPERRE = "Prüfe, ob die neue Frage einem geltenden Eintrag Antonios widerspricht oder wiederholt, was er schon entschieden hat. Antworte nur mit der Nummer des Eintrags, sonst mit 0.";
+const SACHE = "Prüfe eine Frage an Antonio gegen seinen Grundsatz. Antworte ja, wenn es wirklich seine Sache ist (Geld, Sicherheit, Wirkung auf Live oder Kunden, neue Konten oder Zugänge, Richtung und Ziele, eine Priorität, bei der der Mitarbeiter echt unsicher ist, oder etwas, das nur Antonio weiß). Antworte nein, wenn der Mitarbeiter es selbst prüfen, nachsehen, neu versuchen oder entscheiden kann oder die Sache überholt ist. Antworte nur mit ja oder nein.";
+const ZURUECK = "Entscheide selbst und handle: Das ist nicht Antonios Sache (sein Grundsatz steht oben unter „Was gilt“); frag ihn nur bei Geld, Sicherheit, Wirkung auf Live oder Kunden, neuen Konten oder Zugängen, Richtung und Zielen, oder wenn du bei einer Priorität echt unsicher bist.";
 type Roh = { art?: string; wortlaut?: string; kern?: string; fuer?: string; bezug?: string[]; ersetzt?: number; sperrbar?: boolean };
 
 const text = (m: unknown): string => { const c = (m as { content?: string | { text?: string }[] } | undefined)?.content; return typeof c === "string" ? c : (c ?? []).map((b) => b.text ?? "").join(""); };
@@ -77,8 +79,11 @@ async function lesen(db: Register, wer: string, kennung: string, { gesagt, antwo
   }
 }
 
-export async function widerspricht(db: Register, wer: string, frage: string, modell: Modell): Promise<void> {
-  const bekannt = gilt(db, wer); if (!bekannt.length) return;
-  const antwort = await modell(SPERRE, `Neue Frage: ${frage}\nGeltende Einträge:\n${bekannt.map((e) => `${e.nr}: ${e.satz}`).join("\n")}`).catch((f: Error) => (befund(db, { art: "fehler", satz: `Prüfung der Frage ausgefallen: ${f.message}` }), "0")), g = bekannt.find((e) => Number(e.nr) === Number(antwort.match(/\d+/)?.[0]));
+export async function widerspricht(db: Register, wer: string, frage: string, modell: Modell, hintergrund = ""): Promise<void> {
+  if (/\bneu versuchen\b|\bpasst (es|das) so\b/i.test(frage)) throw new Error(ZURUECK);
+  const bekannt = gilt(db, wer), grundsatz = bekannt.find((e) => String(e.schluessel).startsWith("grundsatz:")), alt = bekannt.filter((e) => e !== grundsatz);
+  const frag = (system: string, text: string) => modell(system, text).catch((f: Error) => (befund(db, { art: "fehler", satz: `Prüfung der Frage ausgefallen: ${f.message}` }), "0"));
+  const antwort = alt.length ? await frag(SPERRE, `Neue Frage: ${frage}\nGeltende Einträge:\n${alt.map((e) => `${e.nr}: ${e.satz}`).join("\n")}`) : "0", g = alt.find((e) => Number(e.nr) === Number(antwort.match(/\d+/)?.[0]));
   if (g) throw new Error(`Das hat Antonio schon entschieden („${String(g.satz).slice(0, regelZahl("titel_zeichen"))}“, ${new Date(Number(g.zeit)).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}) und die Frage dazu zurückgenommen. Stell sie nicht noch einmal, auch nicht an einem anderen Auftrag.`);
+  if (grundsatz && /^\s*nein/i.test(await frag(SACHE, `Grundsatz: ${JSON.parse(String(grundsatz.daten)).kern}\nFrage: ${frage}\nHintergrund: ${hintergrund}`))) throw new Error(ZURUECK);
 }

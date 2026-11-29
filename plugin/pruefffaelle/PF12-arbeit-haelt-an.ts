@@ -63,54 +63,6 @@ test("PF12 Alte Kostenfrage wird zurückgezogen, der Auftrag läuft von selbst w
   assert.equal(hole(p.db, "auftrag", a).zustand, "laeuft");
 });
 
-test("PF12 Start zweimal gleich abgelehnt: Befund und eine Frage statt Schleife, Neu versuchen startet sofort", async () => {
-  const p = ladePlugin();
-  um("09:00");
-  const a = auftragVonAntonio(p.db, "Rundgang Engineer", { verantwortlich: "engineer" });
-  let versuche = 0;
-  const abgelehnt = async () => {
-    versuche++;
-    throw new Error("Agent engineer deletion is in progress; new work is unavailable.");
-  };
-  for (const t of ["09:01", "09:03", "09:10", "10:00", "12:00", "20:00"]) {
-    um(t);
-    await faelligeAuftraegeJob(p.db, abgelehnt);
-  }
-  const wartetAuf = /zustand IN \(([^)]*)\)/.exec(readFileSync(new URL("../ausliefern.sh", import.meta.url), "utf8"))?.[1];
-  assert.deepEqual([versuche, hole(p.db, "auftrag", a).zustand, aktiveLaeufe(p.db).length, wartetAuf], [2, "wartet", 0, "'startet','laeuft','haengt'"], "ein Lauf, der nie startete, steht nie aktiv; ausliefern.sh wartet nur auf aktive");
-  assert.equal(ereignisse(p.db, { art: "befund", auftrag_id: a }).filter((e) => /zweimal gleich/.test(String(e.satz))).length, 1);
-  const frage = fragen(p.db, "offen").filter((f) => f.auftrag_id === a);
-  assert.equal(frage.length, 1);
-  frageBeantworten(p.db, { frage_id: String(frage[0].id), antwort: "weiter", geraet: "iphone", kennung: "k1" });
-  spaeter(6000);
-  faelligeWirkungenJob(p.db);
-  await faelligeAuftraegeJob(p.db, p.starte);
-  assert.equal(p.starts.length, 1);
-  assert.equal(hole(p.db, "auftrag", a).zustand, "laeuft");
-  assert.match(p.kontext(p.starts[0].sessionKey) ?? "", /# Bauregeln/);
-});
-
-test("PF12 Startfrage räumt sich selbst weg, sobald derselbe Mitarbeiter wieder starten kann, ohne Extra-Lauf", async () => {
-  const p = ladePlugin();
-  um("09:00");
-  const a = auftragVonAntonio(p.db, "Staging-Probe", { verantwortlich: "engineer" });
-  const abgelehnt = async () => {
-    throw new Error("plugin seneca does not uniquely own subagent tool");
-  };
-  for (const t of ["09:01", "09:03", "09:10"]) {
-    um(t);
-    await faelligeAuftraegeJob(p.db, abgelehnt);
-  }
-  const frage = String(fragen(p.db, "offen").find((f) => f.auftrag_id === a)?.id);
-  auftragVonAntonio(p.db, "Andere Sache", { verantwortlich: "engineer" });
-  um("09:20");
-  await faelligeAuftraegeJob(p.db, p.starte);
-  await faelligeAuftraegeJob(p.db, p.starte);
-  assert.equal(hole(p.db, "frage", frage).zustand, "zurueckgezogen");
-  assert.equal(hole(p.db, "auftrag", a).zustand, "bereit");
-  assert.equal(p.starts.length, 1);
-});
-
 test("PF12 Aufwachen zum Nachfassen zieht Antonios Frage nicht zurück, Verwerfen schon", () => {
   const p = ladePlugin();
   um("09:00");

@@ -20,7 +20,8 @@ openclaw_befehl /home/ubuntu/.npm-global/bin/openclaw
 lauf_schritt_abstand_s 60
 lauf_wiederholen_start_min 1
 lauf_wiederholen_max_h 1
-start_nachfassen_h 24
+start_fehler_auftrag_ab 3
+start_fehler_schluessel_zeichen 100
 haengt_leise_min 10
 haengt_stupsen_min 30
 werkzeug_max_min 30

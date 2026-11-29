@@ -8,6 +8,7 @@ import { bahnenJob } from "./arbeitsdienst/bahnen.ts";
 import { knotenJob } from "./arbeitsdienst/rechenknoten.ts";
 import type { Starter } from "./arbeitsdienst/lauf.ts";
 import { faelligeAuftraegeJob, faelligeWirkungenJob, gespraecheJob, kalenderWacheJob, laeufePruefenJob, nachNeustart, pflegenJob, type Befehl } from "./arbeitsdienst/jobs.ts";
+import { aboGesetzt } from "./arbeitsdienst/abo.ts";
 import { agentEnde, fragenZurueckziehen, laufGestoppt, werkzeugBeginn, werkzeugProtokoll, kontext, merkeNachricht, nachrichtVon, werkzeugAntwort, werkzeugAuftrag, werkzeugFortschreiben, werkzeugFrage, werkzeugVerstanden, type AuftragEingabe, type Fortschreibung } from "./arbeitsdienst/lauf.ts";
 import { takt } from "./arbeitsdienst/takt.ts";
 import { lesenWerkzeug, ruhe, stand, uhrStand } from "./pforte/stand.ts";
@@ -70,7 +71,7 @@ const WERKZEUGE: [string, string, TSchema, Ausfuehren][] = [
       grund: O(S), lage: O(S), zusatz: O(S), rueckfragen: O(Type.Array(S)), haengt: O(Type.Array(Type.Object({ um: Z, text: S }))) }),
     (db, k, { grund, lage, zusatz, rueckfragen, haengt, ...p }) => p.art === "antwort" ? werkzeugAntwort(db, k.sitzung, String(p.frage_id), String(p.antwort), p.nachricht_kennung as string | undefined)
       : p.art === "zurueckziehen" ? fragenZurueckziehen(db, String(p.frage_id), k.agent, String(p.text))
-      : widerspricht(db, k.agent, String(p.text), k.modell).then(() => ({ frage_id: werkzeugFrage(db, k.sitzung, { ...(p as unknown as NeueFrage), art: String(p.fragenart ?? "auswahl"), von: k.agent, mehr: { grund, lage, zusatz, rueckfragen, haengt } }) }))],
+      : widerspricht(db, k.agent, String(p.text), k.modell, String(p.was_passiert_ist ?? "")).then(() => ({ frage_id: werkzeugFrage(db, k.sitzung, { ...(p as unknown as NeueFrage), art: String(p.fragenart ?? "auswahl"), von: k.agent, mehr: { grund, lage, zusatz, rueckfragen, haengt } }) }))],
   ["seneca_projekt", "Projekt fortschreiben (nur die Felder, die du schickst, ändern sich): Untertitel, worum es geht (ein Satz für Antonio), Stand in einem Satz, Start (ms), nach (wartet auf Projekt), ruht (Grund). Phasen sind die Meilensteine (zustand fertig, jetzt, offen; ziel: ein Satz; bis: Datum in ms) mit den konkreten Einheiten als eintraege: titel, wann (Beginn in ms), dauer_min, art (lauf, kraft, mobilitaet, frei), details (kurz, z. B. Sätze und Wiederholungen), termin_id (uid des Kalendertermins). Schick die ganze Liste der Phasen mit allen Einträgen, sie ersetzt die alte. Erledigt setzt Seneca selbst, nie du: ein Lauf oder eine Aktivität am selben Tag oder Antonios Haken.",
     Type.Object({ name: S, untertitel: O(S), worum: O(S), satz: O(S), phasen: O(Type.Array(Type.Object({ name: S, zustand: S, ziel: O(S), bis: O(Z), eintraege: O(Type.Array(Type.Object({ titel: S, wann: Z, dauer_min: O(Z), art: O(S), details: O(S), termin_id: O(S) }))) }))), start: O(Z), nach: O(S), ruht: O(S) }),
     (db, k, { name, ...rest }) => ((alt) => (!alt && rest.worum && statistikAnlass(db, k.agent, { art: "ziel", thema: `projekt ${name}`, satz: String(rest.worum) }),
@@ -157,7 +158,7 @@ export default {
     let reihe = "";
     const starte: Starter = async ({ werkzeuge, abos, ...p }) => {
       const r = JSON.stringify(abos) === reihe ? undefined : await befehl([regelText("openclaw_befehl"), "config", "set", "auth.order.anthropic", JSON.stringify(abos), "--strict-json"], regelMs("takt_job_haengt_s"));
-      if (r && r.code !== 0) throw new Error(`Abo-Reihenfolge nicht gesetzt: ${r.stderr.slice(0, 200)}`);
+      aboGesetzt(r);
       reihe = JSON.stringify(abos);
       return api.runtime.subagent.run({ ...p, toolsAlsoAllow: [...alle.map((w) => w[0]), ...werkzeuge], deliver: false });
     };

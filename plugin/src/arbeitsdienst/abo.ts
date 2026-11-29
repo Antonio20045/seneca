@@ -26,3 +26,7 @@ export function limitMerken(db: Register, abo: string, text: string, jetzt: numb
   wertSetzen(db, "hinweis:abos", `Abo ${x.split(":")[1]} bis ${zeit} aufgebraucht, ${frei ? `Läufe nutzen jetzt ${frei.split(":")[1]}` : "Läufe warten"}.`, "arbeitsdienst", bis);
   return true;
 }
+
+export function aboGesetzt(r: { code: number | null; stderr: string } | undefined): void {
+  if (r && r.code !== 0 && !/persisted and updated the active Gateway/.test(r.stderr)) throw new Error(`Abo-Reihenfolge nicht gesetzt: ${r.stderr.slice(0, 200)}`);
+}

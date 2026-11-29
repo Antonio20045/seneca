@@ -168,7 +168,7 @@ const wann = (t: unknown) => new Date(Number(t)).toLocaleString("de-DE", { day: 
 
 export function geltendeEintraege(db: Register, wer: string, grenze: number): Zeile[] {
   return alle(db, `SELECT * FROM ereignis e WHERE ${GILT} AND json_extract(e.daten, '$.art') IN ('entscheidung', 'vorliebe', 'korrektur', 'regel') AND e.wer IN (?, 'alle')
-    AND NOT EXISTS (SELECT 1 FROM frage g WHERE g.id = e.frage_id AND g.zustand IN ('offen')) ORDER BY e.nr DESC LIMIT ?`, wer, grenze);
+    AND NOT EXISTS (SELECT 1 FROM frage g WHERE g.id = e.frage_id AND g.zustand IN ('offen')) ORDER BY e.schluessel LIKE 'grundsatz:%' DESC, e.nr DESC LIMIT ?`, wer, grenze);
 }
 
 export function offeneNachlesen(db: Register): Zeile[] {
