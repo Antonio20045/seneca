@@ -18,7 +18,13 @@ aktiv() { sqlite3 -readonly "$REGISTER" "SELECT count(*) FROM lauf WHERE zustand
 sperren() { echo $(( ($(date +%s) + WARTEN_MIN * 60 + 700) * 1000 )) > "$SPERRE"; }
 trap 'rm -f "$SPERRE"' EXIT INT TERM
 neu() {
-  if [ "$ART" = gateway ]; then timeout -k 30 660 openclaw gateway restart --safe --json && sleep 15 && openclaw gateway health
+  if [ "$ART" = gateway ]; then
+    local pid i
+    pid=$(systemctl --user show openclaw-gateway -p MainPID --value)
+    timeout -k 30 60 openclaw gateway restart --safe --json >/dev/null || return 1
+    for i in $(seq 1 100); do [ "$(systemctl --user show openclaw-gateway -p MainPID --value)" != "$pid" ] && break; sleep 5; done
+    for i in $(seq 1 24); do openclaw gateway health >/dev/null 2>&1 && return 0; sleep 5; done
+    return 1
   else timeout -k 30 660 openclaw plugins reload seneca --wait --json; fi
 }
 ruhig() {
