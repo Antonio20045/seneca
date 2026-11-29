@@ -5,7 +5,7 @@ import { fensterStart } from "./entscheiden.ts";
 import { istSport, kalenderwoche, MONAT, TAG } from "./kalender.ts";
 import { uhrzeit } from "./heute.ts";
 
-type Termin = ReturnType<typeof termineAm>[number] & { namen?: string[]; notiz?: string; kalender?: string; wartet?: boolean };
+type Termin = ReturnType<typeof termineAm>[number] & { serie?: boolean; namen?: string[]; notiz?: string; kalender?: string; wartet?: boolean };
 type Block = { id: string; titel: string; unter: string | null; start: number; ende: number; art: string; bereich?: string; laeuft?: boolean; frage_id?: string; uid?: string; teile?: string[]; detail?: object; andere?: number[] };
 
 const WEG: Record<string, string> = { fuss: "zu Fuß", rad: "mit dem Rad", auto: "mit dem Auto" };
@@ -88,7 +88,7 @@ function detail(db: Register, t: Termin) {
   const notiz = gesetzt(db, `termin_notiz:${t.uid}`);
   return ohneLeer({
     datum: `${TAG[d.getDay()].slice(0, 2)} ${d.getDate()}. ${MONAT[d.getMonth()].slice(0, 3)} · ${uhrzeit(t.start)} bis ${uhrzeit(t.ende)}`,
-    ort: t.ort ?? null, mit: t.namen?.join(", ") || null, kalender: t.kalender ?? null, notiz: t.notiz || null, ...weg(db, t),
+    ort: t.ort ?? null, mit: t.namen?.join(", ") || null, kalender: t.kalender ?? null, serie: t.serie || null, notiz: t.notiz || null, ...weg(db, t),
     seneca: notiz ? { satz: notiz.wert, um: notiz.zeit } : null,
   });
 }

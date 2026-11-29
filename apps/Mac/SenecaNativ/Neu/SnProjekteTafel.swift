@@ -30,7 +30,7 @@ struct SnProjekteTafel: View {
         let p = stand.projekte
         let liste = p?.liste ?? []
         return VStack(alignment: .leading, spacing: 0) {
-            Text(klar: p?.kopf ?? "").font(Schrift.mono(13)).tracking(0.4).foregroundStyle(TafelFarbe.zweit).padding(.bottom, 14)
+            Text(klar: p?.kopf ?? "").font(Schrift.grotesk(14)).foregroundStyle(TafelFarbe.zweit).padding(.bottom, 14)
             if let s = HeuteTafelLogik.projekteSatz(stand) {
                 (Text(s[0] + " ").font(Schrift.serif(44)).foregroundColor(.white) + Text(s[1]).font(Schrift.serif(44, kursiv: true)).foregroundColor(TafelFarbe.akzent))
                     .tracking(-0.5).hoehe(46.6).frame(maxWidth: 1060, alignment: .leading).fixedSize(horizontal: false, vertical: true)
@@ -85,7 +85,7 @@ struct SnProjekteTafel: View {
                 ForEach(Array(teile.enumerated()), id: \.offset) { _, t in
                     VStack(alignment: .leading, spacing: 8) {
                         RoundedRectangle(cornerRadius: 2).fill(t.0).frame(height: 3)
-                        if let n = t.1 { Text(n).font(Schrift.mono(11)).tracking(0.4).foregroundStyle(TafelFarbe.leise).lineLimit(2) }
+                        if let n = t.1 { Text(n).font(Schrift.grotesk(12)).foregroundStyle(TafelFarbe.leise).lineLimit(2) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

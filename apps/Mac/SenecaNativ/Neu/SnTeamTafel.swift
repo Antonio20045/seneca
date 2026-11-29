@@ -76,7 +76,7 @@ struct SnTeamTafel: View {
                 .buttonStyle(.plain)
             }
             VStack(alignment: .leading, spacing: 9) {
-                Text("SO SEHEN ZUSTÄNDE AUS").font(Schrift.mono(10, .medium)).tracking(1.3).foregroundStyle(TafelFarbe.leise).padding(.bottom, 1)
+                Text("So sehen Zustände aus").font(Schrift.grotesk(12)).foregroundStyle(TafelFarbe.zweit).padding(.bottom, 1)
                 legende(Circle().fill(TafelFarbe.gruen).background(Circle().fill(TafelFarbe.gruen.opacity(0.18)).padding(-4)), "arbeitet, mit Restzeit")
                 legende(Circle().fill(TafelFarbe.bernstein), "wartet auf dich")
                 legende(Circle().strokeBorder(TafelFarbe.leise, lineWidth: 1.5), "fertig oder ruht")
@@ -104,9 +104,9 @@ struct SnTeamTafel: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
                         punkt(m)
-                        Text(([m.name, m.zustand, m.projekt] + [L.uhr(stand.jetzt)]).compactMap { $0 }.joined(separator: " · ").uppercased())
+                        Text(([m.name, m.zustand, m.projekt] + [L.uhr(stand.jetzt)]).compactMap { $0 }.joined(separator: " · "))
                     }
-                    .font(Schrift.mono(11, .medium)).tracking(1.3).foregroundStyle(TafelFarbe.leise)
+                    .font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.zweit)
                     let k = (a?.kopf ?? []).compactMap { $0 }
                     (Text((k.first ?? m.name) + " ").foregroundColor(.white) + Text(k.dropFirst().joined()).font(Schrift.serif(38, kursiv: true)).foregroundColor(TafelFarbe.akzent))
                         .font(Schrift.serif(38)).lineHeight(.exact(points: 40.3)).fixedSize(horizontal: false, vertical: true)
@@ -129,9 +129,9 @@ struct SnTeamTafel: View {
                 }
                 .font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).padding(.top, 22)
                 HStack(alignment: .top, spacing: 14) {
-                    karte("JETZT", m.satz.map { $0.prefix(1).uppercased() + $0.dropFirst() + "." }, a.schritt)
-                    karte("ALS NÄCHSTES", a.naechstes?.first ?? nil, a.naechstes?.last ?? nil)
-                    karte("WARTET AUF", a.wartet?.first, a.wartet?.last, leise: a.wartet?.first?.hasPrefix("Nichts") == true)
+                    karte("Jetzt", m.satz.map { $0.prefix(1).uppercased() + $0.dropFirst() + "." }, a.schritt)
+                    karte("Als nächstes", a.naechstes?.first ?? nil, a.naechstes?.last ?? nil)
+                    karte("Wartet auf", a.wartet?.first, a.wartet?.last, leise: a.wartet?.first?.hasPrefix("Nichts") == true)
                 }
                 .padding(.top, 26)
                 HStack(alignment: .top, spacing: 50) {
@@ -142,9 +142,9 @@ struct SnTeamTafel: View {
             }
             Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.top, 36)
             HStack(alignment: .top, spacing: 40) {
-                fuss("WENN DU ANHÄLTST", "\(m.name) hört nach dem laufenden Schritt auf. Was fertig ist, bleibt liegen. Fünf Sekunden Rückgängig, dann „Fortsetzen“ an derselben Stelle.")
-                fuss("WENN ER NICHT WEITERKOMMT", "Nach zehn Minuten ohne Schritt steht es hier still als Satz. Nach dreißig wird daraus eine Frage an dich, mit „Anstupsen“ und „Anhalten“.")
-                fuss("WENN ER NICHT ERREICHBAR IST", "Aufträge warten in seiner Reihe und starten, sobald er zurück ist. Seneca sagt, seit wann und warum.")
+                fuss("Wenn du anhältst", "\(m.name) hört nach dem laufenden Schritt auf. Was fertig ist, bleibt liegen. Fünf Sekunden Rückgängig, dann „Fortsetzen“ an derselben Stelle.")
+                fuss("Wenn er nicht weiterkommt", "Nach zehn Minuten ohne Schritt steht es hier still als Satz. Nach dreißig wird daraus eine Frage an dich, mit „Anstupsen“ und „Anhalten“.")
+                fuss("Wenn er nicht erreichbar ist", "Aufträge warten in seiner Reihe und starten, sobald er zurück ist. Seneca sagt, seit wann und warum.")
             }
             .padding(.top, 24)
         }
@@ -152,7 +152,7 @@ struct SnTeamTafel: View {
 
     private func karte(_ k: String, _ t: String?, _ u: String?, leise: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(k).font(Schrift.mono(10, .medium)).tracking(1.3).foregroundStyle(TafelFarbe.leise).padding(.bottom, 10)
+            Text(k).font(Schrift.grotesk(12)).foregroundStyle(TafelFarbe.zweit).padding(.bottom, 10)
             Text(t ?? "").font(Schrift.grotesk(16)).lineHeight(.exact(points: 22)).foregroundStyle(leise ? TafelFarbe.zweit : .white).fixedSize(horizontal: false, vertical: true)
             if let u { Text(u).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).padding(.top, 8) }
         }
@@ -162,7 +162,7 @@ struct SnTeamTafel: View {
 
     private func heute(_ a: SenecaStand.Arbeit) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("HEUTE, IN SÄTZEN").font(Schrift.mono(10, .medium)).tracking(1.3).foregroundStyle(TafelFarbe.leise)
+            Text("Heute, in Sätzen").font(Schrift.grotesk(12)).foregroundStyle(TafelFarbe.zweit)
             let h = a.heute ?? []
             ForEach(Array(h.enumerated()), id: \.offset) { i, z in
                 HStack(alignment: .firstTextBaseline, spacing: 20) {
@@ -175,7 +175,7 @@ struct SnTeamTafel: View {
 
     private func protokoll(_ a: SenecaStand.Arbeit) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("ROHPROTOKOLL · DIESER AUFTRAG").font(Schrift.mono(10, .medium)).tracking(1.3).foregroundStyle(TafelFarbe.leise).padding(.bottom, 8)
+            Text("Mitschrift dieses Auftrags").font(Schrift.grotesk(12)).foregroundStyle(TafelFarbe.zweit).padding(.bottom, 8)
             let p = a.protokoll ?? []
             ForEach(Array(p.enumerated()), id: \.offset) { i, w in
                 let letzte = i == p.count - 1
@@ -191,7 +191,7 @@ struct SnTeamTafel: View {
             HStack(spacing: 22) {
                 ForEach(a.zahlen ?? [], id: \.self) { z in
                     let n = String(z.prefix { "0123456789, €".contains($0) })
-                    Text(n).foregroundColor(.white) + Text(String(z.dropFirst(n.count)).uppercased()).foregroundColor(TafelFarbe.leise)
+                    Text(n).foregroundColor(.white) + Text(String(z.dropFirst(n.count))).foregroundColor(TafelFarbe.leise)
                 }
             }
             .font(Schrift.mono(11)).padding(.top, 14)
@@ -203,7 +203,7 @@ struct SnTeamTafel: View {
 
     private func fuss(_ k: String, _ t: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(k).font(Schrift.mono(10, .medium)).tracking(1.3).foregroundStyle(TafelFarbe.leise)
+            Text(k).font(Schrift.grotesk(12)).foregroundStyle(TafelFarbe.zweit)
             Text(klar: t).font(Schrift.grotesk(14)).lineHeight(.exact(points: 19)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

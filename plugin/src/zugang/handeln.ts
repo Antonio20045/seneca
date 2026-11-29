@@ -60,8 +60,8 @@ function terminVerschieben(db: Register, kennung: string, uid: string, w: Wert):
   const [start, ende] = [Number(w.start), Number(w.ende)];
   const t = termineAm(db, start).find((x) => x.uid === uid) ?? termineAm(db, uhr.jetzt()).find((x) => x.uid === uid);
   if (!t) return "abgelehnt:termin_unbekannt";
-  if (!t.teilnehmer.length) {
-    wertSetzen(db, `kalender:schreiben:${kennung}`, JSON.stringify({ aktion: "verschieben", uid, titel: w.titel ?? t.titel, ort: w.ort, start, ende }), "antonio");
+  if (!t.teilnehmer.length || w.loeschen) {
+    wertSetzen(db, `kalender:schreiben:${kennung}`, JSON.stringify({ aktion: w.loeschen ? "loeschen" : "verschieben", uid, titel: w.titel ?? t.titel, ort: w.ort, start, ende }), "antonio");
     return "angenommen";
   }
   const wortlaut = `Termin „${t.titel}“ auf ${uhrzeit(start)} verschieben. Erst die anderen fragen, dann verschieben.`;

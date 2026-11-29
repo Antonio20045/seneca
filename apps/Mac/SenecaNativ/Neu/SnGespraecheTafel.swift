@@ -3,7 +3,7 @@ import SwiftUI
 typealias GL = GespraecheTafelLogik
 
 private func etikett(_ t: String) -> some View {
-    Text(t).font(Schrift.mono(11, .medium)).kerning(1.3).foregroundStyle(TafelFarbe.leise)
+    Text(t).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.zweit)
 }
 
 struct SnGespraechLeiste: View {
@@ -132,7 +132,7 @@ struct SnGespraechRand: View {
     private func arbeit(_ s: SenecaStand) -> some View {
         let mine = (s.blaetter ?? []).filter { $0.wer_id == agent }.sorted { (SnBlattLogik.art($0).rang, -$0.geaendert) < (SnBlattLogik.art($1).rang, -$1.geaendert) }
         return VStack(alignment: .leading, spacing: 2) {
-            etikett("SEINE ARBEIT").padding(.bottom, 6)
+            etikett("Seine Arbeit").padding(.bottom, 6)
             if mine.isEmpty { Text("Gerade nichts.").font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise) }
             ForEach(mine.prefix(6)) { SnAuftragsZeile(b: $0, jetzt: s.jetzt, ort: "team") }
             if mine.count > 6 { Text("\(mine.count - 6) weitere").font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).padding(.top, 4) }
@@ -141,7 +141,7 @@ struct SnGespraechRand: View {
 
     private var heute: some View {
         VStack(alignment: .leading, spacing: 6) {
-            etikett("HEUTE MIT SENECA").padding(.bottom, 4)
+            etikett("Heute mit Seneca").padding(.bottom, 4)
             ForEach(Array((stand.map(GL.heuteMitSeneca) ?? []).enumerated()), id: \.offset) { _, z in
                 Text(z.text).font(Schrift.grotesk(13)).lineHeight(.exact(points: 19)).foregroundStyle(z.hervor ? TafelFarbe.text : TafelFarbe.leise)
             }
@@ -152,12 +152,12 @@ struct SnGespraechRand: View {
     private func projektRand(_ s: SenecaStand, _ p: SenecaStand.Projekt) -> some View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 8) {
-                etikett("WORUM ES GEHT")
+                etikett("Worum es geht")
                 Text(p.worum ?? p.untertitel ?? p.name).font(Schrift.serif(24)).lineHeight(.exact(points: 27)).foregroundStyle(Color.white).fixedSize(horizontal: false, vertical: true)
             }
             if let ph = p.phasen, !ph.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    etikett("STAND")
+                    etikett("Stand")
                     HStack(spacing: 4) {
                         ForEach(Array(ph.enumerated()), id: \.offset) { _, x in
                             RoundedRectangle(cornerRadius: 2).fill(x.zustand == "fertig" ? TafelFarbe.himmel : x.zustand == "jetzt" ? TafelFarbe.bernstein : Color.white.opacity(0.14)).frame(height: 4)
@@ -167,7 +167,7 @@ struct SnGespraechRand: View {
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
-                etikett("WER MITMACHT").padding(.bottom, 2)
+                etikett("Wer mitmacht").padding(.bottom, 2)
                 ForEach(Array(GL.mitmachen(s, projekt: p.name).enumerated()), id: \.offset) { _, m in
                     (Text(m.name + " ").foregroundColor(TafelFarbe.text) + Text(m.was).foregroundColor(m.hervor ? TafelFarbe.bernstein : TafelFarbe.leise))
                         .font(Schrift.grotesk(13)).lineHeight(.exact(points: 19))

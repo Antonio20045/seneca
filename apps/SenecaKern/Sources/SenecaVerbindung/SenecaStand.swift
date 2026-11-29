@@ -121,7 +121,7 @@ public struct SenecaStand: Codable, Equatable, Sendable {
     }
     public struct TerminDetail: Codable, Equatable, Sendable {
         public var datum: String; public var ort: String?; public var mit: String?; public var kalender: String?; public var notiz: String?
-        public var da: Double?; public var da_satz: String?; public var weg: String?; public var km: String?; public var los: String?; public var seneca: Notiz?
+        public var serie: Bool?; public var da: Double?; public var da_satz: String?; public var weg: String?; public var km: String?; public var los: String?; public var seneca: Notiz?
     }
     public struct KalBlock: Codable, Equatable, Sendable, Identifiable {
         public var id: String; public var titel: String; public var unter: String?; public var start: Double; public var ende: Double; public var art: String; public var bereich: String?

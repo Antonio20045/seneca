@@ -49,7 +49,7 @@ struct SnAuftragsZeile: View {
                 SnZeichen(art: SnBlattLogik.art(b))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(klar: b.titel).font(Schrift.grotesk(15)).lineHeight(.exact(points: 21)).foregroundStyle(b.zustand == "erledigt" ? TafelFarbe.leise : TafelFarbe.text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    Text(SnBlattLogik.unter(b, jetzt)).font(Schrift.grotesk(13)).foregroundStyle(SnBlattLogik.art(b) == .dich ? TafelFarbe.bernstein : TafelFarbe.leise).lineLimit(1)
+                    Text(SnBlattLogik.unter(b, jetzt)).font(Schrift.grotesk(13)).foregroundStyle(SnBlattLogik.art(b) == .dich ? TafelFarbe.bernstein : TafelFarbe.leise).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

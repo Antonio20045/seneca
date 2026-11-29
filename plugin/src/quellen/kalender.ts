@@ -4,7 +4,7 @@ import { ereignis, wertSetzen } from "../register/schreiben.ts";
 import { kalenderSpanne, regelListe, regelMs, regelText, regelZahl } from "../regeln.ts";
 
 type Zugang = { benutzer?: string; passwort?: string };
-type Termin = { uid: string; start: number; ende: number; titel: string; ort?: string; teilnehmer: string[]; namen: string[]; notiz?: string; kalender?: string; ganztag: boolean };
+type Termin = { serie?: boolean; uid: string; start: number; ende: number; titel: string; ort?: string; teilnehmer: string[]; namen: string[]; notiz?: string; kalender?: string; ganztag: boolean };
 type Ort = { href: string; etag: string; kalender: string; ics: string };
 type Kalender = { url: string; name: string };
 
@@ -84,7 +84,7 @@ export async function kalenderAbgleich(db: Register, z: Zugang): Promise<void> {
     const text = (await dav(z, k, "REPORT", abfrage, { depth: "1" })).text;
     for (const m of text.matchAll(/<[^>]*response[^>]*>([\s\S]*?)<\/[^>]*response>/gi)) {
       const daten = /calendar-data[^>]*>([\s\S]*?)<\//i.exec(m[1])?.[1]?.replace(/&#13;/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") ?? "";
-      for (const t of termineAus(daten).map((x) => ({ ...x, kalender: name }))) {
+      for (const t of termineAus(daten).map((x) => ({ ...x, kalender: name, serie: /\n(RECURRENCE-ID|RRULE)/.test(daten) || undefined }))) {
         orte.set(t.uid, { href: absolut(k, /<[^>]*href[^>]*>([^<]+)</i.exec(m[1])?.[1] ?? ""), etag: /getetag[^>]*>([^<]+)</i.exec(m[1])?.[1] ?? "", kalender: k, ics: daten });
         for (const d = new Date(t.start); d.getTime() < Math.max(t.start + 1, t.ganztag ? t.ende : 0); d.setDate(d.getDate() + 1)) tage.set(kalenderTag(d.getTime()), [...(tage.get(kalenderTag(d.getTime())) ?? []), t]);
       }
@@ -141,7 +141,7 @@ async function schreiben(db: Register, z: Zugang, p: Eingabe): Promise<object> {
     if (!weg.includes(true)) throw new Error("Termin unbekannt.");
     await kalenderAbgleich(db, z); return { ok: true };
   }
-  if (p.aktion === "verschieben" && !alt) throw new Error("Termin unbekannt.");
+  if (p.aktion === "verschieben" && (!alt || /\n(RECURRENCE-ID|RRULE)/.test(alt.ics))) throw new Error(alt ? "Serientermin: bitte im Apple Kalender ändern." : "Termin unbekannt.");
   const start = Number(p.start);
   const ende = Number(p.ende ?? start + regelMs("termin_standard_min")); if (!(start > 1e11 && ende > 1e11)) throw new Error("start und ende in Millisekunden angeben (Unix-Zeit mal 1000), nicht in Sekunden.");
   const konflikte = termineAm(db, start).filter((t) => t.uid !== p.uid && !t.ganztag && t.start < ende && t.ende > start).map((t) => t.titel);
