@@ -6,31 +6,28 @@ struct LaufenBereich: View {
     var zurueck: () -> Void
     var oeffnen: (String) -> Void
 
-    enum Ansicht { case start, alle, meine }
+    enum Ansicht { case start, alle }
     @State private var ansicht = Ansicht.start
     @State private var offen: String?
 
     var body: some View {
         ZStack {
-            LaufenStart(daten: model.laufDaten, planKm: planKm, zurueck: zurueck, alle: { wechsel { ansicht = .alle } }, meine: { wechsel { ansicht = .meine } }, oeffnen: oeffne)
+            LaufenStart(daten: model.laufDaten, planKm: planKm, zurueck: zurueck, alle: { wechsel { ansicht = .alle } }, oeffnen: oeffne)
+                .background(TafelGrund()).wischZurueck(zurueck)
             if ansicht == .alle {
                 AlleLaeufe(liste: model.laufDaten?.kennzahlen?.lauf.liste ?? [], zurueck: { wechsel { ansicht = .start } }, oeffnen: oeffne)
-                    .background(TafelGrund()).transition(.move(edge: .trailing))
-            }
-            if ansicht == .meine {
-                MeineLaeufe(zurueck: { wechsel { ansicht = .start } }).background(TafelGrund()).transition(.move(edge: .trailing))
+                    .background(TafelGrund()).wischZurueck { wechsel { ansicht = .start } }.transition(.move(edge: .trailing))
             }
             if let id = offen {
                 LaufEinzelTafel(lauf: model.einzel?.lauf.id == id ? model.einzel?.lauf : nil, spur: model.einzel?.lauf.id == id ? model.einzel?.spur : nil,
                                 daten: model.laufDaten, id: id, zurueck: ansicht == .alle ? "Alle Läufe" : "Laufen") { wechsel { offen = nil } }
-                    .background(TafelGrund()).transition(.move(edge: .trailing))
+                    .background(TafelGrund()).wischZurueck { wechsel { offen = nil } }.transition(.move(edge: .trailing))
             }
         }
         #if DEBUG
         .task {
             let env = ProcessInfo.processInfo.environment
             if env["SENECA_DEMO_LAUF"] == "alle" { ansicht = .alle }
-            if env["SENECA_DEMO_LAUF"]?.hasPrefix("meine") == true { ansicht = .meine }
             if env["SENECA_DEMO_LAUF"] == "einzel", let id = model.laufDaten?.kennzahlen?.lauf.liste?.first?.id { oeffne(id) }
         }
         #endif
@@ -74,8 +71,8 @@ extension View {
     func festZurueck(_ text: String, _ tun: @escaping () -> Void) -> some View {
         overlay(alignment: .top) {
             HStack { LaufZurueck(text: text, tun: tun); Spacer() }
-                .padding(.horizontal, 24).padding(.top, 62).padding(.bottom, 6).frame(maxWidth: .infinity)
-                .background(LinearGradient(stops: [.init(color: Color.black.opacity(0.94), location: 0), .init(color: Color.black.opacity(0.9), location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+                .padding(.horizontal, 24).padding(.top, 62).padding(.bottom, 16).frame(maxWidth: .infinity)
+                .background(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.86), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         }
     }
 }
@@ -102,7 +99,6 @@ struct LaufenStart: View {
     var planKm: Double?
     var zurueck: () -> Void
     var alle: () -> Void
-    var meine: () -> Void
     var oeffnen: (String) -> Void
 
     private var k: LaufDaten.Lauf? { daten?.kennzahlen?.lauf }
@@ -412,6 +408,13 @@ struct LaufEinzelTafel: View {
             .frame(height: 170)
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+        } else if let f = daten?.kennzahlen?.lauf.liste?.first(where: { $0.id == id })?.form, f.count > 3 {
+            VStack(alignment: .leading, spacing: 8) {
+                StreckenForm(form: f, farbe: .white, breite: 3).frame(height: 120).frame(maxWidth: .infinity)
+                Text("Nur die Form der Strecke, ohne Karte.").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.05)))
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Keine Strecke für diesen Lauf.").font(Sundartha.grotesk(14, .medium)).foregroundStyle(TafelFarbe.zweit)

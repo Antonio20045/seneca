@@ -71,14 +71,14 @@ struct StatistikLayer: View {
             Group {
                 switch seite {
                 case .lauf: LaufenBereich(model: model, zurueck: zurueck) { id in Task { await model.lauf(id: id, store: store) } }
-                case .kraft: model.daten?.uebung.map { KraftTafel(u: $0, zurueck: zurueck) }
+                case .kraft: model.daten?.uebung.map { KraftTafel(u: $0, zurueck: zurueck).background(TafelGrund()).wischZurueck { zurueck() } }
                 case .lesen: model.daten?.buch.map { b in LesenTafel(b: b, zurueck: zurueck, uhr: { aktivitaet("lesen") }) { t, s in
                     eintragen("notiz", ["b": .text(String(b.titel.dropLast())), "t": .text(t)].merging(Int(s).map { ["s": .zahl(Double($0))] } ?? [:]) { a, _ in a })
-                } }
+                }.background(TafelGrund()).wischZurueck { zurueck() } }
                 case nil: EmptyView()
                 }
             }
-            .background(seite == nil ? nil : TafelGrund()).transition(.move(edge: .trailing))
+            .transition(.move(edge: .trailing))
             if let b = blatt, let w = model.daten?.woche {
                 EintragenBlatt(woche: w, art: b, schliessen: { Bewegung.mit(.wechsel) { blatt = nil } }, eintragen: eintragen)
                 .transition(.opacity)

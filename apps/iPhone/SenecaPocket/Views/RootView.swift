@@ -26,6 +26,7 @@ struct RootView: View {
     @State private var dragIgnored = false
     @StateObject private var berichte = BerichteModel()
     @State private var dragLayer: Page?
+    @GestureState private var beruehrt = false
     @State private var dragSeitlich = false
     @State private var chatZugStart: Double?
     @State private var dayMounted = RootView.startSide == SideState()
@@ -254,7 +255,8 @@ struct RootView: View {
             berichte.tab = .berichte
             show(.bereiche)
         case .arbeit(let teil):
-            if teil == .fragen, let f = store.stand.flatMap({ TeamLogik.offeneFragen($0).first }) { entscheide = f } else { arbeit = .board }
+            if case .frage(let id) = teil, let f = store.stand.flatMap({ TeamLogik.offeneFragen($0).first { $0.id == id } }) { entscheide = f }
+            else if teil == .fragen, let f = store.stand.flatMap({ TeamLogik.offeneFragen($0).first }) { entscheide = f } else { arbeit = .board }
         case .kalender(let tag):
             kalenderTag = tag
             show(.kalender)
@@ -473,7 +475,20 @@ struct RootView: View {
         }
         .environment(\.appActions, appActions)
         .environment(\.wege, wege)
-        .simultaneousGesture(drag(m))
+        .simultaneousGesture(drag(m).updating($beruehrt) { _, an, _ in an = true })
+        .onChange(of: beruehrt) { _, an in
+            guard !an else { return }
+            Task { @MainActor in wischAbbruch(m) }
+        }
+    }
+
+    private func wischAbbruch(_ m: Metrics) {
+        dragIgnored = false
+        guard let layer = dragLayer, let start = dragStart else { return }
+        let formel = dragSeitlich ? Page.statistik : layer
+        let seitlich = dragSeitlich
+        dragStart = nil; dragLayer = nil; dragNull = .zero; dragSeitlich = false; dragReach = 0
+        loslassen(layer, start: start, speed: 0, distanz: PageGesture.distance(formel, travel: m.travel, width: m.size.width), seitlich: seitlich)
     }
 
 

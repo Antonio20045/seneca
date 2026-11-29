@@ -235,7 +235,8 @@ struct ZurueckPan: UIGestureRecognizerRepresentable {
         }
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
             guard let sv = other.view as? UIScrollView, other === sv.panGestureRecognizer else { return false }
-            return sv.contentSize.width <= sv.bounds.width + 1
+            if sv.contentSize.width <= sv.bounds.width + 1 { return true }
+            return g.location(in: g.view).x < 32 && sv.contentOffset.x <= -sv.adjustedContentInset.left + 1
         }
     }
 }
