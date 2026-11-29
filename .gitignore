@@ -6,3 +6,4 @@ uhr/bin/
 *.mobileprovision
 .build/
 __pycache__/
+regeln.lokal

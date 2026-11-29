@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const EINHEIT_MS: Record<string, number> = { s: 1000, min: 60000, h: 3600000, tage: 86400000 };
 
@@ -6,14 +6,16 @@ function datei(): string {
   return process.env.SENECA_REGELN ?? new URL("../../regeln", import.meta.url).pathname;
 }
 
+const zeilen = (): string[] => [`${datei()}.lokal`, datei()].filter(existsSync).flatMap((f) => readFileSync(f, "utf8").split("\n"));
+
 export function regelText(name: string): string {
-  const zeile = readFileSync(datei(), "utf8").split("\n").find((z) => z.split(/\s+/)[0] === name);
+  const zeile = zeilen().find((z) => z.split(/\s+/)[0] === name);
   if (!zeile) throw new Error(`regeln: ${name} fehlt`);
   return zeile.trim().split(/\s+/)[1];
 }
 
 export function appRegeln(): Record<string, number> {
-  return Object.fromEntries(readFileSync(datei(), "utf8").split("\n").map((z) => z.trim().split(/\s+/)).filter((t) => t.includes("app")).map((t) => [t[0], Number(t[1])]));
+  return Object.fromEntries(zeilen().map((z) => z.trim().split(/\s+/)).filter((t) => t.includes("app")).map((t) => [t[0], Number(t[1])]));
 }
 
 export function regelZahl(name: string): number {

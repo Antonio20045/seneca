@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { knotenJob, signiere } from "../src/arbeitsdienst/rechenknoten.ts";
 import { faelligeAuftraegeJob, faelligeWirkungenJob, laeufePruefenJob, pflegenJob } from "../src/arbeitsdienst/jobs.ts";
+import { regelZahl } from "../src/regeln.ts";
 import { aktiveLaeufe, auftraege, ereignisse, fragen, hole, laeufe, uhr, wert } from "../src/register/lesen.ts";
 import { auftragSetzen, frageBeantworten, frageStellen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
@@ -27,6 +28,10 @@ test("PF12 ruhender Mitarbeiter wird nie geweckt und wacht nach dem Ende von sel
   await faelligeAuftraegeJob(p.db, p.starte);
   assert.equal(p.starts.length, 1);
   assert.equal(hole(p.db, "auftrag", a).zustand, "laeuft");
+  const zurueck = regelnMit({});
+  writeFileSync(`${process.env.SENECA_REGELN}.lokal`, "anstoss_min 30\nlauf_fehlt_min 11\n");
+  assert.deepEqual([regelZahl("anstoss_min"), regelZahl("lauf_fehlt_min")], [30, 11], "lokale Zeilen ergänzen und überschreiben die versionierten");
+  zurueck();
 });
 
 test("PF12 Hohe Kosten halten nichts an: keine Kostenfrage, der Auftrag läuft weiter", async () => {
