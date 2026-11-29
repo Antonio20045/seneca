@@ -1,23 +1,43 @@
+import Combine
 import SwiftUI
 
 @MainActor
 final class StatistikModel: ObservableObject {
     @Published private(set) var daten: SenecaStatistik?
     @Published private(set) var laufDaten: LaufDaten?
+    private var serverLaufDaten: LaufDaten?
+    private var beobachter: Any?
+
+    init() {
+        beobachter = LaufAufnahme.shared.$speicherStand.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.lokaleDazu() } }
+    }
+
+    private func lokaleDazu() {
+        guard var d = serverLaufDaten, d.kennzahlen != nil else { laufDaten = serverLaufDaten; return }
+        let liste = d.kennzahlen?.lauf.liste ?? []
+        d.kennzahlen?.lauf.liste = LokaleLaeufe.zeilen(server: liste)
+        laufDaten = d
+    }
     @Published private(set) var einzel: (lauf: SenecaStatistik.Lauf, spur: LaufDaten.Spur?)?
 
     func laden(store: SenecaStore) async {
         if store.demo {
             daten = Self.beispiel("Beispiel-Statistik")
-            laufDaten = Self.beispiel("Beispiel-Laufen")
+            serverLaufDaten = Self.beispiel("Beispiel-Laufen")
+            lokaleDazu()
             return
         }
         guard let roh = await Self.stand(store, [:]) else { return }
         daten = try? JSONDecoder().decode(SenecaStatistik.self, from: roh)
-        laufDaten = try? JSONDecoder().decode(LaufDaten.self, from: roh)
+        serverLaufDaten = try? JSONDecoder().decode(LaufDaten.self, from: roh)
+        lokaleDazu()
     }
 
     func lauf(id: String, store: SenecaStore) async {
+        if let lokal = LokaleLaeufe.einzel(id: id), serverLaufDaten?.kennzahlen?.lauf.liste?.contains(where: { $0.id == id }) != true {
+            einzel = lokal
+            return
+        }
         if store.demo {
             struct Beispiel: Decodable { var lauf: SenecaStatistik.Lauf }
             guard let b: Beispiel = Self.beispiel("Beispiel-Laufen"), let d: LaufDaten = Self.beispiel("Beispiel-Laufen") else { return }

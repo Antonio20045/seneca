@@ -174,7 +174,7 @@ const DAUERAUFTRAEGE: Record<string, string> = {
 };
 
 function dauerauftrag(db: Register, wer: string, arbeitsart: string, wortlaut: string): void {
-  if (auftraege(db, ZUSTAENDE.slice(0, 6)).some((a) => a.quelle === "dauerauftrag" && a.verantwortlich === wer && a.arbeitsart === arbeitsart)) return;
+  const da = auftraege(db, ZUSTAENDE.slice(0, 6)).find((a) => a.quelle === "dauerauftrag" && a.verantwortlich === wer && a.arbeitsart === arbeitsart); if (da) return void (da.wortlaut !== wortlaut && auftragSetzen(db, String(da.id), { wortlaut, ziel: wortlaut, titel: wortlaut.split(":")[0] }, "Wortlaut aus dem Code"));
   auftragAnlegen(db, {
     art: "dauerauftrag", wortlaut, wortlaut_quelle: "mandat", titel: wortlaut.split(":")[0], ziel: wortlaut, abnahme: "Fortschreibung mit Beleg", abnahme_durch: "beleg",
     pruefer_noetig: false, verantwortlich: wer, auftraggeber: wer, quelle: "dauerauftrag", bereich: mandat(wer).bereich[0], arbeitsart,

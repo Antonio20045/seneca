@@ -31,13 +31,7 @@ enum TeamLogik {
         return k
     }
 
-    static func wennDu(_ f: SenecaStand.Frage) -> String {
-        switch f.art {
-        case "freigabe": "Wenn du freigibst"
-        case "ja_nein": "Wenn du Ja sagst"
-        default: "Wenn du \(empfohlen(f)?.text ?? "es") wählst"
-        }
-    }
+    static func wennDu(_ o: SenecaStand.Option) -> String { "Wählst du „\(o.text ?? o.wert ?? "diese Antwort")“" }
 
     static func waehlbar(_ f: SenecaStand.Frage) -> [SenecaStand.Option] {
         let o = (f.optionen ?? []).filter { $0.wert != "spaeter" && $0.wert != nil }.prefix(3)
@@ -282,7 +276,7 @@ struct EntscheidenSeite: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     abschnitt("Was passiert ist", frage.kontext?.worum)
-                    abschnitt(TeamLogik.wennDu(frage), o?.folge)
+                    ForEach(Array(TeamLogik.waehlbar(frage).enumerated()), id: \.offset) { _, a in abschnitt(TeamLogik.wennDu(a), a.folge) }
                     abschnitt("Wenn du nichts tust", frage.kontext?.wenn_nicht)
                     if let o, let t = o.text {
                         HStack(alignment: .top, spacing: 10) {

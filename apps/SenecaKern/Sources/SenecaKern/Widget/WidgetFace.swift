@@ -40,17 +40,17 @@ struct WidgetFace: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 switch z {
-                case .ruhig: Text("SENECA · JETZT").font(mono(11)).tracking(1).foregroundStyle(WidgetFarbe.leise)
+                case .ruhig: Text("Seneca · jetzt").font(mono(11)).foregroundStyle(WidgetFarbe.leise)
                 case .fokus:
                     HStack(spacing: 6) {
                         Circle().fill(LinearGradient(stops: [.init(color: akzent, location: 0.5), .init(color: .clear, location: 0.5)], startPoint: .leading, endPoint: .trailing))
                             .overlay(Circle().strokeBorder(akzent, lineWidth: 1.5)).frame(width: 10, height: 10)
-                        Text("FOKUS · NOCH \(WidgetLogik.minuten(jetzt, l.fokusBis ?? jetzt)) MIN").font(mono(11)).tracking(1).foregroundStyle(akzent)
+                        Text("Fokus · noch \(WidgetLogik.minuten(jetzt, l.fokusBis ?? jetzt)) min").font(mono(11)).foregroundStyle(akzent)
                     }
                 case .frage:
-                    HStack(spacing: 6) { Circle().fill(WidgetFarbe.bernstein).frame(width: 7, height: 7); Text("BRAUCHT DICH · \(l.fragen.count)").font(mono(11)).tracking(1).foregroundStyle(WidgetFarbe.bernstein) }
+                    HStack(spacing: 6) { Circle().fill(WidgetFarbe.bernstein).frame(width: 7, height: 7); Text("Braucht dich · \(l.fragen.count)").font(mono(11)).foregroundStyle(WidgetFarbe.bernstein) }
                 case .alt:
-                    HStack(spacing: 6) { Circle().strokeBorder(WidgetFarbe.leise, lineWidth: 1.5).frame(width: 7, height: 7); Text("STAND \(WidgetLogik.uhr(l.stand))").font(mono(11)).foregroundStyle(WidgetFarbe.leise) }
+                    HStack(spacing: 6) { Circle().strokeBorder(WidgetFarbe.leise, lineWidth: 1.5).frame(width: 7, height: 7); Text("Stand \(WidgetLogik.uhr(l.stand))").font(mono(11)).foregroundStyle(WidgetFarbe.leise) }
                 }
                 Spacer()
                 if z != .alt { Text(WidgetLogik.uhr(jetzt)).font(g(12)).foregroundStyle(WidgetFarbe.leise) }
@@ -105,7 +105,7 @@ struct WidgetFace: View {
             case .alt: Circle().strokeBorder(WidgetFarbe.leise, lineWidth: 1.2).frame(width: 7, height: 7)
             case .ruhig: EmptyView()
             }
-            Text(text).font(mono(10)).tracking(0.8)
+            Text(text).font(mono(10))
         }
         .foregroundStyle(z == .frage ? WidgetFarbe.bernstein : WidgetFarbe.leise)
     }
@@ -119,7 +119,7 @@ struct WidgetFace: View {
         VStack(alignment: .leading, spacing: 0) {
             switch z {
             case .ruhig:
-                kopf(z, l, "ALS NÄCHSTES")
+                kopf(z, l, "Als Nächstes")
                 if let n {
                     Text(WidgetLogik.uhr(n.von)).font(g(30, true)).foregroundStyle(.white).padding(.top, 6)
                     Text(n.titel).font(g(14, true)).foregroundStyle(.white).lineLimit(2).padding(.top, 2)
@@ -128,20 +128,20 @@ struct WidgetFace: View {
                 Spacer(minLength: 0)
                 if l.wartend > 0 { punktZeile(WidgetFarbe.bernstein, "\(WidgetLogik.fragen(l.wartend)) \(l.wartend == 1 ? "wartet" : "warten")") }
             case .fokus:
-                kopf(z, l, "FOKUS")
+                kopf(z, l, "Fokus")
                 Text("Fokus bis \(WidgetLogik.stundeWort(l.fokusBis ?? jetzt)).").font(.custom("InstrumentSerif-Regular", size: 26)).foregroundStyle(.white).lineLimit(2).padding(.top, 4)
                 Text("noch \(WidgetLogik.minuten(jetzt, l.fokusBis ?? jetzt)) Min").font(g(11)).foregroundStyle(WidgetFarbe.zweit).padding(.top, 6)
                 balken(l).padding(.top, 8)
                 Spacer(minLength: 0)
                 if !l.fragen.isEmpty { punktZeile(WidgetFarbe.bernstein, "danach \(WidgetLogik.fragen(l.fragen.count))") }
             case .frage:
-                kopf(z, l, "BRAUCHT DICH")
+                kopf(z, l, "Braucht dich")
                 Text(l.fragen[0].kurz).font(g(15, true)).foregroundStyle(.white).lineLimit(3).padding(.top, 8)
                 Text([l.fragen[0].von, l.fragen[0].seit.map { "seit \(WidgetLogik.uhr($0))" }].compactMap { $0 }.joined(separator: " · ")).font(g(11)).foregroundStyle(WidgetFarbe.zweit).padding(.top, 4)
                 Spacer(minLength: 0)
                 if l.fragen.count > 1 { Text("und \(l.fragen.count - 1) weitere").font(g(11)).foregroundStyle(WidgetFarbe.zweit) }
             case .alt:
-                kopf(z, l, "STAND \(WidgetLogik.uhr(l.stand))")
+                kopf(z, l, "Stand \(WidgetLogik.uhr(l.stand))")
                 if let n {
                     Text(WidgetLogik.uhr(n.von)).font(g(30, true)).foregroundStyle(.white.opacity(0.7)).padding(.top, 6)
                     Text(n.titel).font(g(13, true)).foregroundStyle(.white.opacity(0.85)).lineLimit(1).padding(.top, 2)
@@ -194,10 +194,10 @@ struct WidgetFace: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 switch z {
-                case .ruhig: kopf(z, l, WidgetLogik.tag(jetzt).uppercased())
-                case .fokus: kopf(z, l, "FOKUS BIS \(WidgetLogik.uhr(l.fokusBis ?? jetzt))")
-                case .frage: kopf(z, l, WidgetLogik.fragen(l.fragen.count).uppercased())
-                case .alt: kopf(z, l, "STAND \(WidgetLogik.uhr(l.stand))")
+                case .ruhig: kopf(z, l, WidgetLogik.tag(jetzt))
+                case .fokus: kopf(z, l, "Fokus bis \(WidgetLogik.uhr(l.fokusBis ?? jetzt))")
+                case .frage: kopf(z, l, WidgetLogik.fragen(l.fragen.count))
+                case .alt: kopf(z, l, "Stand \(WidgetLogik.uhr(l.stand))")
                 }
                 Spacer()
                 Group {

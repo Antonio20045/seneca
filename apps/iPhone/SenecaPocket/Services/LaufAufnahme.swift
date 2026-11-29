@@ -423,6 +423,7 @@ final class LaufAufnahme: NSObject, ObservableObject, CLLocationManagerDelegate,
             l.gespeichert = w.uuid.uuidString
             lauf = l
             sichern()
+            LokaleLaeufe.merken(l)
             log.notice("LAUF gespeichert \(w.uuid.uuidString, privacy: .public) m=\(l.meter, privacy: .public) orte=\(orte.count, privacy: .public)")
             speicherStand = "In Apple Health gespeichert"
             await StatHealthSync.shared.abgleichen(grund: .sofort, fragen: false)
