@@ -441,7 +441,7 @@ struct SnHeuteMitFenster: View {
         return store.getrenntSeit != nil && store.stand != nil
     }
     @State private var frischNeu: Set<String> = []
-    private func kennungen(_ s: SenecaStand?) -> Set<String> { Set((s?.braucht_dich ?? []).map(\.id) + (s?.heute_erledigt ?? []).map(\.id) + (s?.todos ?? []).map(\.id) + (s?.team ?? []).map(SnHeuteTafel.kennung)) }
+    private func kennungen(_ s: SenecaStand?) -> Set<String> { Set((s?.alleFragen ?? []).map(\.id) + (s?.heute_erledigt ?? []).map(\.id) + (s?.todos ?? []).map(\.id) + (s?.team ?? []).map(SnHeuteTafel.kennung)) }
 
     init(modell: AppModell) {
         self.modell = modell

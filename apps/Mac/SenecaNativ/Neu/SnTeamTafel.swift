@@ -23,7 +23,7 @@ struct SnTeamTafel: View {
     }
 
     private func fragen(_ m: SenecaStand.Mitglied) -> Int {
-        stand.alleFragen.filter { $0.von == m.name }.count
+        stand.offeneFragen.filter { $0.von == m.name }.count
     }
 
     private func punkt(_ m: SenecaStand.Mitglied) -> some View {

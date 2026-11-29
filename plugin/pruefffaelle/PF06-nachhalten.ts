@@ -51,7 +51,7 @@ test("PF06 Rundgang findet Feststeckendes, fasst nach, schlägt Regeln vor und l
   assert.match(k, new RegExp(`${website} .*startet nicht, 3 Versuche`));
   assert.match(k, /3-mal vertagt/);
   const vorschlaege = fragen(p.db, "offen").filter((x) => x.art === "vorschlag").map((x) => String(x.text));
-  assert.deepEqual(vorschlaege.sort(), ["Kann „Testanrufe“ weg?", "Nachrichten an nora@example.org künftig ohne Frage?", "„Instagram starten“ parken?"]);
+  assert.deepEqual(vorschlaege.sort(), ["Kann die Anzeige „Testanrufe“ weg?", "Soll „Instagram starten“ geparkt werden?", "Sollen Nachrichten an nora@example.org künftig ohne Frage laufen?"]);
   assert.equal(hole(p.db, "anzeige", anzeige).zustand, "grau");
   const nach = (id: string) => p.werkzeug("seneca_auftrag", sitzung, "seneca", { art: "nachfassen", auftrag_id: id, satz: "Nora hat sich nicht gemeldet. Erinnere sie heute." });
   await nach(nora);

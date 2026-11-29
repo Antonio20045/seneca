@@ -89,13 +89,13 @@ export function rundgangVorbereiten(db: Register, a: Zeile, jetzt: number): void
       anzeigeSetzen(db, { id: String(z.id), projekt: String(z.projekt), art: String(z.art), titel: String(z.titel), werte: JSON.parse(String(z.werte)), besitzer: wer, zustand: "grau" });
     }
     if (ungesehen > regelMs("anzeige_ungesehen_tage")) {
-      einmal(db, `anzeige:${z.id}`, wer, () => regel(db, wer, `Kann „${z.titel}“ weg`, `Die ${z.art === "statistik" ? `Statistik von ${z.besitzer}` : "Anzeige"} „${z.titel}“ hat seit ${tage(ungesehen)} Tagen niemand angesehen.`, { anzeige_weg: String(z.id) }));
+      einmal(db, `anzeige:${z.id}`, wer, () => regel(db, wer, `Kann die Anzeige „${z.titel}“ weg`, `Die ${z.art === "statistik" ? `Statistik von ${z.besitzer}` : "Anzeige"} „${z.titel}“ hat seit ${tage(ungesehen)} Tagen niemand angesehen.`, { anzeige_weg: String(z.id) }));
     }
   }
   if (!seneca(wer)) return;
   for (const f of fragen(db, "offen").filter((f) => f.art !== "vorschlag" && vertagt(db, f) >= regelZahl("rundgang_muster_anzahl"))) {
     const x = hole(db, "auftrag", String(f.auftrag_id));
-    einmal(db, `parken:${x.id}`, wer, () => regel(db, wer, `„${x.titel}“ parken`, `Die Frage „${f.text}“ hast du ${vertagt(db, f)}-mal auf später gelegt.`, { parken: String(x.id) }));
+    einmal(db, `parken:${x.id}`, wer, () => regel(db, wer, `Soll „${x.titel}“ geparkt werden`, `Die Frage „${f.text}“ hast du ${vertagt(db, f)}-mal auf später gelegt.`, { parken: String(x.id) }));
   }
   const freigaben = new Map<string, string[]>();
   for (const v of ereignisse(db, { art: "ausgang.vorgemerkt" })) {
@@ -104,7 +104,7 @@ export function rundgangVorbereiten(db: Register, a: Zeile, jetzt: number): void
   }
   for (const [e, antworten] of freigaben) {
     if (antworten.length < regelZahl("rundgang_muster_anzahl") || antworten.some((x) => x !== "ja") || wert(db, `kontakt:${e}`)?.wert !== "kurz_fragen") continue;
-    einmal(db, `kontakt:${e}`, wer, () => regel(db, wer, `Nachrichten an ${e} künftig ohne Frage`, `Du hast ${antworten.length}-mal Ja gesagt, nie Nein.`, { wert: { schluessel: `kontakt:${e}`, wert: "frei" } }));
+    einmal(db, `kontakt:${e}`, wer, () => regel(db, wer, `Sollen Nachrichten an ${e} künftig ohne Frage laufen`, `Du hast ${antworten.length}-mal Ja gesagt, nie Nein.`, { wert: { schluessel: `kontakt:${e}`, wert: "frei" } }));
   }
 }
 

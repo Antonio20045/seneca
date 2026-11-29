@@ -148,10 +148,10 @@ export function vorschlagAnlegen(db: Register, v: NeuerVorschlag): string {
     const { herkunft, frage: { ja, ...frage }, wirkung, ...a } = v;
     const frist = frage.frist ?? (wirkung?.termin ? letzteUhrzeit(regelText("vorschlag_verfaellt_uhr"), new Date(wirkung.termin.start).setHours(0, 0, 0, 0)) : undefined);
     const { id } = auftragAnlegen(db, { ...a, art: "vorschlag", quelle: "vorschlag" }, { herkunft, wirkung });
-    frageStellen(db, {
+    frageStellen(db, kurzFrage({
       auftrag_id: id, von: a.auftraggeber, art: "vorschlag", ...frage, frist, wenn_nichts: "Der Vorschlag verfällt.",
       optionen: [{ wert: "ja", text: ja ?? "Ja", folge: wirkung ? "Seneca übernimmt das so." : "Daraus wird ein Auftrag." }, { wert: "nein", text: "Nein", folge: "Der Vorschlag wird verworfen." }],
-    });
+    }));
     return id;
   });
 }
@@ -166,17 +166,17 @@ export function ohneNummern(...felder: unknown[]): void {
   if (treffer) throw new Error(`Das liest Antonio: „${treffer[0]}“ ist eine interne Nummer. Schreib neu in Alltagssprache, was gemeint ist (Links als lesbares Ziel, z. B. „PR 6411 bei Hermes“); Nummern und Belege gehören in den Bericht, nicht in den Text an ihn.`);
 }
 
-export function kurzFrage(f: NeueFrage): void {
+export function kurzFrage(f: NeueFrage): NeueFrage {
   const lang = f.optionen.find((o) => o.text.length > regelZahl("frage_etikett_zeichen") || o.text.split(/\s+/).length > regelZahl("frage_etikett_woerter"));
   if (f.text.length > regelZahl("frage_text_zeichen")) throw new Error(`Frage zu lang: text ist die Überschrift, ein Satz, höchstens ${regelZahl("frage_text_zeichen")} Zeichen; Hintergrund gehört in was_passiert_ist`);
   if (lang) throw new Error(`Antwort-Etikett zu lang („${lang.text.slice(0, 30)}…“): text höchstens ${regelZahl("frage_etikett_woerter")} Wörter wie „Du führst sie“; der ganze Satz gehört in folge`);
-  const lesbar = [f.text, f.was_passiert_ist, f.wenn_nichts, f.empfehlung, f.kurz, f.zeit_fuer, f.optionen.map((o) => [o.text, o.folge, o.titel]), f.mehr];
-  ohneNummern(...lesbar);
+  const lesbar = [f.text, f.was_passiert_ist, f.wenn_nichts, f.empfehlung, f.kurz, f.zeit_fuer, f.optionen.map((o) => [o.text, o.folge, o.titel]), f.mehr]; ohneNummern(...lesbar);
   const wahl = f.optionen.filter((o) => o.wert !== "spaeter").length;
   const intern = JSON.stringify(lesbar).match(new RegExp(`\\b(${regelText("frage_sperrwoerter")})\\b|(^|[\\s"(])~?/[\\w.-]+/[\\w.-]+|\\b[\\w-]+\\.(ts|md|sh|json|sqlite|swift|ya?ml|py)\\b`, "i"));
-  if (f.text.trim().split(/\s+/).length < regelZahl("frage_woerter_min") || /:\s*\S+\??$/.test(f.text)) throw new Error(`Das ist kein ganzer Satz („${f.text}“): Antonio muss lesen können, was er entscheiden soll. Schreib Tätigkeit und Gegenstand aus, z. B. „Darf ich den PR kürzen und neu hochladen?“ statt „PR: wer?“.`);
+  if (f.text.trim().split(/\s+/).length < regelZahl("frage_woerter_min") || /:\s*\S+\??$|[.!…]\s*\?$/.test(f.text) || f.art === "vorschlag" && !(f.text.endsWith("?") && /^(Soll|Sollen|Darf|Dürfen|Kann|Können|Muss|Müssen|Will|Willst|Wollen|Möchtest|Ist|Sind|Hat|Haben|Hast|Bist|Wird|Werden|Gibt|Wie|Was|Wer|Wo|Wann|Warum|Wieso|Weshalb|Welche[nmrs]?|Wohin|Woher|Wen|Wem|Würdest|Magst|Brauchst|Brauchen|Passt|Reicht)\b/.test(f.text.split(/(?<=[.!:])\s+/).pop()!))) throw new Error(`Das ist kein ganzer Satz („${f.text}“): Antonio muss lesen können, was er entscheiden soll. Schreib Tätigkeit und Gegenstand aus, z. B. „Darf ich den PR kürzen und neu hochladen?“ statt „PR: wer?“. Ein Vorschlag ist ein Fragesatz mit Fragewort oder Hilfsverb am Anfang, z. B. „Soll ich den Fehlerbericht löschen?“, nie eine Aussage mit angehängtem Fragezeichen.`);
   if (wahl < regelZahl("frage_antworten_min") || wahl > regelZahl("frage_antworten_max")) throw new Error(`Eine gute Frage hat ${regelZahl("frage_antworten_min")} bis ${regelZahl("frage_antworten_max")} Antworten, je mit ihrer Folge; du hast ${wahl} (Später kommt von selbst dazu).`);
   if (intern) throw new Error(`Das liest Antonio: „${intern[0].replace(/^[\s"(]/, "")}“ ist ein internes Wort oder ein Dateipfad. Sag in Alltagssprache, was gemeint ist (statt „Kette“ z. B. „die Abfolge der Mitarbeiter“, statt Pfad: was die Datei tut).`);
+  return f;
 }
 
 export function frageStellen(db: Register, { kurz, zeit_fuer, mehr, ...f }: NeueFrage): string {

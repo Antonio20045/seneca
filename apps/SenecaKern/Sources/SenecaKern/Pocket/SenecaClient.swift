@@ -158,7 +158,7 @@ final class SenecaStore: ObservableObject {
         let neu: Abgleich
         switch e {
         case .schonBeantwortet(let wahl, let geraet, let um):
-            let f = stand?.braucht_dich?.first { $0.id == h.ziel }
+            let f = stand?.alleFragen.first { $0.id == h.ziel }
             neu = Abgleich(text: "Schon beantwortet · " + HeuteTafelLogik.antwortZeile(f, SenecaStand.Antwort(wahl: wahl, geraet: geraet, zeit: um)))
         case .abgelehnt where h.art.hasPrefix("todo."):
             neu = Abgleich(text: (stand?.todos?.first { $0.id == h.ziel }?.titel).map { "\($0) · Ging nicht mehr" } ?? "Ging nicht mehr", ansehen: true)

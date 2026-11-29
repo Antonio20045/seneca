@@ -111,7 +111,7 @@ export function kalenderWacheJob(db: Register): void {
       wortlaut: `${name} schreiben, dass Antonio um ${um} da ist. Danach ankunft:${t.uid} auf ${neu} setzen.`, wortlaut_quelle: `zuspaet:${t.uid}`, titel: `${name} schreiben: ${um} da`,
       ziel: `${name} weiß, dass Antonio um ${um} kommt`, abnahme: "Nachricht ist raus", abnahme_durch: "beleg", pruefer_noetig: false, verantwortlich: regelText("dauerauftraege_von"),
       auftraggeber: regelText("dauerauftraege_von"), bereich: "Privat", arbeitsart: "standard", herkunft: `zuspaet:${t.uid}`,
-      frage: { text: `Du bist noch am Schreibtisch. ${name} schreiben, dass du ${um} da bist?`, was_passiert_ist: `${t.titel} beginnt bald, der Weg dauert länger als die Zeit bis dahin.`, empfehlung: "Senden", frist: da, ja: "Senden" },
+      frage: { text: `Soll ich ${name} schreiben, dass du ${um} da bist?`, was_passiert_ist: `Du bist noch am Schreibtisch. ${t.titel} beginnt bald, der Weg dauert länger als die Zeit bis dahin.`, empfehlung: "Senden", frist: da, ja: "Senden" },
     });
   }
 }

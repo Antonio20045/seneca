@@ -156,7 +156,7 @@ struct SnHeuteTafel: View {
 
     private var braucheZeilen: [SenecaStand.Frage] {
         let alle = SnEntscheidenLogik.sortiert(offeneFragen)
-        var zeigen = Array(alle.prefix(3))
+        var zeigen = alle
         for id in beantwortet.keys where !zeigen.contains(where: { $0.id == id }) {
             if let f = (alle + (stand.eben_beantwortet ?? [])).first(where: { $0.id == id }) { zeigen.insert(f, at: 0) }
         }
@@ -166,7 +166,7 @@ struct SnHeuteTafel: View {
     private var braucht: some View {
         let alle = offeneFragen.count, zeigen = braucheZeilen
         return VStack(alignment: .leading, spacing: 0) {
-            kopf(alle == 0 ? "Deine Fragen" : "Deine Fragen (\(alle))", alle == 0 ? nil : alle > 3 ? "Alle \(alle) ansehen" : "Entscheiden", id: "heute-entscheiden", aktion: { zumEntscheiden(nil) })
+            kopf(alle == 0 ? "Deine Fragen" : "Deine Fragen (\(alle))", alle == 0 ? nil : "Entscheiden", id: "heute-entscheiden", aktion: { zumEntscheiden(nil) })
             if zeigen.isEmpty {
                 Text("Nichts wartet auf dich." + (stand.buendel?.fenster.map { " Neue Fragen kommen gesammelt um \(L.uhr($0))." } ?? "")).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.aus).padding(.top, 14)
             }

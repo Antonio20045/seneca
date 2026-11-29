@@ -19,11 +19,11 @@ function sensor(db: Register, e: Zeile, s: Sensor): void {
   if (s.art !== "vorschlag" || !text || Number(s.sicherheit) * 100 < regelZahl("sensor_sicherheit_prozent")) return;
   if (heute.length >= regelZahl("sensor_vorschlaege_je_tag") || heute.some((a) => a.wortlaut === text)) return;
   const wer = regelText("dauerauftraege_von");
-  vorschlagAnlegen(db, {
+  try { vorschlagAnlegen(db, {
     wortlaut: text, wortlaut_quelle: `sensor:${e.schluessel}`, titel: text.slice(0, regelZahl("titel_zeichen")), ziel: text, abnahme: "Ergebnis mit Beleg", abnahme_durch: "antonio",
     pruefer_noetig: false, verantwortlich: wer, auftraggeber: wer, bereich: mandat(wer).bereich[0], arbeitsart: "standard", herkunft: "sensor",
-    frage: { text: `${text}?`, was_passiert_ist: `Du warst in ${s.app}${titel ? `: „${titel}“` : ""}.`, empfehlung: "Ja, wenn dir das Arbeit abnimmt." },
-  });
+    frage: { text: `${text.replace(/[\s.!?:…]+$/u, "")}?`, was_passiert_ist: `Du warst in ${s.app}${titel ? `: „${titel}“` : ""}.`, empfehlung: "Ja, wenn dir das Arbeit abnimmt." },
+  }); } catch { /* kein verständlicher Fragesatz: kein Vorschlag */ }
 }
 
 function auswerten(db: Register, e: Zeile, quelle: string, verweis: unknown): void {

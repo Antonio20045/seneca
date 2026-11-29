@@ -105,7 +105,7 @@ test("PF09 Statistik von selbst: zweite Standfrage, neue Datenart und neues Proj
   assert.match(String((await p.werkzeug("seneca_statistik", S, "seneca", { art: "sicht" })).satz), /Wochen-km“ \(Training, von trainer, aktiv\): Weg zu 100 km; angesehen nie/);
   rundgangVorbereiten(p.db, { verantwortlich: "seneca" }, spaeter(15 * 86400000));
   assert.equal(hole(p.db, "anzeige", id).zustand, "grau");
-  assert.ok(fragen(p.db, "offen").some((f) => f.text === "Kann „Wochen-km“ weg?"));
+  assert.ok(fragen(p.db, "offen").some((f) => f.text === "Kann die Anzeige „Wochen-km“ weg?"));
   p.methode("seneca.handeln", { kennung: "sa1", geraet: "mac", art: "anzeige.angesehen", ziel: id });
   assert.equal(hole(p.db, "anzeige", id).zustand, "aktiv");
 });
