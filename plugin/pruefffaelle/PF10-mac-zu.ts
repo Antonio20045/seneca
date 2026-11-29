@@ -46,7 +46,7 @@ test("PF10 „Verschieb den Zahnarzt“ wirkt ohne Mac; Konflikt wird gemeldet, 
   const r = await p.werkzeug("seneca_kalender", "agent:seneca:main", "seneca", { aktion: "verschieben", uid: "zahn", start: morgen("16:00"), ende: morgen("17:00") });
   assert.equal(r.ok, true);
   assert.equal(termineAm(p.db, morgen("00:00")).find((t) => t.uid === "zahn")?.start, morgen("16:00"));
-  assert.match(String((await p.werkzeug("seneca_kalender", "agent:produkt:main", "produkt", { aktion: "anlegen", start: morgen("18:00") })).fehler), /Nur Seneca/);
+  assert.match(String((await p.werkzeug("seneca_kalender", "agent:produkt:main", "produkt", { aktion: "anlegen", start: morgen("18:00") })).fehler), /Nur Seneca/); const puts = () => attrappe.aufrufe.filter((x) => x.startsWith("PUT")).length, vorher = puts(); assert.match(String((await p.werkzeug("seneca_kalender", "agent:trainer:main", "trainer", { aktion: "verschieben", uid: "zahn", start: morgen("18:00"), ende: morgen("19:00") })).fehler), /Nur Seneca/); assert.match(String((await p.werkzeug("seneca_kalender", "agent:seneca:main", "seneca", { aktion: "anlegen", uid: "call", titel: "Neu", start: morgen("18:00"), ende: morgen("19:00") })).fehler), /gibt es schon/); assert.equal(puts(), vorher);
   assert.match(String((await p.werkzeug("seneca_kalender", "agent:seneca:main", "seneca", { aktion: "anlegen", titel: "Sekunden", start: 1795960800, ende: 1795962600 })).fehler), /Millisekunden/);
   zurueck();
   attrappe.server.close();
