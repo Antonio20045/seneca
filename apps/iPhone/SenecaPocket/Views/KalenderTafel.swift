@@ -3,9 +3,11 @@ import SwiftUI
 struct KalenderTafel<Monat: View>: View {
     var stand: SenecaStand
     @Binding var teil: KalenderTeil
+    @Binding var tagWahl: Date?
     @ViewBuilder var monat: () -> Monat
 
     @State private var detail: SenecaStand.Termin?
+    @State private var wocheVersatz = 0
     @Environment(\.wege) private var wege
 
     var body: some View {
@@ -21,7 +23,7 @@ struct KalenderTafel<Monat: View>: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if teil == .tag, let h = stand.kalender?.hinweis {
+            if teil == .tag, gewaehlterTag == nil, let h = stand.kalender?.hinweis {
                 HStack(alignment: .top, spacing: 10) {
                     SenecaPunkt().padding(.top, 5)
                     Text(h).font(Sundartha.grotesk(13)).zeilenHoehe(19, schrift: 13).foregroundStyle(TafelFarbe.zweit).frame(maxWidth: .infinity, alignment: .leading)
@@ -29,7 +31,7 @@ struct KalenderTafel<Monat: View>: View {
                 .padding(.horizontal, 24).padding(.bottom, 28)
             }
         }
-        .tafelBlatt(item: $detail, hoehe: 700) { t in TerminDetail(termin: t, erinnern: stand.regeln?["los_erinnern_min"]) }
+        .tafelBlatt(item: $detail, hoehe: detail.map(TerminDetail.hoehe) ?? 700) { t in TerminDetail(termin: t, erinnern: stand.regeln?["los_erinnern_min"]) }
         #if DEBUG
         .onAppear { if let id = ProcessInfo.processInfo.environment["SENECA_DEMO_KALENDER_OFFEN"] { detail = stand.termine?.first { $0.uid == id } } }
         #endif
@@ -43,18 +45,61 @@ struct KalenderTafel<Monat: View>: View {
         .accessibilityAddTraits(teil == t ? .isSelected : [])
     }
 
-    @ViewBuilder private var tag: some View {
-        let k = stand.kalender
-        VStack(alignment: .leading, spacing: 0) {
-            Text(HeuteTafelLogik.datumZeile(stand.jetzt)).mono(12).foregroundStyle(TafelFarbe.leise).padding(.top, 16)
-            if let s = k?.satz, s.count == 2 { TafelSatz(vor: s[0], akzent: s[1], groesse: 30, hoehe: 1.1).padding(.top, 8).padding(.bottom, 18) }
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array((k?.eintraege ?? []).enumerated()), id: \.offset) { _, e in eintrag(e) }
+    private struct Zeile {
+        var art: String; var uid: String?; var von: Double?; var titel: String?; var unter: String?; var jetzt: Bool?; var text: String?
+        init(_ e: SenecaStand.Kalender.Eintrag) { art = e.art; uid = e.uid; von = e.von; titel = e.titel; unter = e.unter; jetzt = e.jetzt; text = e.text }
+        init(_ b: SenecaStand.KalBlock) { art = b.art; uid = b.uid; von = b.start; titel = b.titel; unter = b.unter; jetzt = nil; text = nil }
+    }
+
+    private var cal: Calendar { KalenderLogik.cal() }
+    private var plan: SenecaStand.Wochenplan? { stand.wochenplan }
+    private var heuteTag: Date { cal.startOfDay(for: HeuteTafelLogik.datum(stand.jetzt)) }
+    private var gewaehlterTag: Date? { tagWahl.map { cal.startOfDay(for: $0) }.flatMap { $0 == heuteTag ? nil : $0 } }
+
+    private func pfeile(_ name: String, zurueck: (() -> Void)?, vor: (() -> Void)?, heute: (() -> Void)?) -> some View {
+        HStack(spacing: 0) {
+            if let heute { Button("Heute", action: heute).font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.himmel).frame(height: 44).padding(.trailing, 8).buttonStyle(.plain) }
+            ForEach([(true, "chevron.left"), (false, "chevron.right")], id: \.0) { zu, bild in
+                let aktion = zu ? zurueck : vor
+                Button { if let aktion { Bewegung.mit(.wechsel) { aktion() } } } label: {
+                    Image(systemName: bild).font(.system(size: 15)).foregroundStyle(TafelFarbe.zweit).frame(width: 40, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).disabled(aktion == nil).opacity(aktion == nil ? 0.3 : 1)
+                .accessibilityLabel(zu ? "Voriger \(name)" : "Nächster \(name)")
             }
         }
     }
 
-    @ViewBuilder private func eintrag(_ e: SenecaStand.Kalender.Eintrag) -> some View {
+    private func tagSchritt(_ n: Int) -> (() -> Void)? {
+        guard let von = plan?.tage.first?.tag, let bis = plan?.tage.last?.tag, let ziel = cal.date(byAdding: .day, value: n, to: gewaehlterTag ?? heuteTag) else { return nil }
+        let ms = ziel.timeIntervalSince1970 * 1000
+        guard ms >= von - 3_600_000, ms <= bis + 3_600_000 else { return nil }
+        return { tagWahl = cal.isDate(ziel, inSameDayAs: heuteTag) ? nil : ziel }
+    }
+
+    @ViewBuilder private var tag: some View {
+        let d = gewaehlterTag ?? heuteTag
+        let k = stand.kalender
+        let kt = plan?.tage.first { cal.isDate(HeuteTafelLogik.datum($0.tag), inSameDayAs: d) }
+        let bloecke = (kt?.bloecke ?? []).sorted { $0.start < $1.start }
+        let zeilen: [Zeile] = gewaehlterTag == nil ? (k?.eintraege ?? []).map(Zeile.init) : bloecke.map(Zeile.init)
+        let n = bloecke.filter { $0.art == "termin" }.count
+        let satz: [String]? = gewaehlterTag == nil ? k?.satz : (n == 0 && (kt?.ganztag ?? []).isEmpty ? ["Nichts eingetragen.", d < heuteTag ? "" : "Der Tag gehört dir."] : [n == 0 ? "Kein Termin." : n == 1 ? "Ein Termin." : "\(n) Termine.", (kt?.ganztag ?? []).joined(separator: ", ")])
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                Text(HeuteTafelLogik.datumZeile(d.timeIntervalSince1970 * 1000)).mono(12).foregroundStyle(TafelFarbe.leise)
+                Spacer(minLength: 8)
+                pfeile("Tag", zurueck: tagSchritt(-1), vor: tagSchritt(1), heute: gewaehlterTag == nil ? nil : { tagWahl = nil })
+            }
+            .padding(.top, 6)
+            if let s = satz, s.count == 2 { TafelSatz(vor: s[0], akzent: s[1], groesse: 30, hoehe: 1.1).padding(.top, 4).padding(.bottom, 18) }
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(zeilen.enumerated()), id: \.offset) { _, e in eintrag(e) }
+            }
+        }
+    }
+
+    @ViewBuilder private func eintrag(_ e: Zeile) -> some View {
         if e.art == "frei" {
             HStack(spacing: 10) {
                 Rectangle().fill(Color.white.opacity(0.18)).frame(width: 18, height: 1)
@@ -107,11 +152,50 @@ struct KalenderTafel<Monat: View>: View {
         }
     }
 
+    private struct WTag {
+        var datum: Double; var kurz: String; var nr: Int; var bloecke: [(von: Double, bis: Double, art: String)]; var text: String; var warnung: Bool
+    }
+
+    private struct WochenBild { var kopf: String; var satz: [String]; var tage: [WTag] }
+
+    private var wochenBild: WochenBild? {
+        guard let w = stand.kalender?.woche else { return nil }
+        if wocheVersatz == 0 {
+            return WochenBild(kopf: w.kopf, satz: w.satz, tage: w.tage.map { WTag(datum: $0.datum, kurz: $0.kurz, nr: $0.nr, bloecke: $0.bloecke.map { ($0.von, $0.bis, $0.art) }, text: $0.text, warnung: $0.warnung) })
+        }
+        guard let k = plan else { return nil }
+        let i = KalenderLogik.wocheVon(k, jetzt: stand.jetzt) + wocheVersatz
+        guard k.wochen.indices.contains(i) else { return nil }
+        let namen = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
+        let tage = KalenderLogik.tage(k, woche: i).map { t -> WTag in
+            let d = HeuteTafelLogik.datum(t.tag), termine = t.bloecke.filter { $0.art == "termin" }
+            return WTag(datum: t.tag, kurz: namen[cal.component(.weekday, from: d) - 1], nr: cal.component(.day, from: d), bloecke: t.bloecke.map { ($0.start, $0.ende, $0.art) },
+                        text: (t.ganztag + termine.map(\.titel)).joined(separator: " · "), warnung: false)
+        }
+        let n = KalenderLogik.tage(k, woche: i).reduce(0) { $0 + $1.bloecke.filter { $0.art == "termin" }.count } + Set(KalenderLogik.tage(k, woche: i).flatMap(\.ganztag)).count
+        let von = HeuteTafelLogik.datum(k.wochen[i].von), bis = cal.date(byAdding: .day, value: 6, to: von) ?? von
+        let gleich = cal.component(.month, from: von) == cal.component(.month, from: bis)
+        let kopf = gleich ? "\(KalenderLogik.format(k.wochen[i].von, "d.")) bis \(KalenderLogik.format(bis.timeIntervalSince1970 * 1000, "d. MMMM"))"
+                          : "\(KalenderLogik.format(k.wochen[i].von, "d. MMM")) bis \(KalenderLogik.format(bis.timeIntervalSince1970 * 1000, "d. MMM"))"
+        return WochenBild(kopf: kopf,
+                          satz: [k.wochen[i].titel + ".", n == 0 ? (wocheVersatz > 0 ? "Noch nichts eingetragen." : "Nichts eingetragen.") : n == 1 ? "Ein Termin." : "\(n) Termine."], tage: tage)
+    }
+
+    private func wocheSchritt(_ n: Int) -> (() -> Void)? {
+        guard let k = plan, k.wochen.indices.contains(KalenderLogik.wocheVon(k, jetzt: stand.jetzt) + wocheVersatz + n) else { return nil }
+        return { wocheVersatz += n }
+    }
+
     @ViewBuilder private var woche: some View {
-        if let w = stand.kalender?.woche {
+        if let w = wochenBild {
             VStack(alignment: .leading, spacing: 0) {
-                Text((w.kopf).ruhig).mono(12).foregroundStyle(TafelFarbe.leise).padding(.top, 16)
-                if w.satz.count == 2 { TafelSatz(vor: w.satz[0], akzent: w.satz[1], groesse: 30, hoehe: 1.1).padding(.top, 8).padding(.bottom, 16) }
+                HStack(spacing: 0) {
+                    Text(w.kopf.ruhig).mono(12).foregroundStyle(TafelFarbe.leise).lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 8)
+                    pfeile("Woche", zurueck: wocheSchritt(-1), vor: wocheSchritt(1), heute: wocheVersatz == 0 ? nil : { wocheVersatz = 0 })
+                }
+                .padding(.top, 6)
+                if w.satz.count == 2 { TafelSatz(vor: w.satz[0], akzent: w.satz[1], groesse: 30, hoehe: 1.1).padding(.top, 4).padding(.bottom, 16) }
                 ForEach(w.tage, id: \.nr) { t in wochenTag(t) }
                 HStack {
                     ForEach(["08", "14", "20"], id: \.self) { u in Text((u).ruhig).mono(11).foregroundStyle(TafelFarbe.aus); if u != "20" { Spacer() } }
@@ -121,7 +205,7 @@ struct KalenderTafel<Monat: View>: View {
         }
     }
 
-    private func wochenTag(_ t: SenecaStand.Kalender.Tag) -> some View {
+    private func wochenTag(_ t: WTag) -> some View {
         let heute = Calendar.current.isDate(HeuteTafelLogik.datum(t.datum), inSameDayAs: HeuteTafelLogik.datum(stand.jetzt))
         let vorbei = t.datum < (stand.tag_beginn ?? stand.jetzt) && !heute
         return HStack(spacing: 14) {
@@ -171,6 +255,12 @@ struct KalenderTafel<Monat: View>: View {
 struct TerminDetail: View {
     var termin: SenecaStand.Termin
     var erinnern: Double?
+
+    static func hoehe(_ t: SenecaStand.Termin) -> CGFloat {
+        let zeilen = [t.ankunft != nil, t.ort != nil, t.weg_min != nil, !(t.mit ?? []).isEmpty, TafelFarbe.bereichWort(t.bereich) != nil].filter { $0 }.count
+        return min(700, 250 + CGFloat(zeilen) * 56 + (t.notiz != nil ? 190 : 0))
+    }
+
     @Environment(\.openURL) private var oeffne
     @Environment(\.wege) private var wege
     @Environment(\.dismiss) private var schliessen
@@ -211,10 +301,10 @@ struct TerminDetail: View {
             }
             Spacer(minLength: 12)
             HStack(spacing: 10) {
-                knopf("Route", hell: true) {
-                    if let o = termin.ort?.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed), let u = URL(string: "maps://?daddr=\(o)&dirflg=w") { oeffne(u) }
+                if let o = termin.ort?.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed), let u = URL(string: "maps://?daddr=\(o)&dirflg=w") {
+                    knopf("Route", hell: true) { oeffne(u) }
                 }
-                knopf("Bearbeiten", hell: false) { if let u = URL(string: "calshow:\(termin.start / 1000 - 978_307_200)") { oeffne(u) } }
+                knopf("Bearbeiten", hell: termin.ort == nil) { if let u = URL(string: "calshow:\(termin.start / 1000 - 978_307_200)") { oeffne(u) } }
             }
             .padding(.bottom, 34)
         }

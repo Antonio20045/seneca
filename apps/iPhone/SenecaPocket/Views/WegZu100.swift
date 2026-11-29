@@ -18,7 +18,7 @@ struct WegZu100: View {
                     Path { p in p.addLines(([vorher.last ?? 0] + plan).enumerated().map { CGPoint(x: x(vorher.count - 1 + $0.offset), y: y($0.element)) }) }
                         .stroke(TafelFarbe.himmel.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, lineJoin: .round, dash: [3, 3]))
                     Circle().fill(TafelFarbe.gruen).frame(width: 7, height: 7).position(x: x(n - 1), y: y(100))
-                    Text("100 KM").mono(10).foregroundStyle(TafelFarbe.gruen).position(x: x(n - 1) - 26, y: y(100) + 12)
+                    Text("100 km").mono(10).foregroundStyle(TafelFarbe.gruen).position(x: x(n - 1) - 26, y: y(100) + 12)
                     if let i = vorher.lastIndex(of: vorher.max() ?? 0), (vorher.max() ?? 0) > 0 {
                         Circle().fill(Color.white).frame(width: 6, height: 6).position(x: x(i), y: y(vorher[i]))
                     }

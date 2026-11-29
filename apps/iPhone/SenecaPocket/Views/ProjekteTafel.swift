@@ -10,6 +10,7 @@ struct ProjekteTafel: View {
     @StateObject private var model = StatistikModel()
 
     @State private var aufgeklappt: String?
+    @Environment(\.wege) private var wege
 
     static func zustandWort(_ z: String) -> String { z == "braucht" ? "braucht dich" : z == "wartet" ? "wartet" : "läuft" }
 
@@ -23,14 +24,23 @@ struct ProjekteTafel: View {
                 }
                 ForEach(liste) { p in
                     let offen = aufgeklappt == p.name
-                    Button { Bewegung.mit(.wechsel) { aufgeklappt = offen ? nil : p.name } } label: {
+                    let fragen = stand.offeneFragen.filter { $0.projekt == p.name }.sorted { ($0.seit ?? 0) < ($1.seit ?? 0) }
+                    let hatPhasen = !(p.phasen ?? []).isEmpty
+                    Button {
+                        if hatPhasen { Bewegung.mit(.wechsel) { aufgeklappt = offen ? nil : p.name } } else if let f = fragen.first { wege.oeffne(.arbeit(.frage(f.id))) }
+                    } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 10) {
                                 Circle().fill(p.zustand == "braucht" ? TafelFarbe.bernstein : TafelFarbe.leise).frame(width: 7, height: 7)
                                 Text(p.name).font(Sundartha.grotesk(17)).foregroundStyle(.white)
                             }
                             Text(Self.zustandWort(p.zustand)).font(Sundartha.grotesk(13)).foregroundStyle(p.zustand == "braucht" ? TafelFarbe.bernstein : TafelFarbe.leise)
-                            if let s = p.satz ?? p.untertitel { Text(s).font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(20, schrift: 14).fixedSize(horizontal: false, vertical: true) }
+                            if let s = p.satz ?? p.untertitel ?? fragen.first?.text {
+                                Text(s).font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(20, schrift: 14).fixedSize(horizontal: false, vertical: true)
+                            }
+                            if p.satz == nil, fragen.count > 1 {
+                                Text("und \(fragen.count - 1) weitere \(fragen.count == 2 ? "Frage" : "Fragen")").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
+                            }
                             if offen {
                                 ForEach(Array((p.phasen ?? []).enumerated()), id: \.offset) { _, ph in
                                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -45,6 +55,7 @@ struct ProjekteTafel: View {
                         .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
                     }
                     .buttonStyle(.plain)
+                    .disabled(!hatPhasen && fragen.isEmpty)
                 }
                 if !liste.contains(where: { $0.name == ProjekteLogik.wegName }) { weg }
             }

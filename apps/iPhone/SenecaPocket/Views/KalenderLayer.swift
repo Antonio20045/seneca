@@ -72,7 +72,7 @@ struct KalenderLayer: View {
 
     var body: some View {
         if let s = store.stand, s.kalender != nil {
-            KalenderTafel(stand: s, teil: reiterWahl) {
+            KalenderTafel(stand: s, teil: reiterWahl, tagWahl: $tagWahl) {
                 ScrollView {
                     let ai = agendaInput
                     KalenderMonatsAnsicht(m: m, sicht: sicht(ai), cal: cal, offen: offen, umschalten: umschalten, zeigeTag: zeigeTag,

@@ -164,7 +164,7 @@ struct HeuteTafel: View {
                 Button { if allowTap() { oeffne(.laeuft) } } label: {
                     HStack(spacing: 10) {
                         Circle().fill(TafelFarbe.gruen).frame(width: 7, height: 7)
-                        Text(z).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(z).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(18, schrift: 13).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                         Text("›").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
                     }
                     .frame(minHeight: 44)

@@ -112,15 +112,16 @@ struct TeamBlatt: View {
                 VStack(spacing: 0) {
                     ForEach(team.filter { $0.zustand == "arbeitet" || $0.zustand == "hängt" }, id: \.name) { m in
                         TeamZeile(punkt: .arbeitet, titel: TeamLogik.gross(m.satz ?? "arbeitet"), unter: [m.name, m.projekt].compactMap { $0 }.joined(separator: " · "),
-                                  rechts: m.rest_min.map { "\(Int($0)) MIN" } ?? "") {
+                                  rechts: m.rest_min.map { "\(Int($0)) Min" } ?? "") {
                             if offen == m.name || offen == nil && m.name == team.first(where: { $0.zustand == "arbeitet" })?.name { schritte(m) }
                         }
                         .onTapGesture { Bewegung.mit(.wechsel) { offen = offen == m.name ? "" : m.name } }
                     }
                     ForEach(reihe, id: \.self) { von in
                         let fs = gruppen[von] ?? []
-                        TeamZeile(punkt: .fragt, titel: fs.sorted { ($0.seit ?? 0) < ($1.seit ?? 0) }.map { $0.kurz ?? $0.text }.joined(separator: " "), unter: "\(von) fragt · seit \(TeamLogik.seit(fs.compactMap(\.seit).min(), stand))") {}
-                            .onTapGesture { if let f = fs.first { frage(f) } }
+                        let erste = fs.min { ($0.seit ?? 0) < ($1.seit ?? 0) }
+                        TeamZeile(punkt: .fragt, titel: erste?.text ?? "", unter: "\(von) fragt · seit \(TeamLogik.seit(erste?.seit, stand))" + (fs.count > 1 ? " · und \(fs.count - 1) weitere" : "")) {}
+                            .onTapGesture { if let f = erste { frage(f) } }
                     }
                     ForEach(team.filter { $0.zustand == "frei" && ($0.zuletzt?.um ?? 0) >= (stand.tag_beginn ?? 0) }, id: \.name) { m in
                         TeamZeile(punkt: .fertig, titel: m.zuletzt?.satz ?? "", unter: "\(m.name) · fertig", rechts: m.zuletzt?.um.map { HeuteTafelLogik.uhr($0) } ?? "") {}
@@ -163,9 +164,9 @@ struct TeamBlatt: View {
             Button { detail = m.name } label: { Text("Ganzer Verlauf ›").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.himmel).frame(height: 32) }
                 .buttonStyle(.plain)
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
+        .padding(.horizontal, s.isEmpty ? 0 : 14).padding(.vertical, s.isEmpty ? 0 : 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.18)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(s.isEmpty ? 0 : 0.18)))
         .padding(.leading, 24).padding(.top, 8).padding(.bottom, 2)
     }
 }
@@ -193,7 +194,7 @@ struct TeamDetail: View {
                 .padding(.bottom, 10)
             zeile("Jetzt", letzter?.satz ?? m.satz ?? "", letzter?.um.map { "seit \(HeuteTafelLogik.uhr($0))" })
             if let d = w?.naechstes?.first ?? nil { zeile("Danach", d, nil) }
-            zeile("WARTET AUF", String((w?.wartet?.first ?? "Nichts").split(separator: ".").first ?? "Nichts"), nil)
+            zeile("Wartet auf", String((w?.wartet?.first ?? "Nichts").split(separator: ".").first ?? "Nichts"), nil)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Heute").mono(11, .medium, abstand: 0.8).foregroundStyle(TafelFarbe.leise)
                 (Text((w?.heute ?? []).compactMap(\.satz).map { $0 + " · " }.joined()).foregroundColor(TafelFarbe.zweit)
@@ -205,7 +206,7 @@ struct TeamDetail: View {
                 HStack {
                     Text("Alles im Wortlaut ▾")
                     Spacer()
-                    Text([w?.zahlen?.first?.split(separator: " ").first.map { "\($0) MIN" }, w?.zahlen?.last?.components(separatedBy: " von ").first].compactMap { $0 }.joined(separator: " · "))
+                    Text([w?.zahlen?.first?.split(separator: " ").first.map { "\($0) Min" }, w?.zahlen?.last?.components(separatedBy: " von ").first].compactMap { $0 }.joined(separator: " · "))
                 }
                 .mono(11, .medium, abstand: 0.8).foregroundStyle(TafelFarbe.leise).padding(.bottom, 4)
                 ForEach(Array((alle ? p : Array(p.suffix(5))).enumerated()), id: \.offset) { _, s in

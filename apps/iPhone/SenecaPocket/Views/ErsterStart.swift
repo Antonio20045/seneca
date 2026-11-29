@@ -5,6 +5,7 @@ struct ErsterStart: View {
     enum Schritt { case start, scannen, uhr }
 
     @Binding var schritt: Schritt?
+    var ausEinstellungen = false
     var adresseEingeben: () -> Void
 
     @EnvironmentObject private var store: SenecaStore
@@ -147,12 +148,12 @@ struct ErsterStart: View {
         return ZStack(alignment: .top) {
             blau
             VStack(alignment: .leading, spacing: 0) {
-                Text("Schritt 3 von 3 · geht auch später").mono(11, abstand: 1.2).foregroundStyle(TafelFarbe.himmel)
+                Text(ausEinstellungen ? "Uhr verbinden" : "Schritt 3 von 3 · geht auch später").mono(11, abstand: 1.2).foregroundStyle(TafelFarbe.himmel)
                 titel("Steht auf der Uhr", "dieselbe Zahl?", 38, 1.06).padding(.top, 14)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 28).padding(.top, 90 * sy)
             HStack(spacing: 14) {
-                ForEach(Array(ziffern.enumerated()), id: \.offset) { _, z in
+                ForEach(Array((abgebrochen ? [] : ziffern).enumerated()), id: \.offset) { _, z in
                     Text(z).font(Sundartha.grotesk(40, .medium)).foregroundStyle(.white)
                         .frame(width: 58, height: 74).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
@@ -180,10 +181,10 @@ struct ErsterStart: View {
 
     private func satz(_ k: SenecaStand.Kopplung?) -> String {
         if bestaetigt { return "Die Uhr ist gekoppelt. Sie holt sich ihren Stand über dieses iPhone." }
-        if abgebrochen { return "Abgebrochen. Neu geht es jederzeit unter Einstellungen › Uhr verbinden, solange Seneca auf der Uhr offen ist." }
+        if abgebrochen { return "Abgebrochen. Neu geht es jederzeit in den Einstellungen, solange Seneca auf der Uhr offen ist." }
         guard let k else {
             if !store.isConnected, !store.demo { return "Dein iPhone erreicht Seneca gerade nicht. Ist Tailscale am iPhone an? Die Uhr kommt nur über dieses Netz zu Seneca." }
-            if wartetLange { return "Noch keine Zahl. Ist Seneca auf der Uhr offen? Drück dort START. Die Uhr spricht über Garmin Connect auf diesem iPhone: Bluetooth an, Garmin Connect offen." }
+            if wartetLange { return "Noch keine Zahl. Ist Seneca auf der Uhr offen? Drück dort auf Start. Die Uhr spricht über Garmin Connect auf diesem iPhone: Bluetooth an, Garmin Connect offen." }
             return "Öffne Seneca auf der Uhr. Connect IQ findet sie über dieses iPhone, dann zeigen beide dieselbe Zahl."
         }
         return "\(k.modell ?? "Deine Uhr") ist installiert. Die Uhr bekommt deine To-dos, Übungen und das aktuelle Buch. Sie schickt Sätze, Lesezeit und Antworten."

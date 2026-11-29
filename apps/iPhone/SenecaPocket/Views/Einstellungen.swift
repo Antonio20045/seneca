@@ -79,7 +79,7 @@ struct EinstellungenSeite: View {
             .accessibilityIdentifier("einstellungen.stand")
         if bearbeitet {
             VStack(alignment: .leading, spacing: Stil.abstand.s) {
-                SchreibFeld("Adresse deines Macs", text: $adresse, zeilen: 1...1)
+                SchreibFeld("Adresse von Seneca", text: $adresse, zeilen: 1...1)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -123,7 +123,7 @@ struct EinstellungenSeite: View {
         let sauber = adresse.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: sauber), let host = url.host, !host.isEmpty,
               ["https", "wss", "http", "ws"].contains(url.scheme ?? "") else {
-            fehler = "Bitte eine gültige Adresse eintragen, zum Beispiel https://dein-mac.…ts.net."
+            fehler = "Bitte eine gültige Adresse eintragen, zum Beispiel https://seneca.…ts.net."
             return
         }
         if host == "127.0.0.1" || host == "localhost" {

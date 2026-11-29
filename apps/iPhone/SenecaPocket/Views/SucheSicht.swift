@@ -75,7 +75,7 @@ struct SucheSicht: View {
             HStack(spacing: 14) {
                 HStack(spacing: 12) {
                     Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(TafelFarbe.zweit)
-                    TextField("", text: $wort, prompt: Text("In allen Gesprächen suchen").foregroundColor(TafelFarbe.leise))
+                    TextField("", text: $wort, prompt: Text("Gespräche durchsuchen").foregroundColor(TafelFarbe.leise))
                         .font(Sundartha.grotesk(17)).foregroundStyle(.white).tint(TafelFarbe.himmel).focused($fokus).submitLabel(.search)
                     if !wort.isEmpty {
                         Button { wort = "" } label: { Image(systemName: "xmark").font(.system(size: 13)).foregroundStyle(TafelFarbe.leise) }.accessibilityLabel("Suche leeren")
@@ -98,12 +98,15 @@ struct SucheSicht: View {
             }
             .padding(.top, 14)
             if !wort.isEmpty {
-                Text("\(treffer.count) TREFFER · IN ALLEN GESPRÄCHEN").mono(11, .medium, abstand: 1.3).foregroundStyle(TafelFarbe.leise).padding(.top, 22).padding(.bottom, 10)
+                Text(treffer.isEmpty ? "Nichts gefunden" : treffer.count == 1 ? "Ein Treffer in allen Gesprächen" : "\(treffer.count) Treffer in allen Gesprächen")
+                    .font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise).padding(.top, 22).padding(.bottom, 10)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(treffer) { t in zeile(t) }
-                        Text("Antippen springt an die Stelle im Gespräch und markiert sie kurz. Gesucht wird auch in Bildern und PDF.")
-                            .font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise).padding(.top, 22)
+                        if !treffer.isEmpty {
+                            Text("Antippen springt an die Stelle im Gespräch und markiert sie kurz. Gesucht wird auch in Bildern und PDF.")
+                                .font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise).padding(.top, 22)
+                        }
                     }
                 }
                 .scrollIndicators(.hidden)
@@ -124,7 +127,7 @@ struct SucheSicht: View {
                         Spacer()
                         Text(t.nachricht.date.map { HeuteTafelLogik.uhr($0.timeIntervalSince1970 * 1000) } ?? "")
                     }
-                    .mono(11, .medium, abstand: 1.1).foregroundStyle(TafelFarbe.leise)
+                    .font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
                     Text(markiert(t.text)).font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.text).multilineTextAlignment(.leading).lineLimit(3)
                 }
                 if let b = t.bild, let o = AnhangBild.ordner() { AnhangBild(url: o.appendingPathComponent(b), breite: 64, hoehe: 40) }

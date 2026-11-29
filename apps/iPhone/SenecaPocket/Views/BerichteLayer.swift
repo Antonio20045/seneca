@@ -29,7 +29,7 @@ struct BerichteTafel: View {
                         ForEach(berichte.neu) { b in
                             karte(b.kopf, b.um, Self.zeilen(b.text.replacingOccurrences(of: " €", with: "\u{00A0}€")), id: b.id) {
                                 HStack(spacing: 18) {
-                                    if let l = b.beleg.flatMap(URL.init(string:)) { link("Lesen") { oeffne(l) } }
+                                    if let l = b.beleg.flatMap(URL.init(string:)), ["http", "https"].contains(l.scheme ?? "") { link("Lesen") { oeffne(l) } }
                                     link("Mit \(b.wer_name) besprechen") { wege.oeffne(.chat(mitarbeiter: b.wer)) }
                                 }
                                 .padding(.top, 4)

@@ -441,7 +441,7 @@ struct RootView: View {
                 .modifier(AXHidden(hidden: t.p <= 0.5 || reading != nil))
                 .scrollClaims(visible: t.p > 0.5)
             if ersterStart != nil {
-                ErsterStart(schritt: $ersterStart, adresseEingeben: { einstellungenOeffnen() })
+                ErsterStart(schritt: $ersterStart, ausEinstellungen: ausEinstellungen, adresseEingeben: { einstellungenOeffnen() })
                     .transition(.opacity)
                     .zIndex(0.4)
             }
