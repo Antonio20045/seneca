@@ -178,8 +178,12 @@ function uebersicht(db: Register) {
   const offen = auftraege(db, ["wartet", "bereit"]).filter((a) => a.quelle !== "dauerauftrag"), woran = (a: Zeile) => String(a.wartet_auf ?? "");
   const haengt = aktiveLaeufe(db).filter((l) => l.zustand === "haengt").map((l) => ({ id: l.auftrag_id, wer: l.mitarbeiter, titel: titel(String(l.auftrag_id)), grund: `Kein neuer Schritt${l.letzter_schritt ? `, zuletzt: ${l.letzter_schritt}` : ""}`,
     erstellt: hole(db, "auftrag", String(l.auftrag_id))?.erstellt, seit: ereignisse(db, { art: "lauf.schritt", lauf_id: String(l.id), grenze: 1 })[0]?.zeit ?? l.gestartet }));
+  const mitFrage = new Set(fragen(db, "offen").flatMap((f) => [String(f.auftrag_id), String(hole(db, "auftrag", String(f.auftrag_id))?.eltern_id)]));
+  const ohneFrage = offen.filter((a) => a.zustand === "wartet" && !/^(frage|auftrag):/.test(woran(a)) && !mitFrage.has(String(a.id))), aufDich = (a: Zeile) => /^Antonio/.test(woran(a)), alt = auftraege(db, ["geparkt"]);
   return {
-    haelt: [...haengt, ...offen.filter((a) => a.zustand === "wartet" && !/^(frage|auftrag):/.test(woran(a))).map((a) => eintrag(a, { grund: a.letzter_stand || woran(a) }))],
+    haelt: [...haengt, ...ohneFrage.filter((a) => !aufDich(a)).map((a) => eintrag(a, { grund: a.letzter_stand || woran(a) }))],
+    dich: [...ohneFrage.filter(aufDich).map((a) => eintrag(a, { grund: woran(a).replace(/^Antonios?:?\s*/, "") })),
+      ...(alt.length ? [{ id: "geparkt", wer: "seneca", titel: `${alt.length === 1 ? "Ein alter Auftrag" : `${alt.length} alte Aufträge`}: eine Antwort von dir`, grund: alt.map((a) => a.titel).join(", "), seit: Math.min(...alt.map((a) => Number(a.geaendert))) }] : [])],
     naechstes: offen.filter((a) => a.zustand === "bereit" || woran(a).startsWith("auftrag:")).slice(0, regelZahl("uebersicht_max"))
       .map((a) => eintrag(a, { nach: woran(a).startsWith("auftrag:") ? titel(woran(a).slice(8)) : null, ab: a.naechster_anlass })),
     ...JSON.parse(wert(db, "bahnen:stand")?.wert ?? '{"mac":false,"bahnen":[]}'),

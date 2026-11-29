@@ -93,6 +93,11 @@ test("PF06 Ende oder Halt einer Kette weckt Produkt, freie Plätze und vergessen
   bahn("2", { phase: "halt", pid: 999999 }, { "halt.txt": "Bau ohne PR-Nummer" });
   bahn("3", { phase: "wartet-platz", pid: 999999 });
   bahn("4", { phase: "fertig", pid: 999999 });
+  bahn("5", { phase: "halt", pid: 999999 }, { "halt.txt": "erledigt" });
+  writeFileSync(join(ordner, "paket-5", "abgelegt.txt"), "x erledigt");
+  bahn("6", { phase: "halt", pid: 999999 }, { "halt.txt": "uralt" });
+  bahn("7", { phase: "wartet-pr", pid: process.pid });
+  for (const n of ["6", "7"]) utimesSync(join(ordner, `paket-${n}`, "phase"), 1, 1);
   const holeTitel = (i: string) => (i === "1" ? "ARCH2 E5: ein Sprechtext-Eingang und EL-Vorlage als Modell, mit sehr langem Zusatz hinten dran" : "");
   bahnenJob(db, ordner, undefined, holeTitel);
   assert.equal(readFileSync(join(ordner, "paket-1", "titel.txt"), "utf8").slice(0, 9), "ARCH2 E5:", "Titel einmal geholt und im Bahn-Ordner gemerkt");
@@ -100,12 +105,12 @@ test("PF06 Ende oder Halt einer Kette weckt Produkt, freie Plätze und vergessen
   const a = auftraege(db, ["bereit"]).find((x) => x.arbeitsart === "bahnen");
   assert.ok(a && a.verantwortlich === "produkt");
   const sicht = stand(db, { geraet: "mac" }, t) as { uebersicht: { bahnen: { issue: string; zustand: string; seit: number; titel?: string }[]; naechstes: { titel: string }[] } };
-  assert.deepEqual(sicht.uebersicht.bahnen.map((b) => `${b.issue}:${b.zustand}`).sort(), ["1:laeuft", "2:halt", "3:vergessen", "4:fertig"]);
+  assert.deepEqual(sicht.uebersicht.bahnen.map((b) => `${b.issue}:${b.zustand}`).sort(), ["1:laeuft", "2:halt", "3:vergessen", "4:fertig", "7:laeuft"], "abgelegt (5) und alte Stehende (6) fehlen, alte laufende (7) bleiben: dieselbe Regel wie paket-start");
   assert.ok(sicht.uebersicht.bahnen.every((b) => b.seit > 0));
   assert.equal(sicht.uebersicht.bahnen.find((b) => b.issue === "1")?.titel, "Ein Sprechtext-Eingang und EL-Vorlage als Modell, mit sehr …");
   assert.ok(sicht.uebersicht.naechstes.some((n) => n.titel === "Hermes-Bahnen führen"), "der bereite Auftrag steht unter Als Nächstes");
   const satz = (id: string) => ereignisse(db, { art: "befund", auftrag_id: id }).map((e) => String(e.satz)).join("\n");
-  assert.match(satz(String(a.id)), /1 von 5 Plätzen belegt \(Server 1\/5, Mac aus\).*4 frei[\s\S]*#2, Bau ohne PR-Nummer[\s\S]*#3, wartet auf einen Platz, steht aber nicht in der Warteschlange/);
+  assert.match(satz(String(a.id)), /2 von 5 Plätzen belegt \(Server 2\/5, Mac aus\).*3 frei[\s\S]*#2, Bau ohne PR-Nummer[\s\S]*#3, wartet auf einen Platz, steht aber nicht in der Warteschlange/);
   assert.doesNotMatch(satz(String(a.id)), /#4/);
   const n = ereignisse(db, { art: "befund", auftrag_id: String(a.id) }).length;
   spaeter(60000);
@@ -137,4 +142,20 @@ test("PF06 Pakete auf dem Mac zählen als laufend, Plätze wachsen mit dem Mac u
   assert.doesNotMatch(befund(), /vergessen|#7, /);
   utimesSync(join(mac, "mac-prozesse.txt"), 1, 1);
   assert.equal(macLaeuft(mac, uhr.jetzt()), null, "Mac ohne Lebenszeichen: nur die fünf Server-Plätze");
+});
+
+test("PF06 Stand-Übersicht: wer auf Antonio wartet, steht nur unter „wartet auf dich“, nie auch unter „hält“", () => {
+  const db = frischesRegister(), t = um("10:00");
+  const wartet = (text: string, auf: string) => {
+    const id = auftragVonAntonio(db, text);
+    laufAnlegen(db, { auftrag_id: id, mitarbeiter: "produkt", anlass: "neu", art: "werkzeug", ort: "server", stufe: "sonnet", modell: "m" });
+    uebergang(db, "auftrag", id, "wartet", "fortschreibung", { wartet_auf: auf, folge: "Weiter", naechster_anlass: t + 3600000 });
+    return id;
+  };
+  jaNeinFrage(db, wartet("Mit Frage", "Antonios Wahl: A oder B"), "A oder B?");
+  wartet("Ohne Frage", "Antonio: ein Ja zum Hochladen");
+  wartet("Kette", "Ketten laufen von selbst weiter");
+  uebergang(db, "auftrag", auftragVonAntonio(db, "Alter Auftrag"), "geparkt", "auftrag.anhalten");
+  const u = (stand(db, { geraet: "mac" }, t) as { uebersicht: { haelt: { titel: string }[]; dich: { titel: string }[] } }).uebersicht;
+  assert.deepEqual([u.haelt.map((e) => e.titel), u.dich.map((e) => e.titel)], [["Kette"], ["Ohne Frage", "Ein alter Auftrag: eine Antwort von dir"]]);
 });

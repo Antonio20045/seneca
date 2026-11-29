@@ -28,9 +28,10 @@ export function bahnen(ordner: string, jetzt: number, macOrdner: string, mac: st
     const aufMac = zeit(m, "phase") > zeit(s, "phase") || (zeit(s, "auf-mac.txt") > 0 && zeit(s, "auf-mac.txt") >= zeit(s, "phase")), d = zeit(m, "phase") > zeit(s, "phase") ? m : s, seit = zeit(d, "phase");
     let p: { phase?: string; pid?: number; wartet_auf?: string };
     try { p = JSON.parse(lies(d, "phase")); } catch { return []; }
-    if (!p.phase || jetzt - seit > regelMs("bahnen_alt_tage") || zeit(s, "abgelegt.txt") >= seit) return [];
+    if (!p.phase) return [];
     const ort = aufMac ? "Mac" : "Server", titel = lies(s, "titel.txt") ? titelKurz(lies(s, "titel.txt")) : undefined, auf = p.phase === "wartet-pr" ? p.wartet_auf : undefined, bahn = (zustand: Bahn["zustand"], grund: string): Bahn[] => [{ issue, ort, zustand, phase: String(p.phase), grund, seit, schluessel: `${issue}:${p.phase}:${seit}`, titel, auf }];
     if (aufMac ? mac?.includes(issue) : p.pid && lebt(p.pid)) return bahn("laeuft", String(p.phase));
+    if (jetzt - seit > regelMs("bahnen_alt_tage") || zeit(s, "abgelegt.txt") >= seit) return [];
     if (p.phase === "fertig") return bahn("fertig", "");
     if (p.phase === "wartet-platz") return schlange.includes(issue) || aufMac ? bahn("wartet", "wartet auf einen Platz") : bahn("vergessen", "wartet auf einen Platz, steht aber nicht in der Warteschlange");
     if (p.phase === "halt") return bahn("halt", lies(d, "halt.txt").split("\n").at(-1)?.slice(0, 200) || "ohne Grund");

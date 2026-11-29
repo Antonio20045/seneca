@@ -46,6 +46,9 @@ enum SnStandLogik {
             SnStandZeile(id: "f\(f.id)", art: .dich, wer: f.von ?? "Seneca", werId: id(f.von ?? "") ?? Hauptagent.id, titel: f.kurz ?? f.text,
                          unter: f.kontext?.worum ?? f.grund, seit: f.seit, weg: weg([("gestellt", f.seit)], j))
         }
+        z += (u?.dich ?? []).map { e in
+            SnStandZeile(id: "d\(e.id)", art: .dich, wer: name(e.wer), werId: e.wer, titel: e.titel, unter: e.grund, seit: e.seit, weg: weg([("angelegt", e.erstellt), ("wartet", e.seit)], j))
+        }
         z += (u?.haelt ?? []).map { e in
             SnStandZeile(id: "h\(e.id)", art: .haelt, wer: name(e.wer), werId: e.wer, titel: e.titel, unter: e.grund, seit: e.seit,
                          weg: weg([("angelegt", e.erstellt), ("hält", e.seit)], j))
@@ -155,8 +158,8 @@ struct SnStandTafel: View {
                 HStack(spacing: 0) {
                     Color.clear.frame(width: 28, height: 1)
                     Text(klar: "\(f.wer) fragt. \(f.unter ?? "")").font(Schrift.grotesk(15)).hoehe(24).foregroundStyle(TafelFarbe.zweit)
-                    Button("Antworten →", action: antworten).buttonStyle(.plain).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.himmel).padding(.leading, 16)
-                        .probe("stand-antworten").accessibilityIdentifier("stand-antworten")
+                    if f.id.hasPrefix("f") { Button("Antworten →", action: antworten).buttonStyle(.plain).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.himmel).padding(.leading, 16)
+                        .probe("stand-antworten").accessibilityIdentifier("stand-antworten") }
                 }
             }
         } else {
@@ -193,7 +196,7 @@ struct SnStandTafel: View {
                     Color.clear.frame(width: z.art == .naechstes || z.art == .fertig ? 28 : 140, height: 1)
                     Text(z.weg.joined(separator: "  →  ")).font(Schrift.grotesk(15)).hoehe(22).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 16)
-                    if z.art == .dich { Button("Antworten →", action: antworten).buttonStyle(.plain).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.himmel) }
+                    if z.art == .dich && z.id.hasPrefix("f") { Button("Antworten →", action: antworten).buttonStyle(.plain).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.himmel) }
                     else if let w = z.werId {
                         Button("Mit \(stand.team?.first { $0.id == w }?.name ?? w) schreiben") { schreiben(w) }
                             .buttonStyle(.plain).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.himmel)
