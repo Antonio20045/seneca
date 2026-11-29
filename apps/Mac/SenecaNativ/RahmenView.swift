@@ -71,7 +71,6 @@ struct RahmenView: View {
         .ignoresSafeArea(.container, edges: .top)
         .task { await SnBilder.laufe(modell: modell) }
         #if DEBUG
-        .task { await SnStandProbe.laufe(modell: modell) }
         .task { await SnEntscheidenProbe.laufe(modell: modell) }
         .task { await SnHeuteProbe.laufe(modell: modell) }
         .task { await SnWegeProbe.laufe(modell: modell) }
@@ -134,7 +133,7 @@ struct RahmenView: View {
         case .kalender: SnKalenderEcht(modell: modell, store: modell.store)
         case .entscheidungen: SnEntscheidenEcht(modell: modell, store: modell.store)
         case .statistik: SnUebersichtenSeite(modell: modell)
-        case .stand: SnStandEcht(modell: modell, store: modell.store)
+        case .team: SnTeamSeite(modell: modell, store: modell.store)
         } }
         .environment(\.mehrZu) { modell.zeigeMehr($0) }
         .environment(\.blattOeffnen) { modell.blattId = $0 }

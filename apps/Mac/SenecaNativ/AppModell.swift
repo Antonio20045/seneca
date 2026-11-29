@@ -26,7 +26,6 @@ final class AppModell: ObservableObject {
     @Published private(set) var verlauf: [Route] = []
     @Published var gespraechAn: Bool
     @Published var mehrFrage: String?
-    @Published var teamOffen = false
     @Published var blattId: String?
     @Published var meetingOffen = false
     @Published var meetingTermin: String?

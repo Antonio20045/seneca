@@ -21,7 +21,7 @@ struct SnHeuteTafel: View {
     var handle: (String, String, String?) -> Void = { _, _, _ in }
     var zumChat: (SenecaStand.Frage) -> Void = { _ in }
     var zumMeeting: (SenecaStand.Termin) -> Void = { _ in }
-    var zumStand: () -> Void = {}
+    var zumTeam: () -> Void = {}
     var zumEntscheiden: (String?) -> Void = { _ in }
     var neu: Set<String> = []
     var laeuft = true
@@ -111,13 +111,12 @@ struct SnHeuteTafel: View {
     }
 
     private var zahlen: some View {
-        let z = SnStandLogik.zeilen(stand)
-        let a = z.filter { $0.art == .laeuft }.count, hl = z.filter { $0.art == .haelt }.count
-        let teile: [(SnStandZeile.Art, String)] = [(.laeuft, "\(a) arbeiten"), (.haelt, hl == 1 ? "1 hält" : "\(hl) halten")]
+        let l = stand.zahlen?.mitarbeiter, a = l?.arbeiten ?? 0, hl = l?.halten ?? 0
+        let teile: [(TafelZeichenArt, String)] = [(.laeuft, "\(a) arbeiten"), (.haelt, hl == 1 ? "1 hält" : "\(hl) halten")]
         let zahl = [a, hl]
         return Group {
             if a + hl > 0 {
-                Button(action: zumStand) {
+                Button(action: zumTeam) {
                     HStack(spacing: 22) {
                         ForEach(Array(teile.enumerated().filter { zahl[$0.offset] > 0 }), id: \.offset) { _, t in
                             HStack(spacing: 0) { TafelZeichen(art: t.0); Text(t.1).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.text) }
@@ -126,8 +125,8 @@ struct SnHeuteTafel: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel(teile.map(\.1).joined(separator: " · ")).accessibilityIdentifier("heute-zum-stand")
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { snProbeOrte["heute-zum-stand"] = $0 }
+                .buttonStyle(.plain).accessibilityLabel(teile.map(\.1).joined(separator: " · ")).accessibilityIdentifier("heute-zum-team")
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { snProbeOrte["heute-zum-team"] = $0 }
             }
         }
     }
@@ -149,13 +148,13 @@ struct SnHeuteTafel: View {
         .overlay(alignment: .bottom) { linie.frame(height: 1) }
     }
 
-    @ViewBuilder private func leseZeile(_ art: SnStandZeile.Art, _ titel: String, _ unter: String?, blatt: String? = nil) -> some View {
+    @ViewBuilder private func leseZeile(_ art: TafelZeichenArt, _ titel: String, _ unter: String?, blatt: String? = nil) -> some View {
         if let id = blatt, stand.blaetter?.contains(where: { $0.id == id }) == true {
             Button { blattOeffnen(id) } label: { leseInhalt(art, titel, unter) }.buttonStyle(.plain).snProbeOrt("heute-zeile-\(id)").accessibilityIdentifier("heute-zeile-\(id)")
         } else { leseInhalt(art, titel, unter) }
     }
 
-    private func leseInhalt(_ art: SnStandZeile.Art, _ titel: String, _ unter: String?) -> some View {
+    private func leseInhalt(_ art: TafelZeichenArt, _ titel: String, _ unter: String?) -> some View {
         HStack(alignment: .top, spacing: 14) {
             TafelZeichen(art: art).padding(.top, 6)
             VStack(alignment: .leading, spacing: 3) {

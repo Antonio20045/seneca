@@ -54,9 +54,9 @@ enum SnHeuteProbe {
                 ok("Probe-To-do wieder gelöscht", !(modell.store.stand?.todos ?? []).contains { $0.id == neu.id })
             }
         } else { ok("Notizfeld gefunden", false) }
-        if let q = punkt("heute-zum-stand") { await SnBedienProbe.klick(host, q) }
-        ok("Klick auf die Zeile zur Stand-Übersicht: Seite \(modell.route.seite.rawValue)", modell.route.seite == .stand)
-        bild("stand")
+        if let q = punkt("heute-zum-team") { await SnBedienProbe.klick(host, q) }
+        ok("Klick auf die Zeile zu Team: Seite \(modell.route.seite.rawValue)", modell.route.seite == .team)
+        bild("team")
         modell.gehe(Route.heute)
         await warte(1500)
         if let q = punkt("heute-entscheiden") { await SnBedienProbe.klick(host, q) }

@@ -2,12 +2,12 @@ import SwiftUI
 
 extension EnvironmentValues { @Entry var blattOeffnen: (String) -> Void = { _ in } }
 
-extension SnStandZeile.Art { var rang: Int { switch self { case .dich: 0; case .laeuft: 1; case .haelt: 2; case .naechstes: 3; case .fertig: 4 } } }
+extension TafelZeichenArt { var rang: Int { switch self { case .dich: 0; case .laeuft: 1; case .haelt: 2; case .naechstes: 3; case .fertig: 4 } } }
 
 enum SnBlattLogik {
     typealias B = SenecaStand.Blatt
 
-    static func art(_ b: B) -> SnStandZeile.Art {
+    static func art(_ b: B) -> TafelZeichenArt {
         if b.zustand == "erledigt" { return .fertig }
         if b.auf_dich { return .dich }
         if b.lauf?.zustand == "haengt" || ["geparkt", "wartet", "wartet_auf_abnahme"].contains(b.zustand) { return .haelt }
@@ -28,7 +28,7 @@ enum SnBlattLogik {
     static func kannAnhalten(_ b: B) -> Bool { ["bereit", "laeuft", "wartet"].contains(b.zustand) }
 
     static func unter(_ b: B, _ jetzt: Double) -> String {
-        [b.wer, "\(wort(b)) \(art(b) == .fertig ? "" : "seit ")\(SnStandLogik.kurz(seit(b), jetzt))"].joined(separator: " · ")
+        [b.wer, "\(wort(b)) \(art(b) == .fertig ? "" : "seit ")\(TeamJetzt.kurz(seit(b), jetzt))"].joined(separator: " · ")
     }
 
     static func weg(_ b: B, _ jetzt: Double) -> [(String, Double)] {
@@ -68,7 +68,7 @@ struct SnBlattInhalt: View {
     var zu: () -> Void
     @State private var gesendet: String?
 
-    private func zeit(_ t: Double) -> String { SnStandLogik.kurz(t, jetzt) }
+    private func zeit(_ t: Double) -> String { TeamJetzt.kurz(t, jetzt) }
 
     var body: some View {
         let art = SnBlattLogik.art(b)

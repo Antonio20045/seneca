@@ -65,8 +65,8 @@ enum HeuteBild {
                     case "buendel":
                         SnBuendelTafel(stand: s, handle: { _, _, _ in }, pause: {})
                     case "team":
-                        SnTeamTafel(stand: s, handle: { _, _, _ in }, schreiben: { _ in })
-                        SnGeruestBild(stand: s, dock: false)
+                        SnTeamJetzt(stand: s, verbunden: env["SENECA_TAFEL_GETRENNT"] == nil, antworten: { id in try? id.write(toFile: (env["SENECA_TEAM_ABLAUF"] ?? "/dev/null") + "/geklickt.txt", atomically: true, encoding: .utf8) }).frame(width: 760, alignment: .leading).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 104)
+                        SnGeruestBild(stand: s, aktiv: .team, dock: false)
                     case "menue-fokus", "menue-frage", "menue-meeting":
                         SnMenueBild(stand: s, art: env["SENECA_SEITE"] ?? "")
                     case "bildschirm-vorher", "bildschirm-antwort":
@@ -100,6 +100,9 @@ enum HeuteBild {
                         SnFrageLebenslaufBild(stand: s)
                     case "buendel-ablauf":
                         SnBuendelAblaufBild(stand: s)
+                    case "team-frage":
+                        SnEntscheiden(stand: s, start: TeamJetzt.zeilen(s).aktiv.lazy.compactMap { $0.dich.first?.frage }.first, zurueckName: "Team", zurueck: {}, antworte: { _, _, _ in }, nimmZurueck: { _ in })
+                        SnGeruestBild(stand: s, aktiv: .fragen, dock: false)
                     case "entscheiden":
                         SnEntscheidenTafel(stand: s, antworte: { _, _ in }, handle: { _, _, _ in })
                         SnGeruestBild(stand: s, aktiv: .fragen)
@@ -117,6 +120,11 @@ enum HeuteBild {
             for _ in 0..<50 { try? await Task.sleep(for: .milliseconds(50)); host.layoutSubtreeIfNeeded(); CATransaction.flush() }
             if let ablauf = env["SENECA_TAFEL_ABLAUF"] { await SnTafelnProbe.ablauf(host, ablauf, anzahl: SnTafelnProbe.sicht(env)?.tafeln.count ?? 1) }
             if let ablauf = env["SENECA_HEUTE_ABLAUF"] { await SnBedienProbe.heute(host, ablauf) }
+            if env["SENECA_TEAM_ABLAUF"] != nil, let st = HeuteTafelLogik.beispiel(env["SENECA_DEMO_STAND"] ?? ""), let id = TeamJetzt.zeilen(st).aktiv.lazy.compactMap({ $0.dich.first?.frage }).first, let q = snProbeOrte["team-dich-\(id)"] {
+                NSApp.setActivationPolicy(.accessory); host.window?.setFrameOrigin(NSPoint(x: -6000, y: -6000)); host.window?.makeKeyAndOrderFront(nil)
+                try? await Task.sleep(for: .milliseconds(500)); host.layoutSubtreeIfNeeded()
+                await SnBedienProbe.klick(host, CGPoint(x: q.midX, y: q.midY))
+            }
             if let ablauf = env["SENECA_KACHEL_ABLAUF"] { await SnBedienProbe.kachel(host, ablauf) }
             if let ablauf = env["SENECA_MEETING_ABLAUF"] { await SnBedienProbe.meeting(host, ablauf) }
             if let ablauf = env["SENECA_ABNAHME"] { await SnBedienProbe.abnahme(host, ablauf); exit(0) }

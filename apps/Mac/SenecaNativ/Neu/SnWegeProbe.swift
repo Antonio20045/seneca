@@ -104,20 +104,20 @@ enum SnWegeProbe {
             } else { ok("Knopf „Frage beantworten →“ gefunden", false) }
         } else { notiere("HINWEIS  kein Blatt mit offener Frage") }
 
-        if await klicke("heute-zum-stand") {
-            ok("Heute → Stand (Seite \(modell.route.seite.rawValue))", modell.route.seite == .stand)
-            bild("stand")
-            if await klicke("stand-antworten") {
-                let erste = SnStandLogik.zeilen(s).first { $0.art == .dich }?.frage ?? "–"
-                ok("Stand: „Antworten →“ öffnet genau die Frage der Zeile (\(SnEntscheidenSpur.aktuell.prefix(8)), erwartet \(erste.prefix(8)))", modell.route.seite == .entscheidungen && SnEntscheidenSpur.aktuell.hasPrefix(erste))
-                ok("Zurück-Name auf Entscheiden: „← \(modell.zurueckName)“ (erwartet Stand)", modell.zurueckName == "Stand")
+        if await klicke("heute-zum-team") {
+            ok("Heute → Team (Seite \(modell.route.seite.rawValue))", modell.route.seite == .team)
+            bild("team")
+            let erste = TeamJetzt.zeilen(s).aktiv.lazy.compactMap { $0.dich.first?.frage }.first ?? "–"
+            if await klicke("team-dich-\(erste)") {
+                ok("Team: „wartet auf dich“ öffnet genau die Frage der Zeile (\(SnEntscheidenSpur.aktuell.prefix(8)), erwartet \(erste.prefix(8)))", modell.route.seite == .entscheidungen && SnEntscheidenSpur.aktuell.hasPrefix(erste))
+                ok("Zurück-Name auf Entscheiden: „← \(modell.zurueckName)“ (erwartet Team)", modell.zurueckName == "Team")
                 await esc()
-                ok("Esc führt zurück in die Stand-Übersicht (Seite \(modell.route.seite.rawValue))", modell.route.seite == .stand)
-            } else { ok("„Antworten →“ in der Stand-Übersicht gefunden", false) }
+                ok("Esc führt zurück zu Team (Seite \(modell.route.seite.rawValue))", modell.route.seite == .team)
+            } else { ok("„wartet auf dich“ in Team gefunden", false) }
             await rolleBis(400)
-            bild("stand-gerollt")
+            bild("team-gerollt")
             await zurueck()
-            ok("Zurück aus der Stand-Übersicht (Seite \(modell.route.seite.rawValue))", modell.route.seite == .heute)
+            ok("Zurück aus Team (Seite \(modell.route.seite.rawValue))", modell.route.seite == .heute)
         }
 
         modell.gehe(Route.heute)

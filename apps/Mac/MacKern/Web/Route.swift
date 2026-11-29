@@ -1,9 +1,9 @@
 import Foundation
 
 enum Seite: String, CaseIterable {
-    case heute, entscheidungen, projekte, kalender, chat, statistik, stand
+    case heute, entscheidungen, projekte, kalender, chat, statistik, team
 
-    static let leiste: [Seite] = [.heute, .projekte, .entscheidungen, .kalender, .statistik, .chat]
+    static let leiste: [Seite] = [.heute, .projekte, .entscheidungen, .kalender, .statistik, .chat, .team]
 
     var titel: String {
         switch self {
@@ -13,12 +13,12 @@ enum Seite: String, CaseIterable {
         case .entscheidungen: return "Entscheiden"
         case .projekte: return "Projekte"
         case .statistik: return "Übersichten"
-        case .stand: return "Stand"
+        case .team: return "Team"
         }
     }
 
     static func vonGTaste(_ t: String) -> Seite? {
-        ["h": .heute, "k": .kalender, "e": .entscheidungen, "p": .projekte, "s": .statistik][t.lowercased()]
+        ["h": .heute, "t": .team, "k": .kalender, "e": .entscheidungen, "p": .projekte, "s": .statistik][t.lowercased()]
     }
 }
 

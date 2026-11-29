@@ -129,7 +129,7 @@ enum SnProjektLogik {
         (s.blaetter ?? []).filter { $0.projekt == name }.sorted { (SnBlattLogik.art($0).rang, -$0.geaendert) < (SnBlattLogik.art($1).rang, -$1.geaendert) }
     }
 
-    static func farbe(_ a: SnStandZeile.Art) -> Color {
+    static func farbe(_ a: TafelZeichenArt) -> Color {
         switch a { case .fertig: TafelFarbe.gruen; case .dich: TafelFarbe.bernstein; case .laeuft: TafelFarbe.himmel; case .haelt: TafelFarbe.zweit; case .naechstes: Color.white.opacity(0.12) }
     }
 
@@ -167,7 +167,7 @@ enum SnProjektLogik {
         var z: [String] = [], stufe = 0
         let dich = offen.filter(\.auf_dich)
         if let a = dich.map(\.geaendert).min() { z.append("\(dich.count == 1 ? "Eins wartet" : "\(dich.count) warten") auf dich, das älteste seit \(tage((jetzt - a) / tag))."); stufe = max(stufe, jetzt - a > 2 * tag ? 2 : 1) }
-        for b in offen where b.lauf?.zustand == "haengt" { z.append("„\(b.titel)“ hängt seit \(SnStandLogik.kurz(b.lauf?.schritt_um ?? b.geaendert, jetzt))."); stufe = 2 }
+        for b in offen where b.lauf?.zustand == "haengt" { z.append("„\(b.titel)“ hängt seit \(TeamJetzt.kurz(b.lauf?.schritt_um ?? b.geaendert, jetzt))."); stufe = 2 }
         let still = offen.filter { !$0.auf_dich && $0.lauf == nil && $0.zustand != "geparkt" && jetzt - $0.geaendert > 3 * tag }
         if !still.isEmpty { z.append("\(still.count == 1 ? "Eins steht" : "\(still.count) stehen") seit über drei Tagen still."); stufe = max(stufe, 1) }
         let geparkt = offen.filter { $0.zustand == "geparkt" }.count

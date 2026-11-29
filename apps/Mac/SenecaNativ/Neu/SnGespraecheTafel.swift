@@ -120,27 +120,23 @@ struct SnGespraechRand: View {
     var stand: SenecaStand?
     var agent: String
     var frage: SenecaStand.Frage? = nil
+    var verbunden = true
     var zuProjekten: () -> Void
-    @State private var alleArbeit = false
+    var antworten: (String) -> Void = { _ in }
 
-    private var mitglied: SenecaStand.Mitglied? { stand?.team?.first { $0.id == agent } }
-    private var projekt: SenecaStand.Projekt? { mitglied?.projekt.flatMap { p in stand?.projekte?.liste?.first { $0.name == p } } }
+    private var projekt: String? { stand?.team?.first { $0.id == agent }?.projekt.flatMap { p in stand?.projekte?.liste?.contains { $0.name == p } == true ? p : nil } }
 
     var body: some View {
-        if let s = stand, let f = frage { SnFrageMehrRand(frage: f, stand: s) } else if agent == Hauptagent.id { heute } else if let s = stand { ScrollView(.vertical, showsIndicators: false) { VStack(alignment: .leading, spacing: 30) { arbeit(s); if let p = projekt { projektRand(s, p) } }.frame(width: 252, alignment: .topLeading).padding(.bottom, 60) }.frame(width: 252) }
-    }
-
-    private func arbeit(_ s: SenecaStand) -> some View {
-        let mine = (s.blaetter ?? []).filter { $0.wer_id == agent }.sorted { (SnBlattLogik.art($0).rang, -$0.geaendert) < (SnBlattLogik.art($1).rang, -$1.geaendert) }
-        return VStack(alignment: .leading, spacing: 2) {
-            etikett("Seine Arbeit").padding(.bottom, 6)
-            if mine.isEmpty { Text("Gerade nichts.").font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise) }
-            ForEach(alleArbeit ? mine : Array(mine.prefix(6))) { SnAuftragsZeile(b: $0, jetzt: s.jetzt, ort: "team") }
-            if mine.count > 6 {
-                Button { withAnimation(Kurve.sn(0.3)) { alleArbeit.toggle() } } label: {
-                    Text(alleArbeit ? "weniger" : "\(mine.count - 6) weitere ›").font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.himmel).padding(.top, 4).contentShape(Rectangle())
-                }.buttonStyle(.plain)
+        if let s = stand, let f = frage { SnFrageMehrRand(frage: f, stand: s) } else if let s = stand {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 26) {
+                    if agent == Hauptagent.id { heute }
+                    SnTeamJetzt(stand: s, verbunden: verbunden, fuer: agent, schmal: true, antworten: antworten)
+                    if let p = projekt { Button("Projekt „\(p)“ öffnen →", action: zuProjekten).buttonStyle(.plain).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.zweit) }
+                }
+                .frame(width: agent == Hauptagent.id ? 200 : 252, alignment: .topLeading).padding(.bottom, 60)
             }
+            .frame(width: agent == Hauptagent.id ? 200 : 252)
         }
     }
 
@@ -151,36 +147,6 @@ struct SnGespraechRand: View {
                 Text(z.text).font(Schrift.grotesk(13)).lineHeight(.exact(points: 19)).foregroundStyle(z.hervor ? TafelFarbe.text : TafelFarbe.leise)
             }
         }
-        .frame(width: 200, alignment: .topLeading)
-    }
-
-    private func projektRand(_ s: SenecaStand, _ p: SenecaStand.Projekt) -> some View {
-        VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 8) {
-                etikett("Worum es geht")
-                Text(p.worum ?? p.untertitel ?? p.name).font(Schrift.serif(24)).lineHeight(.exact(points: 27)).foregroundStyle(Color.white).fixedSize(horizontal: false, vertical: true)
-            }
-            if let ph = p.phasen, !ph.isEmpty, let satz = p.stand_satz {
-                VStack(alignment: .leading, spacing: 8) {
-                    etikett("Stand")
-                    HStack(spacing: 4) {
-                        ForEach(Array(ph.enumerated()), id: \.offset) { _, x in
-                            RoundedRectangle(cornerRadius: 2).fill(x.zustand == "fertig" ? TafelFarbe.himmel : x.zustand == "jetzt" ? TafelFarbe.bernstein : Color.white.opacity(0.14)).frame(height: 4)
-                        }
-                    }
-                    Text(satz).font(Schrift.grotesk(13)).lineHeight(.exact(points: 19)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                etikett("Wer mitmacht").padding(.bottom, 2)
-                ForEach(Array(GL.mitmachen(s, projekt: p.name).enumerated()), id: \.offset) { _, m in
-                    (Text(m.name + " ").foregroundColor(TafelFarbe.text) + Text(m.was).foregroundColor(m.hervor ? TafelFarbe.bernstein : TafelFarbe.leise))
-                        .font(Schrift.grotesk(13)).lineHeight(.exact(points: 19))
-                }
-            }
-            Button("In Projekte öffnen →", action: zuProjekten).buttonStyle(.plain).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.himmel)
-        }
-        .frame(width: 252, alignment: .topLeading)
     }
 }
 

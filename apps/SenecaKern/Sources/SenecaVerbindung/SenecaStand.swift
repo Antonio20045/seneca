@@ -209,6 +209,7 @@ public struct SenecaStand: Codable, Equatable, Sendable {
     public var alleFragen: [Frage] { (braucht_dich ?? []) + (buendel?.fragen ?? []) }
     public var offeneFragen: [Frage] { alleFragen.filter { $0.antwort == nil } }
     public var team: [Mitglied]?
+    public var mitarbeiter: [TeamEintrag]?; public var zahlen: TeamZahlen?; public var abweichung: String?
     public var heute_erledigt: [Erledigt]?
     public var uebersicht: Uebersicht?
     public struct Uebersicht: Codable, Equatable, Sendable {

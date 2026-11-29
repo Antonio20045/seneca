@@ -281,7 +281,8 @@ struct SnChatSeite: View {
                             }
                             .frame(width: rand, height: max(0, g.size.height - 108 - 128), alignment: .topLeading)
                         } else {
-                            SnGespraechRand(stand: stand, agent: agent, frage: mehrFrage, zuProjekten: { modell.gehe(.projekte) })
+                            SnGespraechRand(stand: stand, agent: agent, frage: mehrFrage, verbunden: store.isConnected && store.getrenntSeit == nil, zuProjekten: { modell.gehe(.projekte) },
+                                            antworten: { modell.gehe(Route(.entscheidungen, id: $0)) })
                                 .frame(height: max(0, g.size.height - 108 - 20), alignment: .top)
                         }
                     }

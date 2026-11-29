@@ -25,15 +25,6 @@ enum AgendaLogic {
         items(on: input.now, input).filter { KalenderLogic.isRunning($0, now: input.now) }.max { $0.start < $1.start }
     }
 
-    static func alsNaechstes(_ input: AgendaInput, nurHeute: Bool = true) -> KalenderItem? {
-        let cal = input.calendar
-        let tage = nurHeute ? 1 : 7
-        for offset in 0..<tage {
-            let day = cal.date(byAdding: .day, value: offset, to: cal.startOfDay(for: input.now))!
-            if let next = items(on: day, input).first(where: { $0.isTimed && $0.start > input.now }) { return next }
-        }
-        return nil
-    }
 
     static func deckt(_ dayStart: Date, _ input: AgendaInput) -> Bool {
         if dayStart >= input.calendar.startOfDay(for: input.now) { return true }

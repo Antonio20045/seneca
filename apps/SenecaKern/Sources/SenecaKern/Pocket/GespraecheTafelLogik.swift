@@ -103,11 +103,6 @@ enum GespraecheTafelLogik {
         return z
     }
 
-    static func mitmachen(_ s: SenecaStand, projekt: String) -> [(name: String, was: String, hervor: Bool)] {
-        var l: [(String, String, Bool)] = (s.team ?? []).filter { $0.projekt == projekt && $0.id != Hauptagent.id }.map { ($0.name, $0.zustand == "arbeitet" ? "arbeitet" : $0.zustand, false) }
-        if s.offeneFragen.contains(where: { $0.projekt == projekt }) { l.append(("Du", "gibst frei", true)) }
-        return l
-    }
 
     static func haupt(_ f: SenecaStand.Frage) -> SenecaStand.Option? { f.optionen?.first { $0.wert == f.empfehlung } ?? f.optionen?.first { $0.wert != "spaeter" } }
 
@@ -117,15 +112,7 @@ enum GespraecheTafelLogik {
         return (bis, z[i].grund ?? "")
     }
 
-    static func mehrSeite(_ f: SenecaStand.Frage, _ s: SenecaStand) -> String {
-        [f.von, f.projekt, HeuteTafelLogik.wochentag(s.jetzt), HeuteTafelLogik.uhr(s.jetzt)].compactMap { $0 }.joined(separator: " · ")
-    }
 
-    static func mehrKopf(_ f: SenecaStand.Frage, _ s: SenecaStand) -> String {
-        let haelt = (gehalten(f, s)?.bis ?? 0) > s.jetzt
-        return ["\(f.von ?? "Seneca") fragt", f.seit.map { "seit \(HeuteTafelLogik.uhr($0))" }, f.zurueckgehalten.flatMap { haelt ? String($0.split(separator: ",")[0]).replacingOccurrences(of: ".", with: "") : nil }]
-            .compactMap { $0 }.joined(separator: " · ")
-    }
 
     struct Gruppe: Equatable {
         var name: String
@@ -158,20 +145,12 @@ enum GespraecheTafelLogik {
         return (g.bis, "Seneca: " + t)
     }
 
-    static func wennJa(_ f: SenecaStand.Frage) -> String {
-        let k = (haupt(f)?.knopf ?? haupt(f)?.text ?? "").lowercased()
-        return k.hasSuffix("geben") ? "WENN DU \(k.dropLast(5).uppercased())GIBST" : "WENN JA"
-    }
 
     static func empfiehlt(_ f: SenecaStand.Frage) -> String {
         let h = f.optionen?.first { $0.wert == f.empfehlung }
         return [h.map { ($0.knopf ?? $0.text ?? "") + "." } ?? f.empfehlung, f.grund].compactMap { $0 }.joined(separator: " ")
     }
 
-    static func wirktSatz(_ f: SenecaStand.Frage, _ s: SenecaStand) -> String {
-        let n = Int(s.regeln?["rueckgaengig_s"] ?? 5)
-        return "Nach dem Tippen \(n < VerlaufLogik.zahlwort.count ? VerlaufLogik.zahlwort[n] : "\(n)") Sekunden zum Zurücknehmen."
-    }
 
     static func wann(_ ms: Double, _ s: SenecaStand) -> String {
         if KalenderLogik.gleicherTag(ms, s.jetzt) { return HeuteTafelLogik.uhr(ms) }

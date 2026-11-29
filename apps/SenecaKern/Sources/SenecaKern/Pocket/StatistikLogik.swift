@@ -53,18 +53,8 @@ enum StatistikLogik {
 
     static func stunden(_ h: Double) -> String { let m = Int((h * 60).rounded()); return String(format: "%d:%02d", m / 60, m % 60) }
 
-    static func zeitraum(_ kopf: String, stand: Double) -> String {
-        let t = kopf.components(separatedBy: " · ")
-        let tage = (t.last ?? "").replacingOccurrences(of: ". bis ", with: ".–")
-        return ([tage, t.first ?? ""] + ["Stand " + HeuteTafelLogik.uhr(stand)]).filter { !$0.isEmpty }.joined(separator: " · ")
-    }
 
-    static func heuteSatz(_ z: SenecaStatistik.Zeile?) -> String? {
-        guard let z, z.links.hasPrefix("HEUTE") else { return nil }
-        return "Heute " + z.wert + (z.unter.isEmpty ? "." : ", \(z.unter).")
-    }
 
-    static func achtWochen(_ u: SenecaStatistik.Uebung) -> [SenecaStatistik.Punkt] { Array(u.wochen.suffix(8)) }
 
     static func karte(_ d: SenecaStatistik, _ art: String) -> SenecaStatistik.Karte? { d.woche.karten.first { $0.art == art } }
 
@@ -72,18 +62,12 @@ enum StatistikLogik {
         (z == .monat ? d.monat : z == .jahr ? d.jahr : nil)?.zahlen.first { $0.count == 3 && $0[2].hasPrefix(bereich) }
     }
 
-    static func bestwerteJahr(_ j: SenecaStatistik.Raster) -> [[String]] { (j.bestwerte ?? []).filter { $0.count == 3 && !$0[1].contains("undefined") } }
 
     static func wochenZiel(_ k: SenecaStatistik.Kennzahlen) -> (lang: Double, km: Double)? {
         guard let r = k.lauf.aufbau.first(where: { $0.first?.alsText == k.wochen.last }), r.count == 3, let l = r[1].alsZahl, let km = r[2].alsZahl else { return nil }
         return (l, km)
     }
 
-    static func letzterLauf(_ k: SenecaStatistik.Kennzahlen, _ l: SenecaStatistik.Lauf?) -> String? {
-        guard let i = k.lauf.km.lastIndex(where: { $0 > 0 }), i < k.wochen.count, let montag = tag(k.wochen[i]) else { return nil }
-        let versatz = wochentage.firstIndex { l?.kopf.contains($0) == true } ?? 0
-        return kalender.date(byAdding: .day, value: versatz, to: montag).map(iso)
-    }
 
     static func weg(_ k: SenecaStatistik.Kennzahlen) -> [StatWegWoche] {
         let vorbei = zip(k.wochen, zip(k.lauf.km, k.lauf.lang)).map { StatWegWoche(iso: $0, km: $1.0, lang: $1.1, plan: false) }
@@ -91,14 +75,7 @@ enum StatistikLogik {
         return vorbei + plan
     }
 
-    static func wegSatz(_ k: SenecaStatistik.Kennzahlen) -> String {
-        guard let ziel = wochenZiel(k) else { return "Der Aufbau für die 100 km am Stück läuft Woche für Woche bis zum Lauf im Juni." }
-        return "Diese Woche sieht der Aufbau \(zahl(ziel.km)) km vor, davon \(zahl(ziel.lang)) am Stück. Der lange Lauf wächst um 2 km je Woche, jede vierte Woche ist leichter."
-    }
 
-    static func laufWochen(_ k: SenecaStatistik.Kennzahlen, _ anzahl: Int) -> [StatLaufWoche] {
-        k.wochen.indices.reversed().filter { k.lauf.km[$0] > 0 }.prefix(anzahl).map { StatLaufWoche(iso: k.wochen[$0], km: k.lauf.km[$0], tage: k.lauf.tage[$0], lang: k.lauf.lang[$0]) }
-    }
 
     static func bestwerte(_ k: SenecaStatistik.Kennzahlen) -> [StatBestwert] {
         k.kraft.bestwerte.compactMap { n, r in
@@ -110,8 +87,4 @@ enum StatistikLogik {
 
     static func nacht(_ k: SenecaStatistik.Kennzahlen, _ iso: String) -> [JSONWert]? { k.koerper.nacht.last { $0.first?.alsText == iso } }
 
-    static func letzteTage(_ stand: Double, _ anzahl: Int) -> [String] {
-        let heute = Date(timeIntervalSince1970: stand / 1000)
-        return (0..<anzahl).reversed().compactMap { kalender.date(byAdding: .day, value: -$0, to: heute).map(iso) }
-    }
 }
