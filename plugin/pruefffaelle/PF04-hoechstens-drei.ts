@@ -21,8 +21,7 @@ test("PF04 Drehbuch-Tag: 3 · 2 · 1 · 0, überall gleich, im Fokus nichts", as
   wertSetzen(p.db, "aktivitaet", "fokus", "mac", fokusBis);
   const anruf = jaNeinFrage(p.db, auftragVonAntonio(p.db, "Testanruf machen"), "Testanruf freigeben?", { wirkung_aussen: "anruf", frist: um("12:00") });
   um("09:58");
-  const instaAuftrag = auftragVonAntonio(p.db, "Instagram anlegen");
-  const insta = jaNeinFrage(p.db, instaAuftrag, "Instagram anlegen?");
+  const instaAuftrag = auftragVonAntonio(p.db, "Instagram anlegen"), insta = jaNeinFrage(p.db, instaAuftrag, "Instagram anlegen?");
   uebergang(p.db, "auftrag", instaAuftrag, "wartet", "frage", { wartet_auf: `frage:${insta}`, folge: "Produkt wartet", naechster_anlass: um("18:00") });
   um("09:58");
   const angebot = jaNeinFrage(p.db, auftragVonAntonio(p.db, "Angebot an Kunden"), "Angebot so senden?", { wirkung_aussen: "mail", frist: new Date("2026-11-28T12:00:00").getTime() });
@@ -77,8 +76,7 @@ test("PF04 Push: ohne Schlüssel still aus; mit Schlüssel genau eine signierte 
   await new Promise<void>((fertig) => apns.listen(0, "127.0.0.1", fertig));
   const zurueck = regelnMit({ apns_url: `http://127.0.0.1:${(apns.address() as AddressInfo).port}` });
   assert.equal(pushSender({ schluessel_id: "K1", team_id: "T1" }), undefined);
-  const senden = pushSender({ schluessel: String(privateKey.export({ type: "pkcs8", format: "pem" })), schluessel_id: "K1", team_id: "T1" });
-  const p = ladePlugin();
+  const senden = pushSender({ schluessel: String(privateKey.export({ type: "pkcs8", format: "pem" })), schluessel_id: "K1", team_id: "T1" }), p = ladePlugin();
   um("10:00");
   wertSetzen(p.db, "push:iphone", "geraet123", "iphone");
   wertSetzen(p.db, "kalender:2026-11-27", JSON.stringify([{ uid: "f", start: um("10:00"), ende: um("11:00"), titel: "Fokus Drehbuch", teilnehmer: [], ganztag: false }]), "kalender");
@@ -105,8 +103,7 @@ test("PF04 Frage ohne Frist bekommt eine: blockierend 3 Std, sonst Ende des näc
   const a = auftragVonAntonio(p.db, "Etwas bauen");
   uebergang(p.db, "auftrag", a, "wartet", "frage", { wartet_auf: "frage:x", folge: "wartet", naechster_anlass: um("18:00") });
   um("10:00");
-  const f = jaNeinFrage(p.db, a, "Wohin damit?");
-  const b = auftragVonAntonio(p.db, "Anderes bauen");
+  const f = jaNeinFrage(p.db, a, "Wohin damit?"), b = auftragVonAntonio(p.db, "Anderes bauen");
   uebergang(p.db, "auftrag", b, "geparkt", "anhalten");
   const alt = jaNeinFrage(p.db, b, "Welche Farbe?");
   let gesendet = 0;

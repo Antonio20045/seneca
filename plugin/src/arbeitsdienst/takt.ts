@@ -8,9 +8,7 @@ type Stand = { faellig: number; versuch: number; laeuftSeit?: number; wunsch?: n
 
 export function takt(db: Register, jobs: Job[]) {
   const stand = new Map<string, Stand>(jobs.map((j) => [j.job, { faellig: 0, versuch: 0 }]));
-  let wecker: ReturnType<typeof setTimeout> | undefined;
-  let aktiv = false;
-  let letzteRunde: Promise<number> = Promise.resolve(0);
+  let wecker: ReturnType<typeof setTimeout> | undefined, aktiv = false, letzteRunde: Promise<number> = Promise.resolve(0);
 
   async function einmal(j: Job, s: Stand): Promise<void> {
     s.laeuftSeit = uhr.jetzt();
@@ -21,8 +19,7 @@ export function takt(db: Register, jobs: Job[]) {
       s.wunsch = typeof wunsch === "number" ? wunsch : undefined;
     } catch (fehler) {
       s.versuch += 1;
-      const warten = Math.min(regelMs("takt_fehler_start_min") * 2 ** (s.versuch - 1), regelMs("takt_fehler_max_h"));
-      s.faellig = uhr.jetzt() + warten;
+      s.faellig = uhr.jetzt() + Math.min(regelMs("takt_fehler_start_min") * 2 ** (s.versuch - 1), regelMs("takt_fehler_max_h"));
       ereignis(db, { art: "takt.fehler", daten: { job: j.job, versuch: s.versuch, naechster_versuch: s.faellig, fehler: String(fehler) } });
       if (s.versuch === regelZahl("takt_befund_ab_versuch")) befund(db, { art: "fehler", satz: `Hintergrundarbeit „${j.job}“ scheitert seit ${s.versuch} Versuchen: ${String(fehler)}` });
     } finally {
@@ -32,10 +29,7 @@ export function takt(db: Register, jobs: Job[]) {
 
   async function runde(): Promise<number> {
     const t = uhr.jetzt();
-    const offen = jobs.filter((j) => {
-      const s = stand.get(j.job) as Stand;
-      return s.laeuftSeit === undefined && s.faellig <= t;
-    }).map((j) => einmal(j, stand.get(j.job) as Stand));
+    const offen = jobs.map((j) => [j, stand.get(j.job) as Stand] as const).filter(([, s]) => s.laeuftSeit === undefined && s.faellig <= t).map(([j, s]) => einmal(j, s));
     let halt: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([Promise.all(offen), new Promise<void>((fertig) => { halt = setTimeout(fertig, regelMs("takt_job_haengt_s")); })]);
     clearTimeout(halt);
@@ -51,14 +45,7 @@ export function takt(db: Register, jobs: Job[]) {
 
   return {
     runde,
-    start(): void {
-      aktiv = true;
-      void schleife();
-    },
-    async stopp(): Promise<void> {
-      aktiv = false;
-      clearTimeout(wecker);
-      await letzteRunde;
-    },
+    start(): void { aktiv = true; void schleife(); },
+    async stopp(): Promise<void> { aktiv = false; clearTimeout(wecker); await letzteRunde; },
   };
 }

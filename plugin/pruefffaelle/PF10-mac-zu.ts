@@ -35,9 +35,7 @@ test("PF10 „Verschieb den Zahnarzt“ wirkt ohne Mac; Konflikt wird gemeldet, 
     `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:${uid}\r\nSUMMARY:${titel}\r\nDTSTART:${new Date(morgen(von)).toISOString().replace(/[-:]/g, "").slice(0, 15)}Z\r\nDTEND:${new Date(morgen(bis)).toISOString().replace(/[-:]/g, "").slice(0, 15)}Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
   const attrappe = await kalenderAttrappe(new Map([["zahn", ics("zahn", "Zahnarzt", "10:00", "11:00")], ["call", ics("call", "Call Nora", "14:30", "15:00")],
     ["reise", "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:reise\r\nSUMMARY:Airbnb\\, Milano\r\nDTSTART;VALUE=DATE:20261129\r\nDTEND;VALUE=DATE:20261201\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"]]));
-  const zurueck = regelnMit({ caldav_url: attrappe.url });
-  const zugang = { benutzer: "antonio", passwort: "app-passwort" };
-  const p = ladePlugin(undefined, { kalender: zugang });
+  const zurueck = regelnMit({ caldav_url: attrappe.url }), zugang = { benutzer: "antonio", passwort: "app-passwort" }, p = ladePlugin(undefined, { kalender: zugang });
   um("20:00");
   await kalenderAbgleich(p.db, zugang);
   assert.deepEqual(termineAm(p.db, morgen("00:00")).map((t) => t.titel), ["Zahnarzt", "Call Nora"]);
@@ -62,8 +60,7 @@ test("PF10 Tagesplan am Server: To-dos in Lücken (1,5 × Dauer), Fenster bleibt
   const todo = (titel: string, dauer_min: number) => p.werkzeug("seneca_todo", "agent:seneca:main", "seneca", { aktion: "anlegen", felder: { titel, dauer_min, tag: "2026-11-27" } });
   um("08:00");
   return Promise.all([todo("Mail an Steuerberater", 20), todo("Angebot schreiben", 20), todo("Ablage sortieren", 90)]).then(() => {
-    const offen = todos(p.db, "offen");
-    const plan = Object.fromEntries(einplanen(p.db, offen, um("08:00")).map((e, i) => [offen[i].titel, e.geplant_von]));
+    const offen = todos(p.db, "offen"), plan = Object.fromEntries(einplanen(p.db, offen, um("08:00")).map((e, i) => [offen[i].titel, e.geplant_von]));
     assert.equal(plan["Mail an Steuerberater"], um("09:00"));
     assert.equal(plan["Angebot schreiben"], um("15:30"));
     assert.equal(plan["Ablage sortieren"], null);

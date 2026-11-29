@@ -8,8 +8,7 @@ import { auftragVonAntonio, frischesRegister, jaNeinFrage, ladePlugin, nurWach, 
 test("PF03 Uhr zuerst, iPhone zwei Sekunden später: genau eine Antwort wirkt", () => {
   const db = frischesRegister();
   um("13:50");
-  const frage = jaNeinFrage(db, auftragVonAntonio(db, "Instagram-Konto anlegen"), "Instagram anlegen?");
-  const vorher = revision(db);
+  const frage = jaNeinFrage(db, auftragVonAntonio(db, "Instagram-Konto anlegen"), "Instagram anlegen?"), vorher = revision(db);
   const uhrAntwort = () => frageBeantworten(db, { frage_id: frage, antwort: "ja", geraet: "uhr", kennung: "u1", lokal: true }).ergebnis;
   assert.equal(handlung(db, { kennung: "u1", geraet: "uhr", art: "frage.antwort", ziel: frage }, uhrAntwort), "angenommen");
   assert.equal(handlung(db, { kennung: "u1", geraet: "uhr", art: "frage.antwort", ziel: frage }, uhrAntwort), "doppelt");
@@ -24,9 +23,7 @@ test("PF03 Uhr zuerst, iPhone zwei Sekunden später: genau eine Antwort wirkt", 
 test("PF03 Frage eines erledigten Auftrags bleibt nicht offen", () => {
   const db = frischesRegister();
   um("09:00");
-  const auftrag = auftragVonAntonio(db, "Angebot schreiben");
-  const frage = jaNeinFrage(db, auftrag, "Angebot so senden?");
-  const neue = jaNeinFrage(db, auftrag, "Angebot mit Rabatt senden?");
+  const auftrag = auftragVonAntonio(db, "Angebot schreiben"), frage = jaNeinFrage(db, auftrag, "Angebot so senden?"), neue = jaNeinFrage(db, auftrag, "Angebot mit Rabatt senden?");
   assert.equal(hole(db, "frage", frage).zustand, "ersetzt");
   uebergang(db, "auftrag", auftrag, "verworfen", "auftrag.verwerfen");
   assert.equal(hole(db, "frage", neue).zustand, "zurueckgezogen");
@@ -36,8 +33,7 @@ test("PF03 Frage eines erledigten Auftrags bleibt nicht offen", () => {
 test("PF03 Geparkter Auftrag schließt seine Frage mit Grund; Auftrag ohne Lauf fällt aus läuft heraus", () => {
   const db = frischesRegister();
   um("09:00");
-  const parkt = auftragVonAntonio(db, "Staging umstellen");
-  const frage = jaNeinFrage(db, parkt, "Staging umstellen?");
+  const parkt = auftragVonAntonio(db, "Staging umstellen"), frage = jaNeinFrage(db, parkt, "Staging umstellen?");
   uebergang(db, "auftrag", parkt, "geparkt", "auftrag.anhalten");
   assert.equal(hole(db, "frage", frage).zustand, "zurueckgezogen");
   assert.match(String(hole(db, "frage", frage).grund), /^Erledigt, weil/);
@@ -53,8 +49,7 @@ test("PF03 Antwort mit Bezug: Wortlaut am Auftrag, Weckruf trägt Frage und Wort
   const p = ladePlugin();
   um("10:00");
   nurWach(p.db, "produkt");
-  const a = auftragVonAntonio(p.db, "Staging umstellen");
-  const f = jaNeinFrage(p.db, a, "Staging auf zwei Instanzen umstellen: machst du das, oder bekommen wir Zugang?");
+  const a = auftragVonAntonio(p.db, "Staging umstellen"), f = jaNeinFrage(p.db, a, "Staging auf zwei Instanzen umstellen: machst du das, oder bekommen wir Zugang?");
   uebergang(p.db, "auftrag", a, "wartet", "frage", { wartet_auf: `frage:${f}`, folge: "wartet", naechster_anlass: um("18:00") });
   um("10:01");
   const handle = (kennung: string, geraet: string, art: string, wert?: object) => (p.methode("seneca.handeln", { kennung, geraet, art, ziel: f, wert }) as { ergebnis: string }).ergebnis;

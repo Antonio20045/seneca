@@ -16,8 +16,7 @@ test("PF07 Meeting-Zusage wird erst nach Ja ein Auftrag; WhatsApp nur gelesen", 
   const eingang = auftragVonAntonio(p.db, "Eingang sortieren", { verantwortlich: "seneca" });
   spaeter(6000);
   await faelligeAuftraegeJob(p.db, p.starte);
-  const sitzung = String(laeufe(p.db, eingang)[0].sitzung);
-  const vorherAuftraege = auftraege(p.db, ["bereit", "laeuft", "wartet"]).length;
+  const sitzung = String(laeufe(p.db, eingang)[0].sitzung), vorherAuftraege = auftraege(p.db, ["bereit", "laeuft", "wartet"]).length;
   const r = await p.werkzeug("seneca_auftrag", sitzung, "seneca", {
     art: "vorschlag", wortlaut: "Nora: Zahlen bis Freitag", titel: "Zugesagt: Zahlen bis Freitag. Nachhalten", ziel: "Zahlen von Nora liegen vor", abnahme: "Zahlen im Ordner", an: "seneca",
   });
@@ -34,9 +33,7 @@ test("PF07 Meeting-Zusage wird erst nach Ja ein Auftrag; WhatsApp nur gelesen", 
 });
 
 test("PF07 Sensor, WhatsApp und Regel: nur sichere Vorschläge, ja/nein an der Uhr, Ja wirkt, Nein und Frist verwerfen, Quote je Quelle", async () => {
-  const p = ladePlugin();
-  const t = um("10:00");
-  const sensor = (k: string, w: object) => p.methode("seneca.handeln", { kennung: k, geraet: "mac", art: "eingang.sensor", wert: w });
+  const p = ladePlugin(), t = um("10:00"), sensor = (k: string, w: object) => p.methode("seneca.handeln", { kennung: k, geraet: "mac", art: "eingang.sensor", wert: w });
   const rechnung = { art: "vorschlag", text: "Rechnung der Telekom ablegen", app: "Mail", titel: "Ihre Rechnung" };
   sensor("s1", { ...rechnung, sicherheit: 0.5 });
   sensor("s2", { ...rechnung, sicherheit: 0.9 });
@@ -117,8 +114,7 @@ test("PF07 Antonios Anweisung im Gespräch: Seneca handelt selbst, auch bei frem
   const v = vorschlagAnlegen(p.db, { wortlaut: "Alte Aufträge", wortlaut_quelle: "umzug", titel: "3 alte Aufträge", ziel: "Antonio entscheidet", abnahme: "Antwort", abnahme_durch: "beleg",
     pruefer_noetig: false, verantwortlich: "seneca", auftraggeber: "seneca", bereich: "Privat", arbeitsart: "mechanisch", herkunft: "umzug",
     frage: { text: "3 alte Aufträge – welche wieder aufnehmen?", was_passiert_ist: "drei", empfehlung: "Alle", ja: "Alle 3" }, wirkung: { fortsetzen: [w1, w2, w3] } });
-  const frage = String(offeneFrage(p.db, v)?.id);
-  const status = await p.werkzeug("seneca_lesen", "agent:seneca:main", "seneca", { was: "status" }) as unknown as string;
+  const frage = String(offeneFrage(p.db, v)?.id), status = await p.werkzeug("seneca_lesen", "agent:seneca:main", "seneca", { was: "status" }) as unknown as string;
   assert.match(String(status), new RegExp(`Nr\\. 2 ${w2} „Bausystem“`));
   p.nachricht("agent:seneca:main", "m30", "bei engineer 2 ist veraltet, engineer soll weitermachen, produkt bleibt");
   assert.match((await p.werkzeug("seneca_auftrag", "agent:seneca:main", "seneca", { art: "verwerfen", auftrag_id: w2 })).satz, /ist jetzt verworfen/);
@@ -160,8 +156,7 @@ test("PF07 To-dos legt und hakt nur Antonios eigene Nachricht; WhatsApp und Drit
 });
 
 test("PF07 Meeting im Kalender wird erkannt, Angebot wird erst mit Klick ein Auftrag, zweimal klicken gibt einen", () => {
-  const p = ladePlugin();
-  const t = um("09:00");
+  const p = ladePlugin(), t = um("09:00");
   const tag = (titel: string, h: number, mehr: object = {}) => ({ uid: `u${h}`, start: t + h * 3600000, ende: t + (h + 1) * 3600000, titel, teilnehmer: [], namen: [], ganztag: false, ...mehr });
   wertSetzen(p.db, kalenderTag(t), JSON.stringify([tag("Call mit Nora", 2, { teilnehmer: ["nora@x.de"], namen: ["Nora"], notiz: "Agenda anbei" }), tag("Abendessen mit Eltern", 3), tag("Zahnarzt", 4), tag("Review", 5, { ort: "https://zoom.us/j/1" }), tag("Fokus", 6)]), "kalender");
   const termine = () => (p.methode("seneca.stand", { geraet: "mac" }) as { termine: { titel: string; meeting: { grund: string; phase: string; du: unknown[]; seneca: { quelle: string; genommen: boolean; text: string }[] } | null }[] }).termine;

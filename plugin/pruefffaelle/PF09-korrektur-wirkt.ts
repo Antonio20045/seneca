@@ -32,8 +32,7 @@ test("PF09 Korrektur ändert genau eine Stelle, ist zurücknehmbar, Wiederholung
   const w = await p.werkzeug("seneca_lernen", S, "seneca", { nachricht_kennung: "m3", wortlaut: "Wie oft noch: immer mit Link", ort: "skill", ziel: "mail_an_kunden", kern: "immer mit Link", aenderung: { skill: "mail_an_kunden", alt: "Schritt 3: kurz.", neu: "Schritt 3: kurz, immer mit Link." } });
   assert.equal(Number(w.wiederholungen_woche), 1);
   assert.ok(auftraege(p.db, ["bereit"]).some((a) => String(a.titel).startsWith("Wiederholung untersuchen")));
-  const zustand = mkdtempSync(join(tmpdir(), "seneca-zustand-"));
-  const werkstatt = join(zustand, "agents", "produkt", "agent", "workshop-skills", "mail-an-kunden");
+  const zustand = mkdtempSync(join(tmpdir(), "seneca-zustand-")), werkstatt = join(zustand, "agents", "produkt", "agent", "workshop-skills", "mail-an-kunden");
   mkdirSync(werkstatt, { recursive: true });
   writeFileSync(join(werkstatt, "SKILL.md"), "Schritt 3: kurz, immer mit Link.");
   process.env.OPENCLAW_STATE_DIR = zustand;

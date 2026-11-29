@@ -11,9 +11,7 @@ import { anzeigeSetzen, auftragSetzen, ereignis, frageBeantworten, frageVertagen
 import { auftragVonAntonio, frischesRegister, jaNeinFrage, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
 
 test("PF06 wartet nur mit Folge und Nachfasszeit", () => {
-  const db = frischesRegister();
-  const t = um("10:00");
-  const auftrag = auftragVonAntonio(db, "Frag Nora nach den Zahlen");
+  const db = frischesRegister(), t = um("10:00"), auftrag = auftragVonAntonio(db, "Frag Nora nach den Zahlen");
   laufAnlegen(db, { auftrag_id: auftrag, mitarbeiter: "produkt", anlass: "neu", art: "werkzeug", ort: "server", stufe: "sonnet", modell: "m" });
   assert.throws(() => uebergang(db, "auftrag", auftrag, "wartet", "fortschreibung", { wartet_auf: "extern:nora" }), /folge, naechster_anlass/);
   assert.equal(hole(db, "auftrag", auftrag).zustand, "laeuft");
@@ -25,17 +23,14 @@ test("PF06 wartet nur mit Folge und Nachfasszeit", () => {
 test("PF06 Rundgang findet Feststeckendes, fasst nach, schlägt Regeln vor und legt einen eigenen Auftrag an", async () => {
   const p = ladePlugin();
   um("10:00", "2026-11-01");
-  const anzeige = anzeigeSetzen(p.db, { projekt: "Hermes", art: "zahl", titel: "Testanrufe", werte: { zahl: 3 }, besitzer: "seneca" });
-  const t = um("10:00", "2026-11-24");
-  const nora = auftragVonAntonio(p.db, "Frag Nora nach den Zahlen");
+  const anzeige = anzeigeSetzen(p.db, { projekt: "Hermes", art: "zahl", titel: "Testanrufe", werte: { zahl: 3 }, besitzer: "seneca" }), t = um("10:00", "2026-11-24"), nora = auftragVonAntonio(p.db, "Frag Nora nach den Zahlen");
   const lauf = laufAnlegen(p.db, { auftrag_id: nora, mitarbeiter: "produkt", anlass: "neu", art: "werkzeug", ort: "server", stufe: "sonnet", modell: "m" });
   uebergang(p.db, "auftrag", nora, "wartet", "fortschreibung", { wartet_auf: "extern:nora", folge: "Zahlen fehlen", naechster_anlass: t + 864000000 });
   laufSchritt(p.db, lauf, "frag Nora");
   laufEnde(p.db, lauf, "beendet", {});
   const website = auftragVonAntonio(p.db, "Prüf die Website");
   auftragSetzen(p.db, website, { fehlversuche: 3, naechster_anlass: t + 864000000 });
-  const insta = auftragVonAntonio(p.db, "Instagram starten");
-  const f = jaNeinFrage(p.db, insta, "Mit Instagram anfangen?");
+  const insta = auftragVonAntonio(p.db, "Instagram starten"), f = jaNeinFrage(p.db, insta, "Mit Instagram anfangen?");
   for (let i = 0; i < 3; i++) frageVertagen(p.db, f, t, "iphone");
   const mail = auftragVonAntonio(p.db, "Mails an Nora");
   for (let i = 0; i < 3; i++) {
@@ -51,8 +46,7 @@ test("PF06 Rundgang findet Feststeckendes, fasst nach, schlägt Regeln vor und l
   await faelligeAuftraegeJob(p.db, p.starte);
   const rundgang = auftraege(p.db, ["laeuft"]).find((a) => a.arbeitsart === "rundgang" && a.verantwortlich === "seneca");
   assert.ok(rundgang);
-  const sitzung = String(laeufe(p.db, String(rundgang.id))[0].sitzung);
-  const k = String(p.kontext(sitzung));
+  const sitzung = String(laeufe(p.db, String(rundgang.id))[0].sitzung), k = String(p.kontext(sitzung));
   assert.match(k, new RegExp(`${nora} .*wartet seit 2 Tagen auf extern:nora`));
   assert.match(k, new RegExp(`${website} .*startet nicht, 3 Versuche`));
   assert.match(k, /3-mal vertagt/);
@@ -81,9 +75,7 @@ test("PF06 Rundgang findet Feststeckendes, fasst nach, schlägt Regeln vor und l
 });
 
 test("PF06 Ende oder Halt einer Kette weckt Produkt, freie Plätze und vergessene Pakete stehen im Anlass", () => {
-  const db = frischesRegister();
-  const t = um("10:00");
-  const ordner = mkdtempSync(join(tmpdir(), "bahnen-"));
+  const db = frischesRegister(), t = um("10:00"), ordner = mkdtempSync(join(tmpdir(), "bahnen-"));
   const bahn = (n: string, phase: object, mehr: Record<string, string> = {}) => {
     mkdirSync(join(ordner, `paket-${n}`));
     writeFileSync(join(ordner, `paket-${n}`, "phase"), JSON.stringify({ seit: 1, ...phase }));

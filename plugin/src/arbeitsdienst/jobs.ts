@@ -6,6 +6,7 @@ import { sichern } from "../register/sichern.ts";
 import { anzeigeEntfernen, auftragAnlegen, auftragSetzen, befund, ereignis, frageBeantworten, frageStellen, frageWirkt, vorschlagAnlegen, laufEnde, todoSetzen, uebergang, wertSetzen, type Wirkung } from "../register/schreiben.ts";
 import { regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { mandat, mitarbeiter } from "../team.ts";
+import { eingangEinsortieren, ergebnisAblegen } from "./ablage.ts";
 import { naechsterTermin, starteLauf, zurueckMitWartezeit, type Starter } from "./lauf.ts";
 
 async function starteOderBefund(db: Register, a: Zeile, starte: Starter): Promise<void> {
@@ -46,8 +47,7 @@ export async function faelligeAuftraegeJob(db: Register, starte: Starter): Promi
 }
 
 function wirkung(db: Register, f: Zeile, a: Zeile, jetzt: number): void {
-  const id = String(a.id);
-  const antwort = String(f.antwort);
+  const id = String(a.id), antwort = String(f.antwort);
   if (antwort === "spaeter") return;
   if (f.art === "stufe_festlegen") wertSetzen(db, `kontakt:${f.ausgang_schluessel}`, antwort, "antonio");
   if (f.art === "vorschlag_lassen" && antwort === "ja") wertSetzen(db, `vorschlag:lassen:${f.ausgang_schluessel}`, "ja", "antonio");
@@ -101,8 +101,7 @@ export function kalenderWacheJob(db: Register): void {
   for (const f of fragen(db, "offen").filter((x) => x.art === "vorschlag" && x.frist !== null && Number(x.frist) < jetzt)) frageBeantworten(db, { frage_id: String(f.id), antwort: "nein", geraet: "frist", kennung: `frist:${f.id}` });
   if (Number(wert(db, "praesenz:mac")?.gueltig_bis ?? 0) <= jetzt) return;
   for (const t of termineAm(db, jetzt)) {
-    const weg = regelMs("eine_minute_min") * Number(wert(db, `wegzeit:${t.uid}`)?.wert ?? 0);
-    const da = Number(wert(db, `ankunft:${t.uid}`)?.wert ?? t.start - regelMs("ankunft_puffer_min"));
+    const weg = regelMs("eine_minute_min") * Number(wert(db, `wegzeit:${t.uid}`)?.wert ?? 0), da = Number(wert(db, `ankunft:${t.uid}`)?.wert ?? t.start - regelMs("ankunft_puffer_min"));
     const name = t.titel.split(" mit ")[1];
     if (!weg || !name || jetzt < da - weg + regelMs("zu_spaet_nach_min") || jetzt > da || wert(db, `zuspaet:${t.uid}`)) continue;
     const neu = Math.ceil((jetzt + weg) / regelMs("zu_spaet_runden_min")) * regelMs("zu_spaet_runden_min");
@@ -186,8 +185,7 @@ function dauerauftrag(db: Register, wer: string, arbeitsart: string, wortlaut: s
 export type Befehl = (argv: string[], ms: number) => Promise<{ code: number | null; stderr: string }>;
 
 function arbeitVerfallen(db: Register): void {
-  const ablage = regelText("ablage_pfad");
-  const wurzel = join(ablage, "_arbeit");
+  const ablage = regelText("ablage_pfad"), wurzel = join(ablage, "_arbeit");
   if (!existsSync(wurzel)) return;
   const grenze = uhr.jetzt() - regelMs("arbeitsdateien_tage");
   const eintraege = readdirSync(wurzel, { recursive: true, withFileTypes: true }).map((d) => ({ pfad: join(d.parentPath, d.name), datei: d.isFile() }));
@@ -201,12 +199,9 @@ function arbeitVerfallen(db: Register): void {
 }
 
 async function tagesSicherung(db: Register, register: string, befehl: Befehl): Promise<void> {
-  const jetzt = uhr.jetzt();
-  const passwort = regelText("sicherung_passwort");
+  const jetzt = uhr.jetzt(), passwort = regelText("sicherung_passwort");
   if (!existsSync(passwort) || Number(wert(db, "sicherung:tag")?.gueltig_bis ?? 0) > jetzt) return;
-  const zustand = join(dirname(register), "openclaw-zustand");
-  const ablage = regelText("ablage_pfad");
-  const restic = ["restic", "-r", regelText("sicherung_ziel"), "--password-file", passwort];
+  const zustand = join(dirname(register), "openclaw-zustand"), ablage = regelText("ablage_pfad"), restic = ["restic", "-r", regelText("sicherung_ziel"), "--password-file", passwort];
   rmSync(zustand, { recursive: true, force: true });
   for (const schritt of [
     [regelText("openclaw_befehl"), "backup", "sqlite", "create", "--global", "--repository", zustand],
@@ -230,6 +225,8 @@ export async function gespraecheJob(db: Register, befehl: Befehl): Promise<void>
 
 export async function pflegenJob(db: Register, sicherungsOrdner: string, befehl?: Befehl): Promise<void> {
   const [, tag] = sichern(db, sicherungsOrdner);
+  ergebnisAblegen(db);
+  eingangEinsortieren(db);
   arbeitVerfallen(db);
   const frei = statfsSync(sicherungsOrdner);
   if (frei.bavail * frei.bsize < regelZahl("platte_frei_min_mb") * 1e6) befund(db, { art: "risiko", satz: "Die Platte des Servers ist fast voll." });

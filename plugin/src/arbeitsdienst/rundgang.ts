@@ -15,6 +15,10 @@ function meine(db: Register, wer: string): Zeile[] {
 
 const tage = (ms: number): number => Math.floor(ms / regelMs("ein_tag_tage"));
 
+function vertagt(db: Register, f: Zeile): number {
+  return ereignisse(db, { art: "frage.vertagt", frage_id: String(f.id) }).length;
+}
+
 function feststeckt(db: Register, a: Zeile, jetzt: number): string | undefined {
   const alt = jetzt - Number(a.geaendert) > regelMs("rundgang_alt_tage");
   const frage = String(a.wartet_auf ?? "").startsWith("frage:") ? hole(db, "frage", String(a.wartet_auf).slice("frage:".length)) : undefined;
@@ -29,15 +33,8 @@ function feststeckt(db: Register, a: Zeile, jetzt: number): string | undefined {
   return undefined;
 }
 
-function vertagt(db: Register, f: Zeile): number {
-  return ereignisse(db, { art: "frage.vertagt", frage_id: String(f.id) }).length;
-}
-
 export function rundgangSicht(db: Register, a: Zeile, jetzt: number): string {
-  const wer = String(a.verantwortlich);
-  const vorher = laeufe(db, String(a.id)).at(-2);
-  const seit = vorher ? Number(vorher.gestartet) : jetzt - regelMs("ein_tag_tage");
-  const m = mandat(wer);
+  const wer = String(a.verantwortlich), vorher = laeufe(db, String(a.id)).at(-2), seit = vorher ? Number(vorher.gestartet) : jetzt - regelMs("ein_tag_tage"), m = mandat(wer);
   const zeilen: string[] = [`Rundgang von ${wer}. Seit ${new Date(seit).toLocaleString("de-DE")}:`];
   const fest = meine(db, wer).map((x) => [x, feststeckt(db, x, jetzt)] as const).filter(([, g]) => g);
   zeilen.push(`Feststeckend (${fest.length}):`, ...fest.map(([x, g]) => `- ${x.id} „${x.titel}“ (${x.verantwortlich}, ${x.zustand}): ${g}`));
@@ -102,8 +99,7 @@ export function rundgangVorbereiten(db: Register, a: Zeile, jetzt: number): void
   }
   const freigaben = new Map<string, string[]>();
   for (const v of ereignisse(db, { art: "ausgang.vorgemerkt" })) {
-    const d = JSON.parse(String(v.daten));
-    const f = v.frage_id ? hole(db, "frage", String(v.frage_id)) : undefined;
+    const d = JSON.parse(String(v.daten)), f = v.frage_id ? hole(db, "frage", String(v.frage_id)) : undefined;
     if (d.stufe === "kurz_fragen" && d.empfaenger.length === 1 && f?.zustand === "beantwortet") freigaben.set(d.empfaenger[0], [...(freigaben.get(d.empfaenger[0]) ?? []), String(f.antwort)]);
   }
   for (const [e, antworten] of freigaben) {

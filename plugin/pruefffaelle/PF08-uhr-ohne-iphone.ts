@@ -7,8 +7,7 @@ import { schluesselHash, uhrAbgleich, uhrAbholen, uhrKoppeln } from "../src/zuga
 import { auftragVonAntonio, jaNeinFrage, ladePlugin, um } from "./aufbau.ts";
 
 test("PF08 Uhr allein: 14 Sätze, zweimal gesendet, genau 14 Einträge; Außen-Frage nur als Hinweis; gesperrt abgewiesen", () => {
-  const p = ladePlugin();
-  const t = um("07:30");
+  const p = ladePlugin(), t = um("07:30");
   wertSetzen(p.db, "uhr:uhr1", schluesselHash("geheim-uhr1"), "iphone");
   jaNeinFrage(p.db, auftragVonAntonio(p.db, "Angebot senden"), "Angebot an Kunden senden?", { wirkung_aussen: "mail", frist: um("12:00") });
   um("08:30");
@@ -41,13 +40,11 @@ test("PF08 Koppeln mit Zahlenvergleich: Schlüssel nur nach Bestätigung, genau 
   assert.equal(uhrAbholen(p.db, json({ g: "uhr2", abholen: k.abholen })).status, 403);
   assert.match((p.methode("seneca.handeln", { kennung: "k2", geraet: "iphone", art: "geraet.uhr_bestaetigen", ziel: "uhr2", wert: "0000x" }) as { ergebnis: string }).ergebnis, /zahl_passt_nicht/);
   p.methode("seneca.handeln", { kennung: "k3", geraet: "iphone", art: "geraet.uhr_bestaetigen", ziel: "uhr2", wert: k.zahl });
-  const lauf = "l".repeat(48);
-  const a = uhrAbholen(p.db, json({ g: "uhr2", abholen: k.abholen, lauf }));
+  const lauf = "l".repeat(48), a = uhrAbholen(p.db, json({ g: "uhr2", abholen: k.abholen, lauf }));
   assert.equal(a.status, 200);
   assert.equal((p.methode("seneca.stand", { geraet: "iphone" }) as { uhr_gekoppelt: boolean }).uhr_gekoppelt, true);
   assert.equal(uhrAbholen(p.db, json({ g: "uhr2", abholen: k.abholen })).status, 403);
-  const schluessel = (a.inhalt as { schluessel: string }).schluessel;
-  const abgleich = uhrAbgleich(p.db, json({ v: 1, g: "uhr2", r: 0, h: [] }), { authorization: `Bearer ${schluessel}` }, (j) => uhrStand(p.db, j));
+  const schluessel = (a.inhalt as { schluessel: string }).schluessel, abgleich = uhrAbgleich(p.db, json({ v: 1, g: "uhr2", r: 0, h: [] }), { authorization: `Bearer ${schluessel}` }, (j) => uhrStand(p.db, j));
   assert.equal(abgleich.status, 200);
   const trail = (o: object) => uhrAbgleich(p.db, json({ v: 1, g: "trail", r: 0, h: [], ...o }), { authorization: `Bearer ${lauf}` }, (j) => uhrStand(p.db, j)).status;
   assert.equal(trail({ zs: "trail" }), 200);
@@ -60,8 +57,7 @@ test("PF08 Koppeln mit Zahlenvergleich: Schlüssel nur nach Bestätigung, genau 
 });
 
 test("PF08 Frage an der Uhr: Herkunft und Später-Zeit im Stand, am iPhone schon beantwortet meldet Wahl, Gerät, Zeit", () => {
-  const p = ladePlugin();
-  const frist = um("18:00", "2026-11-28");
+  const p = ladePlugin(), frist = um("18:00", "2026-11-28");
   um("13:40");
   wertSetzen(p.db, "uhr:uhr3", schluesselHash("geheim-uhr3"), "iphone");
   const frage = jaNeinFrage(p.db, auftragVonAntonio(p.db, "Instagram"), "Soll Hermes mit Instagram anfangen?", { frist });

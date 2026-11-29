@@ -139,6 +139,12 @@ ablage_alle_lesen _wissen
 datei_vorschau_max_kb 8192
 datei_text_endungen txt,json,yaml,yml,csv,log,swift,ts,js,py,sh
 arbeitsdateien_tage 7 vorschlag
+ablage_projekt_zeichen 30
+eingang_alt_h 24
+eingang_hinweis_h 48
+eingang_text_zeichen 2000
+eingang_wort_min 4
+eingang_stichworte sundartha:sundartha,gesellschaft,stammkapital,handelsregister,gründung,seneca,openclaw;vodafone:vodafone,esim,onenumber,powerbi,power-bi,tsp,ai-calling;privat:steuer,versicherung,mietvertrag,reise,urlaub,krankenkasse;boardinghouse:boardinghouse
 datei_werkzeuge read/lesen/path,write/schreiben/path,edit/schreiben/path,Read/lesen/file_path,Write/schreiben/file_path,Edit/schreiben/file_path zu_messen
 caldav_url https://caldav.icloud.com/
 kalender_zeitlimit_s 20

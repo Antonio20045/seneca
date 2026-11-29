@@ -109,8 +109,7 @@ test("PF12 Startfrage räumt sich selbst weg, sobald derselbe Mitarbeiter wieder
 test("PF12 Aufwachen zum Nachfassen zieht Antonios Frage nicht zurück, Verwerfen schon", () => {
   const p = ladePlugin();
   um("09:00");
-  const a = auftragVonAntonio(p.db, "Staging-Name klären");
-  const f = jaNeinFrage(p.db, a, "Staging-Name festlegen?");
+  const a = auftragVonAntonio(p.db, "Staging-Name klären"), f = jaNeinFrage(p.db, a, "Staging-Name festlegen?");
   uebergang(p.db, "auftrag", a, "wartet", "frage", { wartet_auf: `frage:${f}`, folge: "Ruht.", naechster_anlass: uhr.jetzt() });
   uebergang(p.db, "auftrag", a, "bereit", "nachfassen", { naechster_anlass: uhr.jetzt() });
   assert.equal(hole(p.db, "frage", f).zustand, "offen");
@@ -167,9 +166,7 @@ test("PF12 Anstupsen von selbst: still seit 30 min wird gestupst, ohne Schritt d
     const a = auftragVonAntonio(p.db, "Lange Recherche");
     spaeter(6000);
     await faelligeAuftraegeJob(p.db, p.starte);
-    const sitzung = String(laeufe(p.db, a)[0].sitzung);
-    const gestupst: string[] = [], befehle: string[][] = [];
-    const stupse = async (s: string, text: string) => (gestupst.push(`${s}: ${text}`), geht);
+    const sitzung = String(laeufe(p.db, a)[0].sitzung), gestupst: string[] = [], befehle: string[][] = [], stupse = async (s: string, text: string) => (gestupst.push(`${s}: ${text}`), geht);
     const abbruchMerken = async (argv: string[]) => (befehle.push(argv), { code: 0, stderr: "" });
     um("09:25");
     p.haken("after_tool_call", { toolName: "exec", params: { command: "gh pr checks 1" }, toolCallId: `w-${geht}`, durationMs: 5 }, { sessionKey: sitzung });
@@ -230,12 +227,9 @@ test("PF12 Rechenknoten: AWS-Signatur nach Vorgabe, Start nur bei Bedarf, Stopp 
   const beispiel = signiere({ zugang: "AKIDEXAMPLE", geheimnis: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY" },
     { host: "iam.amazonaws.com", region: "us-east-1", dienst: "iam", zeit: Date.UTC(2015, 7, 30, 12, 36), query: { Action: "ListUsers", Version: "2010-05-08" } });
   assert.match(beispiel.kopf.authorization, /Signature=5d672d79c15b13162d9279b0855cfba6789a8edb4c82c400e06b5924a6f2b5d7$/);
-  const aufrufe: string[] = [];
-  const aws = createServer((req, res) => (aufrufe.push(new URL(String(req.url), "http://x").searchParams.get("Action") ?? ""), res.end("<ok/>")));
+  const aufrufe: string[] = [], aws = createServer((req, res) => (aufrufe.push(new URL(String(req.url), "http://x").searchParams.get("Action") ?? ""), res.end("<ok/>")));
   await new Promise<void>((fertig) => aws.listen(0, "127.0.0.1", fertig));
-  const zurueck = regelnMit({ rechenknoten_aws_url: `http://127.0.0.1:${(aws.address() as AddressInfo).port}/` });
-  const p = ladePlugin();
-  const zugang = { zugang: "AKIDTEST", geheimnis: "geheim-test" };
+  const zurueck = regelnMit({ rechenknoten_aws_url: `http://127.0.0.1:${(aws.address() as AddressInfo).port}/` }), p = ladePlugin(), zugang = { zugang: "AKIDTEST", geheimnis: "geheim-test" };
   const keine = async () => [];
   um("09:00");
   await knotenJob(p.db, zugang, keine);
@@ -266,11 +260,9 @@ test("PF12 Rechenknoten: AWS-Signatur nach Vorgabe, Start nur bei Bedarf, Stopp 
 });
 
 test("PF12 Arbeitsdateien verfallen nach Frist, verknüpfte bleiben; Sicherung einmal am Tag", async () => {
-  const ablage = mkdtempSync(join(tmpdir(), "ablage-"));
-  const passwort = join(ablage, "passwort");
+  const ablage = mkdtempSync(join(tmpdir(), "ablage-")), passwort = join(ablage, "passwort");
   writeFileSync(passwort, "x");
-  const zurueck = regelnMit({ ablage_pfad: ablage, sicherung_passwort: passwort });
-  const p = ladePlugin();
+  const zurueck = regelnMit({ ablage_pfad: ablage, sicherung_passwort: passwort }), p = ladePlugin();
   um("09:00", "2026-12-10");
   const datei = (rel: string, alt: boolean) => {
     mkdirSync(dirname(join(ablage, rel)), { recursive: true });
@@ -284,8 +276,7 @@ test("PF12 Arbeitsdateien verfallen nach Frist, verknüpfte bleiben; Sicherung e
   datei("sundartha/alt.md", true);
   const a = auftragVonAntonio(p.db, "Etwas bauen");
   auftragSetzen(p.db, a, { ergebnis: "Siehe _arbeit/produkt/ergebnis.md" });
-  const befehle: string[][] = [];
-  const befehl = async (argv: string[]) => (befehle.push(argv), { code: 0, stderr: "" });
+  const befehle: string[][] = [], befehl = async (argv: string[]) => (befehle.push(argv), { code: 0, stderr: "" });
   await pflegenJob(p.db, join(ablage, "sicherung"), befehl);
   assert.deepEqual(["_arbeit/produkt/tmp/roh.txt", "_arbeit/produkt/ergebnis.md", "_arbeit/produkt/neu.txt", "sundartha/alt.md"].map((r) => existsSync(join(ablage, r))), [false, true, true, true]);
   assert.equal(existsSync(join(ablage, "_arbeit/produkt/tmp")), false);
@@ -296,5 +287,43 @@ test("PF12 Arbeitsdateien verfallen nach Frist, verknüpfte bleiben; Sicherung e
   assert.equal(befehle.length, 3);
   um("09:00", "2026-12-11");
   await assert.rejects(pflegenJob(p.db, join(ablage, "sicherung"), async () => ({ code: 1, stderr: "kaputt" })), /kaputt/);
+  zurueck();
+});
+
+test("PF12 Ablage: Fertiges wandert in den Projektordner, Unbekanntes bleibt; Eingang wird nach einem Tag einsortiert, Unsicheres bleibt", async () => {
+  const ablage = mkdtempSync(join(tmpdir(), "ablage-")), zurueck = regelnMit({ ablage_pfad: ablage }), p = ladePlugin();
+  um("09:00", "2026-12-10");
+  const datei = (rel: string, tage: number) => {
+    mkdirSync(dirname(join(ablage, rel)), { recursive: true });
+    writeFileSync(join(ablage, rel), "Gesellschaftsvertrag der Sundartha UG");
+    utimesSync(join(ablage, rel), new Date(uhr.jetzt() - tage * 86400000), new Date(uhr.jetzt() - tage * 86400000));
+  };
+  for (const ordner of ["sundartha/allgemein", "vodafone/projekte/services-review"]) mkdirSync(join(ablage, ordner), { recursive: true });
+  datei("_arbeit/produkt/bericht.md", 0);
+  datei("_arbeit/produkt/geheim.md", 0);
+  const fertig = async (wortlaut: string, bereich: string, rel: string) => {
+    const a = auftragVonAntonio(p.db, wortlaut, { bereich, projekt: `Projekt ${bereich}` });
+    spaeter(6000);
+    await faelligeAuftraegeJob(p.db, p.starte);
+    await p.werkzeug("seneca_fortschreiben", String(laeufe(p.db, a)[0].sitzung), "produkt", { letzter_stand: "fertig", naechster_schritt: "keiner", ergebnis: "fertig", beleg: rel });
+    p.ende(String(laeufe(p.db, a)[0].sitzung));
+    return a;
+  };
+  const a = await fertig("Bericht schreiben", "Sundartha", "_arbeit/produkt/bericht.md"), b = await fertig("Geheimes ablegen", "Unbekannt", "_arbeit/produkt/geheim.md");
+  assert.equal(hole(p.db, "auftrag", a).zustand, "wartet_auf_abnahme");
+  datei("_eingang/Gesellschaftsvertrag.md", 2);
+  datei("_eingang/Vodafone Services-Review.md", 2);
+  datei("_eingang/Gesellschaftsvertrag neu.md", 0);
+  datei("_eingang/Notiz.pdf", 2);
+  await pflegenJob(p.db, join(ablage, "sicherung"));
+  const da = (rel: string) => existsSync(join(ablage, rel));
+  assert.deepEqual(["sundartha/projekte/projekt-sundartha/bericht.md", "_arbeit/produkt/bericht.md", "_arbeit/produkt/geheim.md"].map(da), [true, false, true]);
+  assert.match(String(hole(p.db, "auftrag", a).ergebnis), /sundartha\/projekte\/projekt-sundartha\/bericht\.md/);
+  assert.doesNotMatch(String(hole(p.db, "auftrag", a).ergebnis), /_arbeit/);
+  assert.match(String(hole(p.db, "auftrag", b).ergebnis), /_arbeit\/produkt\/geheim\.md/);
+  assert.deepEqual(["sundartha/allgemein/Gesellschaftsvertrag.md", "vodafone/projekte/services-review/Vodafone Services-Review.md", "_eingang/Gesellschaftsvertrag neu.md", "_eingang/Notiz.pdf"].map(da), [true, true, true, true]);
+  assert.equal(ereignisse(p.db, { art: "ablage.abgelegt" }).length, 3);
+  const hinweise = (p.methode("seneca.stand", { geraet: "mac" }) as { hinweise: string[] }).hinweise.filter((h) => h.includes("habe ich nach"));
+  assert.deepEqual(hinweise.sort(), ["Gesellschaftsvertrag.md habe ich nach sundartha/allgemein gelegt.", "Vodafone Services-Review.md habe ich nach vodafone/projekte/services-review gelegt."]);
   zurueck();
 });

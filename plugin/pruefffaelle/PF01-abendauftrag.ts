@@ -45,8 +45,7 @@ test("PF01 Abendauftrag: Wortlaut in jedem Lauf, Teil 2 ohne Eingabe, ohne Stand
   p.ende(p.starts[2].sessionKey);
   assert.equal(hole(p.db, "auftrag", id).zustand, "wartet_auf_abnahme");
   assert.ok(laeufe(p.db, id).every((l) => l.anlass));
-  const zeilen: string[][] = [];
-  const poste = async (sitzung: string, text: string) => (zeilen.push([sitzung, text]), "posted");
+  const zeilen: string[][] = [], poste = async (sitzung: string, text: string) => (zeilen.push([sitzung, text]), "posted");
   await zustellenJob(p.db, undefined, poste);
   await zustellenJob(p.db, undefined, poste);
   assert.equal(zeilen.length, 1);
@@ -63,8 +62,7 @@ test("PF01 Nachricht aus der App wird ohne Kennung zum Auftrag mit Antonios Wort
   assert.match(String((await auftrag({ nachricht_kennung: "mac-1:user" })).fehler), /Antonios Nachricht/);
   p.nachricht("agent:seneca:main", "mac-2:user", `Hey Seneca. ${WORTLAUT}. Danke!`);
   assert.match(String((await auftrag({ nachricht_kennung: "mac-1:user" })).fehler), /Antonios Nachricht/);
-  const r = await auftrag();
-  const a = hole(p.db, "auftrag", r.auftrag_id);
+  const r = await auftrag(), a = hole(p.db, "auftrag", r.auftrag_id);
   assert.equal(a.auftraggeber, "antonio");
   assert.equal(a.wortlaut, WORTLAUT);
   assert.equal(a.wortlaut_quelle, "mac-2:user");
@@ -87,8 +85,7 @@ test("PF01 Briefing und Rückblick: Daten aus dem Register, Text in Berichte und
     return String(laeufe(p.db, String(a?.id))[0].sitzung);
   };
   um("06:40");
-  const lauf = await sitzung("briefing");
-  const tag = JSON.parse(String(await p.werkzeug("seneca_lesen", lauf, "seneca", { was: "tag" })));
+  const lauf = await sitzung("briefing"), tag = JSON.parse(String(await p.werkzeug("seneca_lesen", lauf, "seneca", { was: "tag" })));
   assert.deepEqual(tag.satz, ["Ein To-do.", "Der Rest des Tages gehört dir."]);
   assert.deepEqual(tag.todos.map((t: { titel: string; ueberfaellig: boolean }) => [t.titel, t.ueberfaellig]), [["Steuerberater anrufen", true]]);
   assert.deepEqual(tag.jeden_tag, ["Lesen"]);
@@ -132,8 +129,7 @@ test("PF01 Unterauftrag auf Antonios Wort im Gespräch, sonst nur aus dem Lauf d
 test("PF01 Antonios Antwort kommt beim Mitarbeiter mit dem Satz der gewählten Antwort an, nicht nur mit dem Kürzel", async () => {
   const p = ladePlugin();
   um("10:00");
-  const a = auftragVonAntonio(p.db, "Gespräche vorbereiten");
-  const f = jaNeinFrage(p.db, a, "Wer führt die Gespräche?");
+  const a = auftragVonAntonio(p.db, "Gespräche vorbereiten"), f = jaNeinFrage(p.db, a, "Wer führt die Gespräche?");
   uebergang(p.db, "auftrag", a, "wartet", "frage", { wartet_auf: `frage:${f}`, folge: "wartet", naechster_anlass: um("18:00") });
   um("10:01");
   frageBeantworten(p.db, { frage_id: f, antwort: "ja", geraet: "mac", kennung: "k1" });

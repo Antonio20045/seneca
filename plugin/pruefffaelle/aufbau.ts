@@ -50,8 +50,7 @@ type Fabrik = (ctx: { sessionKey: string; agentId: string }) => Werkzeug;
 type Haken = (event: unknown, ctx: unknown) => unknown;
 
 export function ladePlugin(ordner = mkdtempSync(join(tmpdir(), "seneca-plugin-")), mehr: Record<string, unknown> = {}) {
-  const werkzeuge = new Map<string, Fabrik>();
-  const haken = new Map<string, Haken>();
+  const werkzeuge = new Map<string, Fabrik>(), haken = new Map<string, Haken>();
   const vorWerkzeug: Haken[] = [];
   const methoden = new Map<string, (o: { params: Record<string, unknown> }) => unknown>();
   const starts: { sessionKey: string; message: string; model: string; werkzeuge: string[] }[] = [];

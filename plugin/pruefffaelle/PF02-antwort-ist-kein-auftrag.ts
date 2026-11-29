@@ -8,9 +8,7 @@ const ALLE = ["vorgeschlagen", "geparkt", "bereit", "laeuft", "wartet", "wartet_
 test("PF02 Sachfrage und „Ja“ legen keinen Auftrag an", async () => {
   const p = ladePlugin();
   um("10:00");
-  const auftrag = auftragVonAntonio(p.db, "Instagram-Konto für Hermes anlegen");
-  const frage = jaNeinFrage(p.db, auftrag, "Instagram-Konto anlegen?");
-  const vorher = auftraege(p.db, ALLE).length;
+  const auftrag = auftragVonAntonio(p.db, "Instagram-Konto für Hermes anlegen"), frage = jaNeinFrage(p.db, auftrag, "Instagram-Konto anlegen?"), vorher = auftraege(p.db, ALLE).length;
   p.nachricht("agent:seneca:main", "m1", "Wie weit ist das Angebot?");
   assert.equal(auftraege(p.db, ALLE).length, vorher);
   p.nachricht("agent:seneca:main", "m2", "Ja");
