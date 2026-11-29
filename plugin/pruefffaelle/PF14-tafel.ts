@@ -154,6 +154,7 @@ test("PF14 eine Wahrheit: Plan-Anteil aus den Einheiten, Zahl gleich letzter Woc
   assert.equal(plan?.phasen[0].eintraege[0].dauer_min, 35);
   auftragVonAntonio(p.db, "Wartender Auftrag", { projekt: "Bausystem" });
   assert.equal((p.methode("seneca.stand", { geraet: "mac" }) as { projekte: { liste: { name: string; phasen: unknown[] }[] } }).projekte.liste.find((x) => x.name === "Bausystem")?.phasen.length, 1, "ohne Meilensteine zeigt das Projekt seine Aufträge");
+  assert.equal((p.methode("seneca.stand", { geraet: "mac" }) as { projekte: { liste: { name: string; stand_satz: string }[] } }).projekte.liste.find((x) => x.name === "Bausystem")?.stand_satz, "0 von 1 Auftrag ist fertig. Nichts wartet auf dich.");
   const pakete = (tage: number) => ({ zahlen: [{ titel: "Fertige Pakete", quelle: "auftraege", filter: { wer: "produkt", zeichen: "fertig" }, tage }], baustein: { art: "verlauf", quelle: "auftraege", filter: { wer: "produkt", zeichen: "fertig" }, tage: 28, je: "woche" } });
   for (const t of ["eins", "zwei"]) uebergang(p.db, "auftrag", auftragVonAntonio(p.db, t), "erledigt", "abnahme.passt");
   const pid = (await p.werkzeug("seneca_anzeige", "agent:produkt:x", "produkt", { anzeigenart: "tafel", titel: "Pakete je Woche", werte: pakete(7) })).anzeige_id;

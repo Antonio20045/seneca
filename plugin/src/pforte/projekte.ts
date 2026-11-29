@@ -28,13 +28,18 @@ function ausAuftraegen(mine: ReturnType<typeof blaetter>): Phase[] {
     ziel: a.zustand === "erledigt" ? undefined : String(a.wartet ?? a.stand ?? "") || undefined, bis: a.frist ? Number(a.frist) : undefined }));
 }
 
+function lage(mine: ReturnType<typeof blaetter>): string {
+  const fertig = mine.filter((a) => a.zustand === "erledigt").length, lauf = mine.find((a) => a.zustand === "laeuft"), dich = mine.find((a) => a.auf_dich);
+  return [mine.length ? `${fertig} von ${mine.length} ${mine.length === 1 ? "Auftrag ist" : "Aufträgen sind"} fertig.` : "", lauf ? `${lauf.wer} arbeitet gerade an „${lauf.titel}“.` : "", dich ? `Auf dich wartet: „${dich.wartet}“.` : "Nichts wartet auf dich."].filter(Boolean).join(" ");
+}
+
 export function projekte(db: Register, fokus: boolean, bl: ReturnType<typeof blaetter>) {
   const reg = new Map([...werte(db, "projekt:")].map(([k, v]) => [k.slice("projekt:".length), JSON.parse(v) as Projekt] as const).filter(([n]) => projektNameOk(n)));
   const ruhen = [...reg].filter(([, p]) => p.ruht).map(([n, p]) => (typeof p.ruht === "string" ? `${n} (${p.ruht})` : n));
   const liste = [...new Set([...reg.keys(), ...bl.map((a) => a.projekt).filter(projektNameOk)])].filter((n) => !reg.get(n)?.ruht).map((name) => {
     const p = reg.get(name) ?? {}, mine = bl.filter((a) => a.projekt === name);
     const zustand = mine.some((a) => a.auf_dich) ? "braucht" : mine.some((a) => a.zustand === "laeuft") ? "laeuft" : "wartet";
-    return { name, bereich: lebensbereich(`${name} ${p.untertitel ?? ""} ${p.worum ?? ""}`, p.bereich), untertitel: p.untertitel ?? null, worum: p.worum ?? null, satz: p.satz ?? null, phasen: p.phasen?.length ? mitErledigt(db, name, p.phasen) : ausAuftraegen(mine), zustand, start: p.start ?? null };
+    return { name, bereich: lebensbereich(`${name} ${p.untertitel ?? ""} ${p.worum ?? ""}`, p.bereich), untertitel: p.untertitel ?? null, worum: p.worum ?? null, satz: p.satz ?? null, phasen: p.phasen?.length ? mitErledigt(db, name, p.phasen) : ausAuftraegen(mine), stand_satz: lage(mine), zustand, start: p.start ?? null };
   }).sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity) || a.name.localeCompare(b.name, "de"));
   const n = liste.filter((p) => p.zustand === "braucht").length;
   const wort = n === 1 ? "Eins braucht" : `${(ZAHLWORT[n] ?? String(n)).replace(/^./, (c) => c.toUpperCase())} brauchen`, laeuft = liste.filter((p) => p.zustand === "laeuft").length, wartet = liste.length - n - laeuft, zw = (k: number) => (k === 1 ? "eins" : (ZAHLWORT[k] ?? String(k))), rest = !wartet ? (n && liste.length === n ? "" : n ? "Der Rest läuft ohne dich." : "Alles läuft ohne dich.") : !laeuft ? (wartet === 1 ? "Eins wartet." : n ? "Der Rest wartet." : "Alle warten.") : `${laeuft === 1 ? "Eins läuft" : `${zw(laeuft).replace(/^./, (c) => c.toUpperCase())} laufen`}, ${zw(wartet)} ${wartet === 1 ? "wartet" : "warten"}.`;
