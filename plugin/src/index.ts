@@ -17,8 +17,8 @@ import { verstehen } from "./pforte/verstehen.ts";
 import { pushSender } from "./pforte/push.ts";
 import { zustellenJob, type Poster } from "./pforte/zustellen.ts";
 import { nachWerkzeug, pruefeAufruf, unklarePruefen, unteragentEnde, unteragentMerken } from "./ausgang/ausgang.ts";
-import { korrigieren, type Korrektur } from "./lernen/lernen.ts";
 import { anlaesseJob, statistikAnlass, type Anlass } from "./lernen/anlass.ts";
+import { nachlese, widerspricht, type Modell } from "./lernen/nachlese.ts";
 import { dateiVorschau } from "./quellen/ablage.ts";
 import { eingangJob } from "./quellen/eingang.ts";
 import { githubEingang } from "./quellen/github.ts";
@@ -33,10 +33,10 @@ import { oeffne, type Register } from "./register/schema.ts";
 import { antwortet, gespraechAnzeigeSetzen, gespraechAnzeigen, imGespraech } from "./pforte/gespraech.ts";
 import { tafelSetzen, tafelnSicht } from "./pforte/tafel.ts";
 import { buch, jahr, lauf, monat, tag, uebung, woche } from "./quellen/statistik.ts";
-import { anzeigeSetzen, eintragAendern, eintragSetzen, ereignis, todoSetzen, wertSetzen, type NeueFrage, type TodoAktion } from "./register/schreiben.ts";
+import { anzeigeSetzen, befund, eintragAendern, eintragSetzen, ereignis, todoSetzen, wertSetzen, type NeueFrage, type TodoAktion } from "./register/schreiben.ts";
 import { lebensbereich, letzteUhrzeit, naechsteUhrzeit, regelMs, regelText, regelZahl, sekundenAusMs } from "./regeln.ts";
 
-type Kontext = { sitzung: string; agent: string };
+type Kontext = { sitzung: string; agent: string; modell: Modell };
 type Ausfuehren = (db: Register, k: Kontext, p: Record<string, unknown>) => unknown;
 
 const S = Type.String();
@@ -70,15 +70,11 @@ const WERKZEUGE: [string, string, TSchema, Ausfuehren][] = [
       grund: O(S), lage: O(S), zusatz: O(S), rueckfragen: O(Type.Array(S)), haengt: O(Type.Array(Type.Object({ um: Z, text: S }))) }),
     (db, k, { grund, lage, zusatz, rueckfragen, haengt, ...p }) => p.art === "antwort" ? werkzeugAntwort(db, k.sitzung, String(p.frage_id), String(p.antwort), p.nachricht_kennung as string | undefined)
       : p.art === "zurueckziehen" ? fragenZurueckziehen(db, String(p.frage_id), k.agent, String(p.text))
-      : { frage_id: werkzeugFrage(db, k.sitzung, { ...(p as unknown as NeueFrage), art: String(p.fragenart ?? "auswahl"), von: k.agent, mehr: { grund, lage, zusatz, rueckfragen, haengt } }) }],
+      : widerspricht(db, k.agent, String(p.text), k.modell).then(() => ({ frage_id: werkzeugFrage(db, k.sitzung, { ...(p as unknown as NeueFrage), art: String(p.fragenart ?? "auswahl"), von: k.agent, mehr: { grund, lage, zusatz, rueckfragen, haengt } }) }))],
   ["seneca_projekt", "Projekt fortschreiben (nur die Felder, die du schickst, ändern sich): Untertitel, worum es geht (ein Satz für Antonio), Stand in einem Satz, Start (ms), nach (wartet auf Projekt), ruht (Grund). Phasen sind die Meilensteine (zustand fertig, jetzt, offen; ziel: ein Satz; bis: Datum in ms) mit den konkreten Einheiten als eintraege: titel, wann (Beginn in ms), dauer_min, art (lauf, kraft, mobilitaet, frei), details (kurz, z. B. Sätze und Wiederholungen), termin_id (uid des Kalendertermins). Schick die ganze Liste der Phasen mit allen Einträgen, sie ersetzt die alte. Erledigt setzt Seneca selbst, nie du: ein Lauf oder eine Aktivität am selben Tag oder Antonios Haken.",
     Type.Object({ name: S, untertitel: O(S), worum: O(S), satz: O(S), phasen: O(Type.Array(Type.Object({ name: S, zustand: S, ziel: O(S), bis: O(Z), eintraege: O(Type.Array(Type.Object({ titel: S, wann: Z, dauer_min: O(Z), art: O(S), details: O(S), termin_id: O(S) }))) }))), start: O(Z), nach: O(S), ruht: O(S) }),
     (db, k, { name, ...rest }) => ((alt) => (!alt && rest.worum && statistikAnlass(db, k.agent, { art: "ziel", thema: `projekt ${name}`, satz: String(rest.worum) }),
       { ok: wertSetzen(db, `projekt:${name}`, JSON.stringify({ ...JSON.parse(alt?.wert ?? "{}"), ...rest }), k.agent) > 0 }))(wert(db, `projekt:${name}`))],
-  ["seneca_lernen", "Korrektur von Antonio an genau einem Ort lernen: skill, profil, sperre oder fakt.",
-    Type.Object({ nachricht_kennung: O(S), wortlaut: S, ort: S, ziel: S, kern: S, wiederholung_von: O(Z),
-      aenderung: Type.Object({ skill: O(S), alt: O(S), neu: O(S), schluessel: O(S), wert: O(S) }) }),
-    (db, k, p) => korrigieren(db, k.agent, nachrichtVon(k.sitzung), p as Korrektur)],
   ["seneca_einstellen", "Wert setzen: ruht:<name>, kontakt:<nummer oder mail>, name:<nummer oder mail> (Vorname), profil:<feld>, fakt:<thema>, ankunft:<termin-uid> (ms), termin_notiz:<termin-uid> (ein Satz, was Seneca dazu getan hat).", Type.Object({ schluessel: S, wert: S, gueltig_bis: O(Z) }),
     (db, k, p) => (nurSeneca(k), { ok: wertSetzen(db, String(p.schluessel), String(p.wert), k.agent, p.gueltig_bis as number | undefined) > 0 })],
   ["seneca_anzeige", "Anzeige setzen oder entfernen (höchstens 4 je Projekt). Im Gespräch mit Antonio, ohne projekt, erscheint rechts neben dem Gespräch: anzeigenart verweis (werte { statistik: Id einer vorhandenen Statistik }), nur wenn eine Zahl oder ein Verlauf die Antwort klarer macht. Tafel (höchstens 6 insgesamt, ändern nur der Anleger, mit id): anzeigenart tafel, titel höchstens 40 Zeichen, werte { zahlen: [bis zu 3 { titel, quelle, filter, ziel, einheit }], baustein: { art: verlauf|vergleich|liste|fortschritt, quelle, filter, gruppe: wer|zeichen|projekt (vergleich), tage (verlauf) } } mit genau einem baustein. Quellen: stand (filter projekt, wer, zeichen), auftraege (projekt, wer, zustand, zeichen), projekt (name, zeichen). zeichen: dich, haelt, laeuft, naechstes, fertig. Verlauf nimmt auftraege, fortschritt projekt, vergleich stand oder auftraege. Du nennst nie Werte, nur Quelle und Filter; der Server rechnet sie frisch und weist Ungültiges mit einem Satz ab, die alte Fassung bleibt. Statistik ohne Code: anzeigenart statistik, werte { metrik: art.feld aus den Einträgen (lauf.km, lauf.pace_s, lauf.h, satz.1rm, satz.volumen, nacht.hrv, tag.ruhepuls, aktivitaet.anzahl …), filter: { u: \"Kniebeuge\" }, zeitraum_tage, gruppe: tag|woche|monat|einzeln, rechnung: summe|schnitt|max|min|anzahl|letzter, diagramm: balken|linie|ring|zahl, einheit, ziel, grund: ein Satz, warum }.", Type.Object({ id: O(S), projekt: O(S), anzeigenart: S, titel: S, werte: Frei, zustand: O(S), beantwortet: O(S) }),
@@ -101,12 +97,12 @@ function geheim(api: OpenClawPluginApi, bereich: string): Record<string, string 
   return ((api.pluginConfig ?? {})[bereich] ?? {}) as Record<string, string | undefined>;
 }
 
-function werkzeug(db: Register, [name, description, parameters, ausfuehren]: (typeof WERKZEUGE)[number]) {
+function werkzeug(db: Register, modell: Modell, [name, description, parameters, ausfuehren]: (typeof WERKZEUGE)[number]) {
   return (ctx: OpenClawPluginToolContext) => ({
     name, label: name, description, parameters,
     async execute(_id: string, p: unknown) {
       try {
-        const ergebnis = await ausfuehren(db, { sitzung: ctx.sessionKey ?? "", agent: ctx.agentId ?? "" }, p as Record<string, unknown>);
+        const ergebnis = await ausfuehren(db, { sitzung: ctx.sessionKey ?? "", agent: ctx.agentId ?? "", modell }, p as Record<string, unknown>);
         return { content: [{ type: "text" as const, text: typeof ergebnis === "string" ? ergebnis : JSON.stringify(ergebnis) }], details: ergebnis };
       } catch (fehler) {
         return { content: [{ type: "text" as const, text: `Abgelehnt: ${(fehler as Error).message}` }], details: { fehler: (fehler as Error).message } };
@@ -150,13 +146,14 @@ export default {
     const kalender = geheim(api, "kalender");
     const senden = pushSender(geheim(api, "push"));
     const befehl: Befehl = (argv, ms) => api.runtime.system.runCommandWithTimeout(argv, ms).then((r) => ({ code: r.code, stderr: r.stderr }));
+    const modell: Modell = async (system, prompt) => (await api.runtime.llm.complete({ messages: [{ role: "user", content: prompt }], systemPrompt: system, model: regelText("modell_haiku"), purpose: "seneca.nachlese", maxTokens: regelZahl("nachlese_zeichen"), temperature: 0, execution: { mode: "isolated-agent-runtime", timeoutMs: regelMs("nachlese_zeit_s") } })).text;
     const alle: typeof WERKZEUGE = [...WERKZEUGE, ["seneca_kalender", "Kalender lesen (aktion lesen: alle Termine von start bis ende, beides in Millisekunden; ohne ende nur der Tag von start); Seneca: anlegen, verschieben, loeschen. start und ende in Millisekunden. Mit Teilnehmern fragt der Ausgang.",
       Type.Object({ aktion: S, uid: O(S), titel: O(S), start: O(Z), ende: O(Z), ort: O(S), teilnehmer: O(Type.Array(S)), trotzdem: O(Type.Boolean()) }),
       (db, k, p) => kalenderWerkzeug(db, kalender, k.agent, p as Parameters<typeof kalenderWerkzeug>[3], k.sitzung)],
     ["seneca_mitarbeiter", "Mitarbeiter anlegen, aendern, ruhen (ruht false weckt wieder, bis in ms), loeschen, erst nach Antonios „passt“. anlegen und aendern: name, rolle (Text von rolle.md: erste Zeile „# Anzeigename“, höchstens 60 Zeilen), mandat (YAML wie team/trainer/mandat). Danach steht der Mitarbeiter im Team und ist im Chat ansprechbar, ohne Neustart; das Repo zieht von selbst nach.",
       Type.Object({ aktion: S, name: S, rolle: O(S), mandat: O(S), ruht: O(Type.Boolean()), bis: O(Z) }),
       (db, k, p) => (nurSeneca(k), mitarbeiterVerwalten(db, befehl, p as Eingabe))]];
-    for (const w of alle) api.registerTool(werkzeug(db, w), { name: w[0] });
+    for (const w of alle) api.registerTool(werkzeug(db, modell, w), { name: w[0] });
     let reihe = "";
     const starte: Starter = async ({ werkzeuge, abos, ...p }) => {
       const r = JSON.stringify(abos) === reihe ? undefined : await befehl([regelText("openclaw_befehl"), "config", "set", "auth.order.anthropic", JSON.stringify(abos), "--strict-json"], regelMs("takt_job_haengt_s"));
@@ -186,6 +183,7 @@ export default {
       const tokens = { ein: summe((u) => (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0)), aus: summe((u) => u.output), cent: dollar === undefined ? undefined : Math.round(dollar * 100) };
       agentEnde(db, ctx.sessionKey ?? "", `${event.error ?? ""}${JSON.stringify(event.messages.at(-1) ?? "")}`, tokens);
       unteragentEnde(db, ctx.sessionKey ?? "", tokens); antwortet(db, ctx.sessionKey ?? "", false);
+      nachlese(db, ctx.sessionKey ?? "", nachrichtVon(ctx.sessionKey ?? ""), event.messages, modell).catch((f: Error) => befund(db, { art: "fehler", satz: `Nachlese ausgefallen: ${f.message}` }));
     });
     api.on("run_stopped", (event) => event.sessions.forEach((s) => { laufGestoppt(db, s.sessionKey); antwortet(db, s.sessionKey, false); }));
     api.on("subagent_spawned", (event, ctx) => unteragentMerken(db, event.childSessionKey, { an: event.agentId, modus: event.mode, lauf: event.runId, modell: event.resolvedModel ?? null }, ctx.requesterSessionKey ?? ""));

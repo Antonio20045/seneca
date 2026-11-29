@@ -165,17 +165,10 @@ export function eintraegeSeit(db: Register, seit: number): Zeile[] {
 
 const GILT = `e.art = 'entscheidung' AND e.daten IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ereignis x WHERE x.art = 'entscheidung' AND x.daten IS NOT NULL AND json_extract(x.daten, '$.ersetzt') = e.nr)`;
 const wann = (t: unknown) => new Date(Number(t)).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
-const worte = (t: string): Set<string> => new Set(t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= regelZahl("lernen_wort_ab_zeichen")));
 
 export function geltendeEintraege(db: Register, wer: string, grenze: number): Zeile[] {
   return alle(db, `SELECT * FROM ereignis e WHERE ${GILT} AND json_extract(e.daten, '$.art') IN ('entscheidung', 'vorliebe', 'korrektur', 'regel') AND e.wer IN (?, 'alle')
     AND NOT EXISTS (SELECT 1 FROM frage g WHERE g.id = e.frage_id AND g.zustand IN ('offen')) ORDER BY e.nr DESC LIMIT ?`, wer, grenze);
-}
-
-export function widerspricht(db: Register, text: string): Zeile | undefined {
-  const neu = worte(text);
-  return alle(db, `SELECT e.nr, e.zeit, e.satz, f.text FROM ereignis e, json_each(e.daten, '$.bezug') j JOIN frage f ON j.value = 'frage:' || f.id WHERE ${GILT} AND f.zustand IN ('zurueckgezogen')`)
-    .find((z) => { const alt = worte(String(z.text)), n = [...neu].filter((w) => alt.has(w)).length; return n > 0 && n * 100 >= regelZahl("sperre_gleich_prozent") * Math.min(neu.size, alt.size); });
 }
 
 export function wasGilt(db: Register, wer: string): string {

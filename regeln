@@ -76,7 +76,6 @@ kontext_eltern_zeichen 300
 kontext_befunde 5
 kontext_gilt 8
 kontext_offene 12
-sperre_gleich_prozent 60
 befund_antwort_zeichen 2000
 titel_zeichen 60
 anzeigen_max_je_projekt 4
@@ -95,9 +94,6 @@ preis_ein_cent_je_mio_tokens 300 zu_messen
 preis_aus_cent_je_mio_tokens 1500 zu_messen
 woche_tage 7
 bausystem engineer
-wiederholung_worte hab_ich_schon_gesagt,wie_oft_noch,schon_mal_gesagt,habe_ich_doch_gesagt
-lernen_aehnliche 5
-lernen_wort_ab_zeichen 4
 vorschlag_mindestquote_prozent 25 zu_messen
 vorschlag_quote_ab_tage 14
 sensor_sicherheit_prozent 80 vorschlag app
@@ -259,3 +255,7 @@ bahnen_mac_max 8
 bahnen_mac_min 10
 bahnen_mac_ordner /home/ubuntu/Developer/openclaw-mac/cloud
 bahnen_alt_tage 2
+nachlese_zeichen 2000
+nachlese_min_zeichen 12
+nachlese_max 3
+nachlese_zeit_s 90

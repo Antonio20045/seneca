@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { SQLInputValue } from "node:sqlite";
 import { lebensbereich, letzteUhrzeit, inMs, naechsteUhrzeit, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
-import { hole, kinder, offeneFrage, revision, uhr, widerspricht, zurueckgenommen, type Tabelle, type Zeile } from "./lesen.ts";
+import { hole, kinder, offeneFrage, revision, uhr, zurueckgenommen, type Tabelle, type Zeile } from "./lesen.ts";
 import type { Register } from "./schema.ts";
 import { NEBENWIRKUNGEN, NEU, PFLICHT_BEI, UEBERGAENGE } from "./uebergaenge.ts";
 
@@ -195,8 +195,6 @@ export function entscheidungFesthalten(db: Register, e: Eintrag): number {
 
 export function frageStellen(db: Register, { kurz, zeit_fuer, mehr, ...f }: NeueFrage): string {
   return schritt(db, () => {
-    const gegen = widerspricht(db, f.text);
-    if (gegen) throw new Error(`Das hat Antonio schon entschieden („${String(gegen.satz).slice(0, regelZahl("titel_zeichen"))}“, ${new Date(Number(gegen.zeit)).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}) und die Frage dazu zurückgenommen. Stell sie nicht noch einmal, auch nicht an einem anderen Auftrag.`);
     const fehlt = (["text", "was_passiert_ist", "wenn_nichts", "empfehlung", "art"] as const).filter((k) => !f[k]);
     if (fehlt.length || !f.optionen.length || f.optionen.some((o) => !o.folge)) throw new Error(`Frage unvollständig: ${[...fehlt, "optionen mit folge"].join(", ")}`);
     regel("frage", NEU, "offen");
@@ -418,7 +416,6 @@ export function korrekturZuruecknehmen(db: Register, nr: number): string {
     if (zurueckgenommen(db, nr)) return "abgelehnt:schon_zurueckgenommen";
     const k = JSON.parse(String(e.daten));
     const sperre = k.ort === "sperre" ? hole(db, "auftrag", String(k.nachher)) : undefined;
-    if (k.ort === "profil" || k.ort === "fakt") wertSetzen(db, String(k.schluessel), k.vorher ?? "", "lernen");
     if (sperre && !["erledigt", "verworfen"].includes(String(sperre.zustand))) uebergang(db, "auftrag", String(sperre.id), "verworfen", "korrektur zurückgenommen");
     const umkehr = k.ort === "skill" ? `Skill „${k.ziel}“ zurückdrehen: „${k.nachher}“ wieder durch „${k.vorher}“ ersetzen.`
       : sperre?.zustand === "erledigt" ? `Sperre „${k.kern}“ aus dem Ausgang wieder entfernen, mit Prüffall.` : undefined;

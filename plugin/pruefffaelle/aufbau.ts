@@ -54,6 +54,7 @@ export function ladePlugin(ordner = mkdtempSync(join(tmpdir(), "seneca-plugin-")
   const vorWerkzeug: Haken[] = [];
   const methoden = new Map<string, (o: { params: Record<string, unknown> }) => unknown>();
   const starts: { sessionKey: string; message: string; model: string; werkzeuge: string[] }[] = [];
+  const llm = { aufrufe: [] as { model: string; messages: { content: string }[] }[], antworten: [] as string[] };
   const api = {
     rootDir: new URL("..", import.meta.url).pathname,
     pluginConfig: { ordner, ...mehr },
@@ -62,13 +63,13 @@ export function ladePlugin(ordner = mkdtempSync(join(tmpdir(), "seneca-plugin-")
     registerGatewayMethod: (name: string, h: (o: { params: Record<string, unknown> }) => unknown) => methoden.set(name, h),
     registerService: () => undefined,
     registerHttpRoute: () => undefined,
-    runtime: { subagent: { run: async (p: { sessionKey: string; message: string; model: string; werkzeuge: string[] }) => (starts.push(p), { runId: `run-${starts.length}` }) } },
+    runtime: { llm: { complete: async (p: { model: string; messages: { content: string }[] }) => (llm.aufrufe.push(p), { text: llm.antworten.shift() ?? "0" }) }, subagent: { run: async (p: { sessionKey: string; message: string; model: string; werkzeuge: string[] }) => (starts.push(p), { runId: `run-${starts.length}` }) } },
   };
   plugin.register(api as unknown as Parameters<typeof plugin.register>[0]);
   const db = oeffne(join(ordner, "register.sqlite"));
   const starte = (p: { sessionKey: string; message: string; model: string; idempotencyKey: string; werkzeuge: string[] }) => api.runtime.subagent.run(p);
   return {
-    db, starts, starte, ordner,
+    db, starts, starte, ordner, llm,
     aufruf: (sitzung: string, toolName: string, params: Record<string, unknown>, toolCallId = `t-${Math.random()}`, agentId = "produkt") =>
       vorWerkzeug.map((h) => h({ toolName, params, toolCallId }, { sessionKey: sitzung, toolName, agentId })).find(Boolean) as { block: true; blockReason: string } | undefined,
     nachAufruf: (toolCallId: string) => haken.get("after_tool_call")?.({ toolName: "x", params: {}, toolCallId }, {}),

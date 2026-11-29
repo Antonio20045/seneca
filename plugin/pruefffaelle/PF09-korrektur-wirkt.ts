@@ -6,32 +6,15 @@ import { test } from "node:test";
 import { faelligeAuftraegeJob } from "../src/arbeitsdienst/jobs.ts";
 import { rundgangVorbereiten } from "../src/arbeitsdienst/rundgang.ts";
 import { anlaesseJob } from "../src/lernen/anlass.ts";
-import { auftraege, ereignisse, fragen, hole, laeufe, wert } from "../src/register/lesen.ts";
-import { anzeigeSetzen, eintragSetzen, uebergang } from "../src/register/schreiben.ts";
+import { auftraege, fragen, hole, laeufe } from "../src/register/lesen.ts";
+import { anzeigeSetzen, eintragSetzen } from "../src/register/schreiben.ts";
 import { auftragVonAntonio, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
 
 const S = "agent:seneca:main";
 
-test("PF09 Korrektur ändert genau eine Stelle, ist zurücknehmbar, Wiederholung wird gezählt, Skill steht im Start-Kontext", async () => {
+test("PF09 Skill steht im Start-Kontext des Laufs", async () => {
   const p = ladePlugin();
   um("10:00");
-  const zaehle = () => ereignisse(p.db, { grenze: -1 }).filter((e) => ["wert.gesetzt", "auftrag.angelegt"].includes(String(e.art))).length;
-  p.nachricht(S, "m1", "Schick Links immer mit, bitte immer mit Link");
-  const vorher = zaehle();
-  const r = await p.werkzeug("seneca_lernen", S, "seneca", { nachricht_kennung: "m1", wortlaut: "immer mit Link", ort: "profil", ziel: "Links in Antworten", kern: "immer mit Link", aenderung: { schluessel: "profil:links", wert: "immer" } });
-  assert.match(r.zeile, /^Gelernt: /);
-  assert.equal(zaehle() - vorher, 1);
-  assert.equal(wert(p.db, "profil:links")?.wert, "immer");
-  p.methode("seneca.handeln", { kennung: "z1", geraet: "iphone", art: "lernen.zuruecknehmen", ziel: String(r.korrektur_nr) });
-  assert.equal(wert(p.db, "profil:links")?.wert, "");
-  p.nachricht(S, "m2", "Keine Mails an Kunden nach 20 Uhr");
-  const vorSperre = auftraege(p.db, ["bereit"]).length;
-  await p.werkzeug("seneca_lernen", S, "seneca", { nachricht_kennung: "m2", wortlaut: "Keine Mails an Kunden nach 20 Uhr", ort: "sperre", ziel: "Ausgang Mail", kern: "keine Kundenmail nach 20 Uhr", aenderung: {} });
-  assert.equal(auftraege(p.db, ["bereit"]).length - vorSperre, 1);
-  p.nachricht(S, "m3", "Wie oft noch: immer mit Link");
-  const w = await p.werkzeug("seneca_lernen", S, "seneca", { nachricht_kennung: "m3", wortlaut: "Wie oft noch: immer mit Link", ort: "skill", ziel: "mail_an_kunden", kern: "immer mit Link", aenderung: { skill: "mail_an_kunden", alt: "Schritt 3: kurz.", neu: "Schritt 3: kurz, immer mit Link." } });
-  assert.equal(Number(w.wiederholungen_woche), 1);
-  assert.ok(auftraege(p.db, ["bereit"]).some((a) => String(a.titel).startsWith("Wiederholung untersuchen")));
   const zustand = mkdtempSync(join(tmpdir(), "seneca-zustand-")), werkstatt = join(zustand, "agents", "produkt", "agent", "workshop-skills", "mail-an-kunden");
   mkdirSync(werkstatt, { recursive: true });
   writeFileSync(join(werkstatt, "SKILL.md"), "Schritt 3: kurz, immer mit Link.");
@@ -43,7 +26,7 @@ test("PF09 Korrektur ändert genau eine Stelle, ist zurücknehmbar, Wiederholung
   assert.ok(p.kontext(String(laeufe(p.db, a)[0].sitzung))?.includes("Schritt 3: kurz, immer mit Link."));
 });
 
-test("PF09 Satz beim Nachbessern wird gelernt; ähnliche zuerst; Skill höchstens eine Zeile mehr; Zurücknehmen einmal, auch nach gebauter Sperre", async () => {
+test("PF09 Satz beim Nachbessern steht im Kontext des nächsten Laufs", async () => {
   const p = ladePlugin();
   um("10:00");
   nurWach(p.db, "produkt");
@@ -58,25 +41,6 @@ test("PF09 Satz beim Nachbessern wird gelernt; ähnliche zuerst; Skill höchsten
   await faelligeAuftraegeJob(p.db, p.starte);
   const sitzung = String(laeufe(p.db, a).at(-1)?.sitzung);
   assert.match(String(p.kontext(sitzung)), /Kennung nb1\): „Bitte immer mit Quellenangabe“/);
-  const lerne = (k: object) => p.werkzeug("seneca_lernen", sitzung, "produkt", { nachricht_kennung: "nb1", wortlaut: "immer mit Quellenangabe", ziel: "recherchieren", ...k });
-  assert.match(String((await lerne({ ort: "skill", kern: "Quellen nennen", aenderung: { alt: "Schritt 2: suchen.", neu: "Schritt 2: suchen.\nZeile 1\nZeile 2" } })).fehler), /höchstens um eine Zeile/);
-  const r = await lerne({ ort: "skill", kern: "Quellen nennen", aenderung: { alt: "Schritt 2: suchen.", neu: "Schritt 2: suchen, jede Zahl mit Quelle." } });
-  assert.match(String(r.zeile), /^Gelernt: Skill „recherchieren“/);
-  p.nachricht(S, "m9", "Bei Recherchen nenn immer die Quellen dazu");
-  const zweite = await p.werkzeug("seneca_lernen", S, "seneca", { nachricht_kennung: "m9", wortlaut: "nenn immer die Quellen", ort: "profil", ziel: "Quellen in Recherchen", kern: "Quellen nennen", aenderung: { schluessel: "profil:quellen", wert: "immer" } });
-  assert.deepEqual(zweite.aehnliche, [`${r.korrektur_nr}: Quellen nennen`]);
-  const stand = () => (p.methode("seneca.stand", { geraet: "mac" }) as { gelernt: { nr: number }[] }).gelernt.map((g) => g.nr);
-  assert.deepEqual(stand(), [Number(zweite.korrektur_nr), Number(r.korrektur_nr)]);
-  const zurueck = (k: string, nr: unknown) => (p.methode("seneca.handeln", { kennung: k, geraet: "iphone", art: "lernen.zuruecknehmen", ziel: String(nr) }) as { ergebnis: string }).ergebnis;
-  assert.equal(zurueck("z1", zweite.korrektur_nr), "angenommen");
-  assert.equal(zurueck("z2", zweite.korrektur_nr), "abgelehnt:schon_zurueckgenommen");
-  assert.deepEqual(stand(), [Number(r.korrektur_nr)]);
-  p.nachricht(S, "m10", "Nie Anrufe vor 9 Uhr");
-  const sperre = await p.werkzeug("seneca_lernen", S, "seneca", { nachricht_kennung: "m10", wortlaut: "Nie Anrufe vor 9 Uhr", ort: "sperre", ziel: "Ausgang Anruf", kern: "kein Anruf vor 9", aenderung: {} });
-  const bau = auftraege(p.db, ["bereit"]).find((x) => String(x.titel).startsWith("Sperre im Ausgang"));
-  uebergang(p.db, "auftrag", String(bau?.id), "verworfen", "test");
-  assert.equal(zurueck("z3", sperre.korrektur_nr), "angenommen");
-  assert.ok(auftraege(p.db, ["bereit"]).every((x) => !String(x.titel).startsWith("Sperre „kein Anruf")));
 });
 
 test("PF09 Statistik von selbst: zweite Standfrage, neue Datenart und neues Projekt werden ein Auftrag; ungesehen wird grau, Ansehen macht sie wieder aktiv", async () => {

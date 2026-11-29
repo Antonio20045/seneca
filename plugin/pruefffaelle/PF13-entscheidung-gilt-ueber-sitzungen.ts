@@ -1,31 +1,58 @@
 import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { faelligeAuftraegeJob } from "../src/arbeitsdienst/jobs.ts";
 import { fragen, geltendeEintraege, hole } from "../src/register/lesen.ts";
-import { entscheidungFesthalten } from "../src/register/schreiben.ts";
-import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
+import { wertSetzen } from "../src/register/schreiben.ts";
+import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
 
-test("PF13 Entscheidung in Sitzung 1 gilt Stunden später in neuer Sitzung: Fragen weg, keine Wiederkehr, auch im Arbeitslauf", async () => {
+const warte = () => new Promise((fertig) => setTimeout(fertig, 30));
+
+test("PF13 Antonio entscheidet im Gespräch: Eintrag ohne Werkzeugaufruf, Fragen zurück, Paket hält, gilt Stunden später in neuer Sitzung", async () => {
+  const ketten = mkdtempSync(join(tmpdir(), "ketten-")), zurueck = regelnMit({ bahnen_ordner: ketten });
+  for (const n of ["6138", "6454"]) mkdirSync(join(ketten, `paket-${n}`));
   const p = ladePlugin();
   um("12:40");
   nurWach(p.db, "produkt");
+  wertSetzen(p.db, "bahnen:stand", JSON.stringify({ bahnen: ["6138", "6454"].map((issue) => ({ issue, titel: "Brücke", zustand: "halt" })) }), "test");
   const a = auftragVonAntonio(p.db, "Server- und Repo-Umbau zu Ende bringen"), b = auftragVonAntonio(p.db, "Anrufbeginn klingt richtig"), c = auftragVonAntonio(p.db, "Wartezeit nach eigener Empfehlung");
   const f = jaNeinFrage(p.db, a, "Darf eine Datenbank-Änderung für die Anruf-Kopie auf den Live-Server?"), g = jaNeinFrage(p.db, b, "Wenn ein Kunde entfernt wird: Soll ein gerade laufender Anruf trotzdem weiterlaufen?");
-  const nr = entscheidungFesthalten(p.db, { wer: "produkt", geraet: "gespraech", kennung: "m-1240", wortlaut: "Wieso bauen wir Brücken? Direkt die richtige Architektur.", bezug: [`frage:${f}`, `frage:${g}`, "paket:6138", "paket:6454"] });
+  const s1 = "agent:produkt:sitzung-s1", wort = "Wieso bauen wir Brücken? Direkt die richtige Architektur.";
+  const sage = async (sitzung: string, kennung: string, text: string, modellAntwort?: string) => {
+    p.nachricht(sitzung, kennung, text);
+    if (modellAntwort) p.llm.antworten.push(modellAntwort);
+    p.haken("agent_end", { messages: [{ role: "assistant", content: "Ich habe die zwei Brücken-Pakete gestoppt." }], success: true }, { sessionKey: sitzung });
+    await warte();
+  };
+  await sage(s1, "m-1240", "brauchst du was von mir?");
+  assert.equal(p.llm.aufrufe.length, 0, "eine bloße Frage ruft das Modell nicht");
+  await sage(s1, "m-1241", wort, JSON.stringify({ eintraege: [{ art: "entscheidung", wortlaut: wort, kern: "Keine Brücken-Pakete.", bezug: [`frage:${f}`, `frage:${g}`, "paket:6138", "paket:6454", "paket:9999"] }] }));
+  const [eintrag] = geltendeEintraege(p.db, "produkt", 5), nr = Number(eintrag.nr);
+  assert.equal(p.llm.aufrufe.length, 1);
+  assert.match(p.llm.aufrufe[0].model, /haiku/);
   for (const x of [f, g]) assert.match(String(hole(p.db, "frage", x).grund), new RegExp(`Antonio um 12:40 entschieden.*Brücken.*Eintrag ${nr}`));
   assert.deepEqual(fragen(p.db, "offen"), []);
+  assert.deepEqual(["6138", "6454"].map((n) => existsSync(join(ketten, `paket-${n}`, "halt-bis.txt"))), [true, true]);
+  await sage(s1, "m-1241", wort);
+  p.haken("agent_end", { messages: [], success: true }, { sessionKey: s1 });
+  await warte();
+  assert.equal(p.llm.aufrufe.length, 1, "derselbe Gesprächszug wird nur einmal gelesen");
+  await sage(s1, "m-1242", wort, JSON.stringify({ eintraege: [{ art: "entscheidung", wortlaut: wort, kern: "Keine Brücken-Pakete." }] }));
+  assert.equal(geltendeEintraege(p.db, "produkt", 5).length, 1, "dieselbe Entscheidung steht nicht zweimal da");
   spaeter(180 * 60000);
   const s2 = "agent:produkt:sitzung-s2";
   p.nachricht(s2, "m-1540", "brauchst du was von mir?");
   const k = p.kontext(s2) ?? "";
   assert.match(k, /Was gilt[\s\S]*„Wieso bauen wir Brücken\?[\s\S]*Betrifft: Paket 6138, Paket 6454\. Deswegen erledigt: Frage am Auftrag „Server- und Repo-Umbau zu Ende bringen“; Frage am Auftrag „Anrufbeginn klingt richtig“ zurückgezogen\./);
   assert.match(k, /Deine offenen Fragen an Antonio[^\n]*\nKeine\./);
-  assert.doesNotMatch(k, /Kunde entfernt|Datenbank-Änderung/);
-  const stellen = (auftrag: string, text: string) => p.werkzeug("seneca_frage", s2, "produkt", { art: "stellen", auftrag_id: auftrag, text, was_passiert_ist: "Kontext", wenn_nichts: "Es wartet.", empfehlung: "Ja", optionen: [{ wert: "ja", text: "Ja", folge: "Weiter." }, { wert: "nein", text: "Nein", folge: "Stopp." }] });
-  assert.match(String((await stellen(c, "Soll ein gerade laufender Anruf weiterlaufen, wenn ein Kunde entfernt wird?")).fehler), /schon entschieden.*Brücken.*nicht noch einmal/);
-  assert.ok(!(await stellen(c, "Darfst du die Wartezeit auf zwei Sekunden stellen?")).fehler);
+  assert.doesNotMatch(k, /Kunde entfernt|Datenbank-Änderung|9999/);
+  const stellen = (auftrag: string, text: string, urteil: string) => (p.llm.antworten.push(urteil), p.werkzeug("seneca_frage", s2, "produkt", { art: "stellen", auftrag_id: auftrag, text, was_passiert_ist: "Kontext", wenn_nichts: "Es wartet.", empfehlung: "Ja", optionen: [{ wert: "ja", text: "Ja", folge: "Weiter." }, { wert: "nein", text: "Nein", folge: "Stopp." }] }));
+  assert.match(String((await stellen(c, "Soll ein gerade laufender Anruf weiterlaufen, wenn ein Kunde entfernt wird?", String(nr))).fehler), /schon entschieden.*Brücken.*nicht noch einmal/);
+  assert.ok(!(await stellen(c, "Darfst du die Wartezeit auf zwei Sekunden stellen?", "0")).fehler);
   await faelligeAuftraegeJob(p.db, p.starte);
   assert.match(p.kontext(p.starts[0].sessionKey) ?? "", /Was gilt[\s\S]*Brücken/);
-  assert.deepEqual(geltendeEintraege(p.db, "produkt", 5).map((e) => Number(e.nr)), [nr]);
   assert.equal(geltendeEintraege(p.db, "engineer", 5).length, 0);
+  zurueck();
 });
