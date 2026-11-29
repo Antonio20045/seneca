@@ -63,6 +63,17 @@ test("PF06 Rundgang findet Feststeckendes, fasst nach, schlägt Regeln vor und l
   const eigen = await p.werkzeug("seneca_auftrag", sitzung, "seneca", { art: "eigener", wortlaut: "Statusfragen zählen", ziel: "Anzeige zeigt Statusfragen je Woche", abnahme: "Anzeige gesetzt" });
   assert.equal(hole(p.db, "auftrag", eigen.auftrag_id).quelle, "eigene_idee");
   assert.equal(hole(p.db, "auftrag", eigen.auftrag_id).zustand, "bereit");
+  const gespraech = "agent:produkt:hermes-befunde-1129", ihrer = auftragVonAntonio(p.db, "Staging prüfen"), tun = (art: string, mehr: object, agent = "produkt") => p.werkzeug("seneca_auftrag", gespraech, agent, { art, ...mehr });
+  const mein = String((await tun("eigener", { wortlaut: "Zeit je Pfad messen", ziel: "Messung liegt vor", abnahme: "Zahlen im Bericht" })).auftrag_id);
+  assert.deepEqual([hole(p.db, "auftrag", mein).verantwortlich, hole(p.db, "auftrag", mein).zustand], ["produkt", "bereit"]);
+  await tun("aendern", { auftrag_id: mein, zustand: "wartet", wartet_auf: "Messwerte vom Server", folge: "Ohne Werte keine Messung.", nachfass_um: uhr.jetzt() + 3600000 });
+  assert.deepEqual([hole(p.db, "auftrag", mein).zustand, hole(p.db, "auftrag", mein).wartet_auf], ["wartet", "Messwerte vom Server"]);
+  await tun("aendern", { auftrag_id: mein, zustand: "wartet", wartet_auf: "Messwerte von heute", folge: "Ohne Werte keine Messung.", nachfass_um: uhr.jetzt() + 3600000 });
+  assert.equal(hole(p.db, "auftrag", mein).wartet_auf, "Messwerte von heute");
+  assert.match(String((await tun("aendern", { auftrag_id: mein, zustand: "wartet", wartet_auf: "Auftrag 0mwzi3exd83233c9b", folge: "x", nachfass_um: uhr.jetzt() + 1000 })).fehler), /interne Nummer/);
+  assert.equal((await tun("erledigt", { auftrag_id: mein })).satz, "Auftrag ist jetzt erledigt.");
+  for (const fehler of [await tun("verwerfen", { auftrag_id: ihrer }), await tun("erledigt", { auftrag_id: ihrer }), await tun("aendern", { auftrag_id: ihrer, zustand: "verworfen" }), await tun("aendern", { auftrag_id: ihrer, zustand: "geparkt" }, "engineer")]) assert.match(String(fehler.fehler), /nur der Auftraggeber|Verantwortliche/);
+  assert.equal((await tun("aendern", { auftrag_id: ihrer, zustand: "geparkt" })).satz, "Auftrag ist jetzt geparkt.");
   const frage = await p.werkzeug("seneca_frage", sitzung, "seneca", { art: "stellen", text: "Prüfläufe rot, Zahlung prüfen?", was_passiert_ist: "30 von 30 rot", wenn_nichts: "Nichts wird gemergt", empfehlung: "Abrechnung prüfen", optionen: [{ wert: "ja", text: "Ich prüfe", folge: "Ich starte neu" }, { wert: "nein", text: "Lass", folge: "Ich lasse es" }] });
   const befundAuftrag = hole(p.db, "auftrag", String(hole(p.db, "frage", String(frage.frage_id)).auftrag_id));
   assert.deepEqual([befundAuftrag.quelle, befundAuftrag.zustand, befundAuftrag.wartet_auf], ["eigene_idee", "wartet", `frage:${frage.frage_id}`]);

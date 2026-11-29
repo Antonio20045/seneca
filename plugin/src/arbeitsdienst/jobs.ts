@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, rmdirSync, rmSync, statfsSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync, statfsSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { aktiveLaeufe, auftraege, ereignisse, faelligeAuftraege, faelligeWirkungen, fragen, hole, naechsteFaelligkeit, termineAm, todos, uhr, vorschlagDaten, wert, werte, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
@@ -29,8 +29,8 @@ export function wahrheitPruefen(db: Register, jetzt: number): void {
   }
 }
 
-export async function faelligeAuftraegeJob(db: Register, starte: Starter): Promise<number | undefined> {
-  const jetzt = uhr.jetzt();
+export async function faelligeAuftraegeJob(db: Register, starte: Starter, sperre = ""): Promise<number | undefined> {
+  const jetzt = uhr.jetzt(), gesperrt = !!sperre && existsSync(sperre) && Number(readFileSync(sperre, "utf8")) > jetzt;
   wahrheitPruefen(db, jetzt);
   for (const f of fragen(db, "offen").filter((f) => f.von === "arbeitsdienst:kostenrahmen")) {
     uebergang(db, "frage", String(f.id), "zurueckgezogen", "kosten_ohne_grenze", { grund: "Kosten halten keinen Auftrag mehr an." });
@@ -38,11 +38,11 @@ export async function faelligeAuftraegeJob(db: Register, starte: Starter): Promi
   }
   for (const a of faelligeAuftraege(db, jetzt)) {
     const id = String(a.id);
-    if (a.zustand === "bereit") await starteOderBefund(db, a, starte);
+    if (a.zustand === "bereit") { if (!gesperrt) await starteOderBefund(db, a, starte); }
     else if (a.zustand === "wartet") uebergang(db, "auftrag", id, "bereit", Number(a.naechster_anlass) <= jetzt ? "nachfassen" : "kind_haengt", { naechster_anlass: jetzt });
     else auftragSetzen(db, id, { naechster_anlass: regelUhrzeitNach("fenster", jetzt) }, "Abnahme rutscht ins nächste Fenster.");
   }
-  return naechsteFaelligkeit(db);
+  return gesperrt ? jetzt + regelMs("takt_s") : naechsteFaelligkeit(db);
 }
 
 function wirkung(db: Register, f: Zeile, a: Zeile, jetzt: number): void {

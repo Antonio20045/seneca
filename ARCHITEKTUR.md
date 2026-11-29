@@ -71,7 +71,7 @@ To-do: offen · erledigt · geloescht. Die erlaubten Übergänge, Pflichtfelder 
 | 15, 16 | Wecken; „ruht“ prüfen (einzige Prüfstelle). Ein Start, der scheitert, fragt nie Antonio: neuer Versuch mit wachsendem Abstand (höchstens stündlich), nach dem dritten gleichen Fehler genau ein Auftrag an Engineering mit der Fehlermeldung | `arbeitsdienst/lauf.ts` · `starteLauf()` |
 | 17 | Hintergrundjobs mit wachsendem Abstand bei Fehlern | `arbeitsdienst/takt.ts` |
 | 18 | Rundgang, Morgenbericht, Rückblick, Briefing | Daueraufträge, geweckt von `faellige_auftraege` |
-| 18a | Rundgang: Feststeckendes, Team, Eingänge, Signale und Ziele im Kontext; Anzeigen grau; Regel-Vorschläge aus Mustern (dreimal Ja zum selben Kontakt, dreimal vertagt, Anzeige ungesehen); Folgezug (`seneca_auftrag` art `nachfassen`) und eigener Auftrag (art `eigener`) nur im Rundgang | `arbeitsdienst/rundgang.ts` |
+| 18a | Rundgang: Feststeckendes, Team, Eingänge, Signale und Ziele im Kontext; Anzeigen grau; Regel-Vorschläge aus Mustern (dreimal Ja zum selben Kontakt, dreimal vertagt, Anzeige ungesehen); Folgezug (`seneca_auftrag` art `nachfassen`) nur im Rundgang; eigene Liste pflegt jeder Mitarbeiter in jeder Sitzung (Gespräch oder Lauf): eigener Auftrag anlegen (art `eigener`), Zustand und Grund eigener Aufträge ändern (art `aendern`), selbst vergebene Aufträge abschließen oder verwerfen (art `erledigt`, `verwerfen`); Aufträge von Antonio setzt nur er | `arbeitsdienst/rundgang.ts` |
 | 19 | Kontext für den Lauf und für jedes Gespräch ohne Lauf: Block „Was gilt“ (geltende Entscheidungen, offene Fragen und Aufträge des Mitarbeiters) | `arbeitsdienst/lauf.ts` · Hook `before_prompt_build`, `register/lesen.ts` · `wasGilt` |
 | 20 | Lauf-Ende: Fortschreibung erzwingen | `arbeitsdienst/lauf.ts` · Hooks `agent_end` (ohne Fortschreibung: Befund `ohne_stand`) und `run_stopped` (Stopp von außen: Lauf abgebrochen, Auftrag geparkt) · Job `laeufe_pruefen` bricht Läufe verworfener oder geparkter Aufträge über `chat.abort` ab |
 | 21 | Mandat lesen, frisch bei jedem Lauf | `team.ts` |
@@ -118,7 +118,7 @@ To-do: offen · erledigt · geloescht. Die erlaubten Übergänge, Pflichtfelder 
 | 80 | Gespräch neu beginnen (Handlung `gespraech.neu`; das Admin-Recht hat nur der Server) | `zugang/handeln.ts` → `arbeitsdienst/jobs.ts` · Job `gespraeche` |
 | 60 | Vorschlag → ein Tipp → Auftrag, To-do, Wert oder Parken (ein Weg für alle Quellen, Herkunft je Vorschlag) | `register/schreiben.ts` · `vorschlagAnlegen`; Wirkung nach Ja: `arbeitsdienst/jobs.ts` · Job `faellige_wirkungen` |
 | 60a | Vorschläge einer Quelle mit wenig Ja kommen nur noch ins Fenster; Vorschlag mit Frist verfällt | `pforte/zustellen.ts` |
-| 67 | Plugin ausliefern | offen (`ausliefern.yml` nach dem Update auf 11.10) |
+| 67 | Plugin ausliefern und Gateway neu starten (`ART=gateway`): `plugin/ausliefern.sh` setzt die Startsperre (Datei `startsperre` mit Ablaufzeit, höchstens Wartezeit plus Neuladen; der Arbeitsdienst startet dann nichts Neues), wartet, bis laufende Arbeit zu Ende ist, lädt neu und hebt die Sperre auch bei Abbruch wieder auf (`trap`) | `arbeitsdienst/jobs.ts` · `faelligeAuftraegeJob` |
 | 71 | Mitarbeiter anlegen | PR legt `team/<name>/` an; Agent anlegen: offen |
 | 72 | Doku | `README.md`, `ARCHITEKTUR.md` |
 
