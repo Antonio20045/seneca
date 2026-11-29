@@ -643,7 +643,7 @@ struct SnFrageAnhang: View {
         let o = optionen
         let kurz = o.count <= 1
         let empfohlen = frage.empfehlung ?? o.first?.wert
-        let titel = frage.kurz ?? GL.ersterSatz(frage.text)
+        let titel = GL.ersterSatz(frage.text)
         Text(klar: titel).font(Schrift.serif(22)).lineHeight(.exact(points: 26)).foregroundStyle(Color.white)
             .lineLimit(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         if let w = frage.kontext?.worum ?? (frage.text.count > titel.count + 2 ? String(frage.text.dropFirst(titel.count)).trimmingCharacters(in: .whitespaces) : nil), !w.isEmpty, w != titel {
@@ -688,7 +688,7 @@ struct SnFrageAnhang: View {
     private func quittung(_ text: String, _ um: Double?) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(TafelFarbe.gruen)
-            Text(klar: GL.ohneNummern(frage.kurz ?? GL.ersterSatz(frage.text))).lineLimit(1).foregroundStyle(TafelFarbe.leise)
+            Text(klar: GL.ohneNummern(GL.ersterSatz(frage.text))).lineLimit(1).foregroundStyle(TafelFarbe.leise)
             Text("· " + text + (um.map { " · " + Formate.hhmm($0) } ?? "")).foregroundStyle(TafelFarbe.zweit).fixedSize()
             if ruecknahme {
                 Button("Zurücknehmen") { gewaehlt = nil; ruecknahme = false; tun.zuruecknehmen(frage.id) }

@@ -78,9 +78,10 @@ struct SnStatistikTafel: View {
                         .font(Schrift.grotesk(14)).foregroundStyle(TafelFarbe.leise).padding(.top, 56)
                 }
             }
-            .padding(.horizontal, 96).padding(.top, 90).padding(.bottom, 140)
+            .padding(.horizontal, 96).padding(.top, 104).padding(.bottom, 140)
         }
         .scrollIndicators(.never)
+        .snRandAus()
     }
 
     private var umschalter: some View {

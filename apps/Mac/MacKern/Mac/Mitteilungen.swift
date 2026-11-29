@@ -28,7 +28,7 @@ final class MitteilungsWaechter {
         if let s = stand {
             out[.entscheidung] = s.alleFragen.map {
                 Mitteilung(id: "entscheidung:\($0.id)", art: .entscheidung, titel: $0.mitteilung?.titel ?? "Braucht dich",
-                           text: Menschlich.kuerzen($0.mitteilung?.text ?? $0.text, 140), pfad: Route(.entscheidungen).pfad)
+                           text: Menschlich.kuerzen($0.mitteilung?.text ?? $0.text, 140), pfad: Route(.entscheidungen, id: $0.id).pfad)
             }
         }
         if daten.geladen {

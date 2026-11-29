@@ -94,7 +94,7 @@ struct SnBlattInhalt: View {
             Text(SnBlattLogik.weg(b, jetzt).map { "\($0.0) \(zeit($0.1))" }.joined(separator: "  →  ")).font(Schrift.grotesk(13)).lineHeight(.exact(points: 19)).foregroundStyle(TafelFarbe.leise).fixedSize(horizontal: false, vertical: true).padding(.top, 26)
             Spacer(minLength: 24)
             HStack(spacing: 8) {
-                if b.frage != nil { Button("Frage beantworten →", action: zurFrage).buttonStyle(SnTafelKnopf(art: .voll, groesse: 14)).accessibilityIdentifier("blatt-frage") }
+                if b.frage != nil { Button("Frage beantworten →", action: zurFrage).buttonStyle(SnTafelKnopf(art: .voll, groesse: 14)).snProbeOrt("blatt-frage").accessibilityIdentifier("blatt-frage") }
                 if SnBlattLogik.kannAnhalten(b) {
                     Button(gesendet == "anhalten" ? "Wird angehalten …" : "Anhalten") { gesendet = "anhalten"; handle("auftrag.anhalten", b.id) }
                         .buttonStyle(SnTafelKnopf(art: .rand, groesse: 14)).disabled(gesendet != nil).accessibilityIdentifier("blatt-anhalten")
@@ -166,7 +166,7 @@ struct SnBlattHost: View {
             if let b, let s {
                 SnBlattInhalt(b: b, jetzt: s.jetzt, handle: { store.handle($0, ziel: $1) },
                               schreiben: { w in modell.blattId = nil; modell.gegenueber.oeffneChat(key: "agent:\(w):main", agentId: w); modell.gespraechAn = true; modell.gehe(Route(.chat)) },
-                              zurFrage: { modell.blattId = nil; modell.gehe(Route(.entscheidungen)) }, zu: { modell.blattId = nil })
+                              zurFrage: { modell.blattId = nil; modell.gehe(Route(.entscheidungen, id: b.frage)) }, zu: { modell.blattId = nil })
             }
         }
     }
@@ -176,7 +176,7 @@ enum SnBlattBeispiel {
     static func blatt(_ jetzt: Double) -> SenecaStand.Blatt? {
         let t = Int(jetzt)
         let roh = """
-        {"id":"b1","titel":"Hermes: Mail- und SMS-Funktion löschen","ziel":"Mail- und SMS-Funktion sind aus Hermes ganz gelöscht (Code, Schema, Tests), keine Zusammenfassungs-Mail nach Anrufen.","zustand":"wartet","wer":"Produkt","wer_id":"produkt","projekt":"Hermes","erstellt":\(t - 90_000_000),"geaendert":\(t - 60_000_000),"auf_dich":true,"pruefer":true,"stand":"Nachgefasst, nichts Neues. Das Nummern-Paket bei Hermes konnte ich nicht neu lesen, weil mir hier der Link zum Hermes-Repo fehlt.","naechster":"Sobald Antonio antwortet: bei „Jetzt bauen“ baut Engineer den Speicher-Teil auf master, dann Prüfer. Bei „Erst warten“ warten, bis das Nummern-Paket gemergt ist.","wartet":"Antonios Entscheidung zum Speicher-Teil (hängt am Nummern-Paket mit Konflikten)"}
+        {"id":"probe-1","titel":"Beispiel: Probeauftrag zum Ansehen","ziel":"Nur zum Ausprobieren des Blatts, kein echter Auftrag.","zustand":"wartet","wer":"Produkt","wer_id":"produkt","projekt":"Probe","erstellt":\(t - 90_000_000),"geaendert":\(t - 60_000_000),"auf_dich":true,"pruefer":true,"stand":"Beispieltext für den Probelauf.","naechster":"Sobald eine Antwort da ist, geht es weiter.","wartet":"Eine Beispielfrage"}
         """
         return try? JSONDecoder().decode(SenecaStand.Blatt.self, from: Data(roh.utf8))
     }

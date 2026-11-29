@@ -105,7 +105,7 @@ struct SenecaNativApp: App {
             }
             CommandMenu("Seiten") {
                 ForEach(Array(Seite.leiste.enumerated()), id: \.element) { i, s in
-                    Button(s.titel) { modell.gehe(s) }
+                    Button(s.titel) { if s == .chat { if modell.route.seite != .chat { modell.zeigeGespraechSeite() } } else { modell.gehe(s) } }
                         .keyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: .command)
                         .disabled(modell.zustand != .bereit)
                 }
@@ -114,7 +114,7 @@ struct SenecaNativApp: App {
                 Button("Suchen …") { modell.schalteSuche() }
                     .keyboardShortcut("k", modifiers: .command)
                 Button("Modell für diesen Chat wählen …") { modell.oeffneModellwahl() }
-                    .keyboardShortcut("m", modifiers: [.command, .shift])
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
             }
             CommandGroup(replacing: .help) {
                 Button("Tastenkürzel") { modell.hilfeOffen = true }

@@ -17,11 +17,12 @@ struct SnStandZeile: Identifiable, Equatable {
     var ort: String?
     var weg: [String] = []
     var blatt: String?
+    var frage: String?
 }
 
 enum SnStandLogik {
-    static let phasen = ["bau": "baut", "ci": "wird geprüft", "merge": "wird zusammengeführt", "entscheiden": "entscheidet", "wartet-pr": "wartet auf einen anderen PR",
-                         "pruefer": "wird geprüft", "wartet-platz": "wartet auf einen Platz", "fertig": "fertig", "halt": "hält"]
+    static let phasen = ["bau": "baut", "ci": "wird geprüft", "merge": "wird zusammengeführt", "entscheiden": "entscheidet", "wartet-pr": "wartet auf ein anderes Paket",
+                         "pruefer": "wird geprüft", "wartet-platz": "wartet, bis etwas frei ist", "fertig": "fertig", "halt": "hält"]
 
     static func kurz(_ ms: Double?, _ jetzt: Double) -> String {
         guard let ms else { return "" }
@@ -37,7 +38,14 @@ enum SnStandLogik {
         teile.compactMap { t in t.1.map { "\(t.0) \(kurz($0, jetzt))" } ?? (t.0.contains(" ") ? t.0 : nil) }
     }
 
-    static func bahnWort(_ b: SenecaStand.Uebersicht.Bahn) -> String { b.phase == "wartet-pr" ? "wartet auf \(b.auf ?? "einen anderen PR")" : b.phase == "halt" ? "wartet auf den Neustart" : phasen[b.phase] ?? b.phase }
+    static func plaetze(_ p: String) -> String? {
+        let z = p.matches(of: /\d+/).compactMap { Int($0.output) }
+        guard z.count == 5 else { return nil }
+        let baut = z[0] > z[1] ? "baut gerade \(z[0]) Pakete, erlaubt sind \(z[1])" : "baut gerade \(z[0]) Pakete (\(z[1]) gehen gleichzeitig)"
+        return "Hermes \(baut), \(z[2]) warten. Der Mac hilft mit \(z[3]) (bis zu \(z[4]) möglich)."
+    }
+
+    static func bahnWort(_ b: SenecaStand.Uebersicht.Bahn) -> String { b.phase == "wartet-pr" ? "wartet auf \(b.auf ?? "ein anderes Paket")" : b.phase == "halt" ? "wartet auf den Neustart" : phasen[b.phase] ?? b.phase }
 
     static func zeilen(_ s: SenecaStand) -> [SnStandZeile] {
         let team = s.team ?? [], u = s.uebersicht, j = s.jetzt
@@ -45,8 +53,8 @@ enum SnStandLogik {
         let name: (String) -> String = { i in team.first { $0.id == i }?.name ?? i }
         func bl(_ id: String?) -> String? { id.flatMap { i in s.blaetter?.contains { $0.id == i } == true ? i : nil } }
         var z: [SnStandZeile] = s.offeneFragen.map { f in
-            SnStandZeile(id: "f\(f.id)", art: .dich, wer: f.von ?? "Seneca", werId: id(f.von ?? "") ?? Hauptagent.id, titel: f.kurz ?? f.text,
-                         unter: f.kontext?.worum ?? f.grund, seit: f.seit, weg: weg([("gestellt", f.seit)], j))
+            SnStandZeile(id: "f\(f.id)", art: .dich, wer: f.von ?? "Seneca", werId: id(f.von ?? "") ?? Hauptagent.id, titel: f.text,
+                         unter: f.kontext?.worum ?? f.grund, seit: f.seit, weg: weg([("gestellt", f.seit)], j), frage: f.id)
         }
         z += (u?.dich ?? []).map { e in
             SnStandZeile(id: "d\(e.id)", art: .dich, wer: name(e.wer), werId: e.wer, titel: e.titel, unter: e.grund, seit: e.seit, weg: weg([("angelegt", e.erstellt), ("wartet", e.seit)], j), blatt: bl(e.id))
@@ -72,7 +80,7 @@ enum SnStandLogik {
                          weg: weg([("angelegt", e.erstellt)], j), blatt: bl(e.id))
         }
         z += (u?.bahnen ?? []).filter { $0.zustand == "wartet" || ($0.zustand == "laeuft" && $0.phase == "wartet-pr") }.map { b in
-            SnStandZeile(id: "bn\(b.issue)", art: .naechstes, wer: "Hermes", werId: "produkt", titel: b.titel ?? "Paket \(b.issue)", unter: b.zustand == "wartet" ? "wartet auf einen Platz" : bahnWort(b), ort: b.ort, weg: [])
+            SnStandZeile(id: "bn\(b.issue)", art: .naechstes, wer: "Hermes", werId: "produkt", titel: b.titel ?? "Paket \(b.issue)", unter: b.zustand == "wartet" ? "wartet, bis etwas frei ist" : bahnWort(b), ort: b.ort, weg: [])
         }
         z += (s.heute_erledigt ?? []).map { e in
             SnStandZeile(id: "e\(e.id)", art: .fertig, wer: e.wer ?? "", werId: id(e.wer ?? ""), titel: e.titel, seit: e.um, weg: weg([("fertig", e.um)], j), blatt: bl(e.id))
@@ -118,8 +126,10 @@ struct SnZeichen: View {
 
 struct SnStandTafel: View {
     var stand: SenecaStand
+    var zurueckName = "Heute"
+    var blattOffen = false
     var zurueck: () -> Void
-    var antworten: () -> Void
+    var antworten: (String) -> Void
     var schreiben: (String) -> Void
     @State private var offen: String?
     @Environment(\.blattOeffnen) private var blattOeffnen
@@ -129,13 +139,13 @@ struct SnStandTafel: View {
         GeometryReader { g in
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Button(action: zurueck) { Text("← Heute").font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.leise) }
+                    Button(action: zurueck) { Text("← \(zurueckName)").font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.leise) }
                         .buttonStyle(.plain).probe("stand-zurueck").accessibilityIdentifier("stand-zurueck")
                     kopf(z).padding(.top, 36)
                     gruppe(z.filter { $0.art == .dich }.dropFirst().map { $0 }, gross: true).padding(.top, 28)
                     gruppe(z.filter { $0.art == .haelt }, gross: false).padding(.top, 36)
                     gruppe(z.filter { $0.art == .laeuft }, gross: false).padding(.top, 36)
-                    if let p = stand.uebersicht?.plaetze { Text("Hermes: \(p)").font(Schrift.grotesk(14)).foregroundStyle(TafelFarbe.leise).padding(.top, 14) }
+                    if let p = stand.uebersicht?.plaetze.flatMap(SnStandLogik.plaetze) { Text(p).font(Schrift.grotesk(14)).foregroundStyle(TafelFarbe.leise).padding(.top, 14) }
                     HStack(alignment: .top, spacing: 24) {
                         gruppe(z.filter { $0.art == .naechstes }, gross: false, leise: true).frame(maxWidth: .infinity, alignment: .leading)
                         gruppe(z.filter { $0.art == .fertig }, gross: false, leise: true).frame(maxWidth: .infinity, alignment: .leading)
@@ -143,12 +153,14 @@ struct SnStandTafel: View {
                     .padding(.top, 44)
                 }
                 .frame(width: min(960, g.size.width - 48), alignment: .leading)
-                .padding(.top, 56).padding(.bottom, 140)
+                .padding(.top, 104).padding(.bottom, 140)
                 .frame(width: g.size.width)
             }
+            .snRandAus()
         }
         .background(SnTafelGrund(glanz: TafelFarbe.himmel, stufen: [(0.26, 0), (0.11, 0.14), (0, 0.30)]))
         .foregroundStyle(TafelFarbe.text)
+        .background { Button("", action: zurueck).keyboardShortcut(.cancelAction).opacity(0).disabled(blattOffen) }
         .accessibilityIdentifier("seite-stand")
     }
 
@@ -162,7 +174,7 @@ struct SnStandTafel: View {
                 HStack(spacing: 0) {
                     Color.clear.frame(width: 28, height: 1)
                     Text(klar: "\(f.wer) fragt. \(f.unter ?? "")").font(Schrift.grotesk(15)).hoehe(24).foregroundStyle(TafelFarbe.zweit)
-                    if f.id.hasPrefix("f") { Button("Antworten →", action: antworten).buttonStyle(.plain).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.himmel).padding(.leading, 16)
+                    if let fid = f.frage { Button("Antworten →") { antworten(fid) }.buttonStyle(.plain).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.himmel).padding(.leading, 16)
                         .probe("stand-antworten").accessibilityIdentifier("stand-antworten") }
                 }
             }
@@ -200,7 +212,7 @@ struct SnStandTafel: View {
                     Color.clear.frame(width: z.art == .naechstes || z.art == .fertig ? 28 : 140, height: 1)
                     Text(z.weg.joined(separator: "  →  ")).font(Schrift.grotesk(15)).hoehe(22).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 16)
-                    if z.art == .dich && z.id.hasPrefix("f") { Button("Antworten →", action: antworten).buttonStyle(.plain).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.himmel) }
+                    if let fid = z.frage { Button("Antworten →") { antworten(fid) }.buttonStyle(.plain).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.himmel) }
                     else if let w = z.werId {
                         Button("Mit \(stand.team?.first { $0.id == w }?.name ?? w) schreiben") { schreiben(w) }
                             .buttonStyle(.plain).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.himmel)
@@ -220,7 +232,7 @@ struct SnStandEcht: View {
 
     var body: some View {
         if let s = store.stand {
-            SnStandTafel(stand: s, zurueck: { modell.gehe(Route.heute) }, antworten: { modell.gehe(Route(.entscheidungen)) },
+            SnStandTafel(stand: s, zurueckName: modell.zurueckName, blattOffen: modell.blattId != nil, zurueck: { modell.zurueckGehen() }, antworten: { modell.gehe(Route(.entscheidungen, id: $0)) },
                          schreiben: { id in modell.gegenueber.oeffneChat(key: "agent:\(id):main", agentId: id); modell.gespraechAn = true; modell.gehe(Route(.chat)) })
         } else {
             SnHeuteSkelett()

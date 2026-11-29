@@ -86,6 +86,7 @@ struct SnDock: View {
     var offen: Bool
     static let freiraum: CGFloat = 108
     var breiteOffen: CGFloat = 720
+    var vorrang: String?
     var oeffne: () -> Void
     var schliesse: () -> Void
     @ObservedObject var steuerung: SnChatSteuerung
@@ -112,7 +113,7 @@ struct SnDock: View {
 
     private var zu: some View {
         Button(action: oeffne) {
-            SnDockZu(hover: hover) { DockKugel() }
+            SnDockZu(name: vorrang ?? gegenueber.name, hover: hover) { DockKugel() }
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
@@ -123,13 +124,14 @@ struct SnDock: View {
 
 struct SnDockZu<Kugel: View>: View {
     static var breite: CGFloat { 360 }
+    var name = "Seneca"
     var hover = false
     @ViewBuilder var kugel: Kugel
 
     var body: some View {
         HStack(spacing: 12) {
             kugel
-            Text("Schreib Seneca …").font(Schrift.grotesk(16)).foregroundStyle(hover ? Color.white : Farbe.ink3)
+            Text("Schreib \(name) …").lineLimit(1).font(Schrift.grotesk(16)).foregroundStyle(hover ? Color.white : Farbe.ink3)
             Spacer(minLength: 0)
         }
         .padding(.leading, 12).padding(.trailing, 20)

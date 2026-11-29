@@ -27,6 +27,8 @@ enum SnEntscheidenLogik {
 
 struct SnEntscheiden: View {
     var stand: SenecaStand
+    var start: String?
+    var zurueckName = "Heute"
     var zurueck: () -> Void
     var antworte: (String, String, String?) -> Void
     var nimmZurueck: (String) -> Void
@@ -46,11 +48,18 @@ struct SnEntscheiden: View {
     private var jetzt: SenecaStand.Frage? { offen.first { $0.id == aktuell } ?? offen.first }
     private let frist = 5.0
 
+    init(stand: SenecaStand, start: String? = nil, zurueckName: String = "Heute", zurueck: @escaping () -> Void,
+         antworte: @escaping (String, String, String?) -> Void, nimmZurueck: @escaping (String) -> Void) {
+        self.stand = stand; self.start = start; self.zurueckName = zurueckName
+        self.zurueck = zurueck; self.antworte = antworte; self.nimmZurueck = nimmZurueck
+        _aktuell = State(initialValue: start)
+    }
+
     var body: some View {
         GeometryReader { g in
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Button { zurueck() } label: { Text("← Heute").font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.leise) }
+                    Button { zurueck() } label: { Text("← \(zurueckName)").font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.leise) }
                         .buttonStyle(.plain).snProbeOrt("entscheiden-zurueck").accessibilityIdentifier("entscheiden-zurueck")
                     if let q = quittung { quittungsZeile(q).padding(.top, 28) }
                     if let f = jetzt {
@@ -61,9 +70,11 @@ struct SnEntscheiden: View {
                     }
                 }
                 .frame(width: min(780, g.size.width - 64), alignment: .leading)
-                .padding(.top, 56).padding(.bottom, 140)
+                .padding(.top, 104).padding(.bottom, 140)
                 .frame(width: g.size.width)
             }
+            .snRandAus()
+            .id(jetzt?.id)
         }
         .background(SnTafelGrund(glanz: TafelFarbe.himmel, stufen: [(0.22, 0), (0.09, 0.14), (0, 0.30)]))
         .foregroundStyle(TafelFarbe.text)
@@ -71,6 +82,7 @@ struct SnEntscheiden: View {
         .onKeyPress(phases: .down) { taste($0) }
         .onAppear { fokus = .seite }
         .onChange(of: jetzt?.id) { _, _ in mehr = false; eigen = ""; fokus = .seite }
+        .onChange(of: start) { _, neu in if neu != nil { aktuell = neu } }
         #if DEBUG
         .onChange(of: jetzt?.id, initial: true) { _, _ in SnEntscheidenSpur.aktuell = jetzt.map { "\($0.id)|\($0.text)" } ?? "" }
         .onChange(of: mehr, initial: true) { _, m in SnEntscheidenSpur.mehr = m }
@@ -159,16 +171,23 @@ struct SnEntscheiden: View {
 
     private func weitere(_ f: SenecaStand.Frage) -> some View {
         let rest = offen.filter { $0.id != f.id }
-        return VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(rest.prefix(5).enumerated()), id: \.element.id) { i, r in
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(rest.count == 1 ? "Noch 1 Frage" : "Noch \(rest.count) Fragen").font(Schrift.grotesk(13, .medium)).foregroundStyle(TafelFarbe.zweit)
+                .padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .bottom) { Color.white.opacity(0.07).frame(height: 1) }
+                .accessibilityIdentifier("entscheiden-weitere-kopf")
+            ForEach(Array(rest.enumerated()), id: \.element.id) { i, r in
                 Button { aktuell = r.id } label: {
-                    HStack(spacing: 22) {
-                        Text(r.von.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "Seneca").frame(width: 90, alignment: .leading)
-                        Text(klar: GL.ohneNummern(r.kurz ?? GL.ersterSatz(r.text))).lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: 22) {
+                        Text(r.von.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "Seneca").font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.zweit).frame(width: 90, alignment: .leading)
+                        Text(klar: GL.ohneNummern(r.text)).font(Schrift.grotesk(15)).lineHeight(.exact(points: 22)).foregroundStyle(TafelFarbe.text).lineLimit(2)
+                            .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                        Text("›").font(Schrift.grotesk(17)).foregroundStyle(TafelFarbe.leise)
                     }
-                    .font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.zweit).opacity(max(0.22, 0.9 - 0.2 * Double(i))).contentShape(Rectangle())
+                    .padding(.vertical, 12).contentShape(Rectangle())
+                    .overlay(alignment: .bottom) { Color.white.opacity(0.07).frame(height: 1) }
                 }
-                .buttonStyle(.plain).accessibilityIdentifier("entscheiden-weitere-\(i)")
+                .buttonStyle(.plain).snProbeOrt("entscheiden-weitere-\(i)").accessibilityIdentifier("entscheiden-weitere-\(i)")
             }
         }
     }
@@ -261,7 +280,7 @@ struct SnEntscheidenEcht: View {
             if s.buendel?.abnahmen?.isEmpty == false {
                 SnEntscheidenTafel(stand: s, antworte: { store.antworte(frage: $0, wahl: $1) }, handle: { store.handle($0, ziel: $1, text: $2) })
             } else {
-                SnEntscheiden(stand: s, zurueck: { modell.gehe(Route.heute) },
+                SnEntscheiden(stand: s, start: modell.route.id, zurueckName: modell.zurueckName, zurueck: { modell.zurueckGehen() },
                               antworte: { id, wahl, text in
                                   #if DEBUG
                                   SnEntscheidenSpur.gesendet.append("\(id)|\(wahl)|\(text ?? "")")

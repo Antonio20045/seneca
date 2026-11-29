@@ -434,7 +434,12 @@ struct SnHeuteMitFenster: View {
     @State private var vorher: Set<String> = []
     @State private var warum = false
     @Environment(\.accessibilityReduceMotion) private var ruhig
-    private var getrennt: Bool { store.getrenntSeit != nil && store.stand != nil }
+    private var getrennt: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["SENECA_WEGE_ABLAUF"] != nil { return false }
+        #endif
+        return store.getrenntSeit != nil && store.stand != nil
+    }
     @State private var frischNeu: Set<String> = []
     private func kennungen(_ s: SenecaStand?) -> Set<String> { Set((s?.braucht_dich ?? []).map(\.id) + (s?.heute_erledigt ?? []).map(\.id) + (s?.todos ?? []).map(\.id) + (s?.team ?? []).map(SnHeuteTafel.kennung)) }
 
@@ -467,7 +472,7 @@ struct SnHeuteMitFenster: View {
                     } else if let s = store.stand {
                         SnHeuteTafel(stand: s, wartend: store.wartendeTodos, erledige: { store.erledige(todo: $0) }, notiere: { store.addTodoHeute($0) },
                                      antworte: { store.antworte(frage: $0, wahl: $1) }, handle: { store.handle($0, ziel: $1, text: $2) },
-                                     zumChat: { modell.zeigeMehr($0) }, zumMeeting: { modell.meetingTermin = $0.uid }, zumStand: { modell.gehe(Route(.stand)) }, zumEntscheiden: { modell.gehe(Route(.entscheidungen)) }, neu: frischNeu)
+                                     zumChat: { modell.zeigeMehr($0) }, zumMeeting: { modell.meetingTermin = $0.uid }, zumStand: { modell.gehe(Route(.stand)) }, zumEntscheiden: { modell.gehe(Route(.entscheidungen, id: $0)) }, neu: frischNeu)
                     } else {
                         SnHeuteSkelett()
                     }
@@ -577,8 +582,8 @@ struct SnStartZeilen: View {
                     Spacer()
                     Button("Was ist passiert?") { warum.toggle() }.buttonStyle(.plain).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.zweit)
                 }
-                .padding(.horizontal, 16).frame(width: 1154, height: 42).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.09)))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1)).padding(.top, 70)
+                .padding(.horizontal, 16).frame(maxWidth: 1154).frame(height: 32).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(TafelFarbe.hex(0x14284F)))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1)).padding(.horizontal, 24).padding(.top, 74)
             } else if !verbunden, self.stand != nil {
                 HStack(spacing: 12) {
                     TimelineView(.animation(minimumInterval: 1.0 / 20)) { z in

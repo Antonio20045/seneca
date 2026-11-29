@@ -55,7 +55,7 @@ struct SnKalenderTafel: View {
                     .frame(width: g.size.width, alignment: .topLeading)
                 }
             }
-            .scrollClipDisabled()
+            .snRandAus()
         }
         .background(SnTafelGrund(glanz: TafelFarbe.himmel, stufen: [(0.22, 0), (0.09, 0.14), (0, 0.30)]))
         .foregroundStyle(TafelFarbe.text)

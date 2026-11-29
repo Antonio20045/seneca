@@ -86,7 +86,7 @@ struct SnEntscheidenTafel: View {
                 .padding(.top, 108).padding(.bottom, SnDock.freiraum)
                 .frame(width: g.size.width, alignment: .topLeading)
             }
-            .scrollClipDisabled()
+            .snRandAus()
         }
         .background(SnTafelGrund(glanz: TafelFarbe.bernstein, stufen: [(0.10, 0), (0, 0.26)]))
         .foregroundStyle(TafelFarbe.text)

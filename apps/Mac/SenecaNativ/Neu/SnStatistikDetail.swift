@@ -18,9 +18,10 @@ struct SnStatDetail: View {
                 SnStatSatz(teile: satz, groesse: 40).padding(.top, 10)
                 inhalt.padding(.top, 34)
             }
-            .padding(.horizontal, 96).padding(.top, 90).padding(.bottom, 140)
+            .padding(.horizontal, 96).padding(.top, 104).padding(.bottom, 140)
         }
         .scrollIndicators(.never)
+        .snRandAus()
     }
 
     private var kopf: String {

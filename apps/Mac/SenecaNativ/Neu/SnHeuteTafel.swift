@@ -22,7 +22,7 @@ struct SnHeuteTafel: View {
     var zumChat: (SenecaStand.Frage) -> Void = { _ in }
     var zumMeeting: (SenecaStand.Termin) -> Void = { _ in }
     var zumStand: () -> Void = {}
-    var zumEntscheiden: () -> Void = {}
+    var zumEntscheiden: (String?) -> Void = { _ in }
     var neu: Set<String> = []
     var laeuft = true
 
@@ -51,9 +51,8 @@ struct SnHeuteTafel: View {
                     ScrollView(.vertical, showsIndicators: false) {
                         haupt(jetzt).frame(width: breite, alignment: .topLeading).padding(.top, 104).padding(.bottom, SnDock.freiraum)
                     }
-                    .scrollClipDisabled()
                     .frame(width: breite, height: g.size.height)
-                    .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 1 - 150 / max(g.size.height, 300)), .init(color: .clear, location: 1 - 84 / max(g.size.height, 300))], startPoint: .top, endPoint: .bottom))
+                    .snRandAus()
                     kalender(jetzt, hoehe: max(420, g.size.height - 104 - 150)).padding(.top, 104).rein(an, 0.3)
                 }
                 .padding(.leading, max(24, (g.size.width - breite - abstand - K.breite) / 2))
@@ -83,7 +82,7 @@ struct SnHeuteTafel: View {
                 braucht.padding(.top, 48).rein(an, 0.22)
                 if !fertige.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
-                        kopf(h < 10 ? "Über Nacht" : "Neu fertig", nil)
+                        kopf("Neu fertig", nil)
                         ForEach(fertige) { e in leseZeile(.fertig, e.titel, [stand.team?.first { $0.id == e.wer }?.name ?? e.wer, e.um.map { L.uhr($0) }].compactMap { $0 }.joined(separator: " · "), blatt: e.id) }
                     }
                     .padding(.top, 48).rein(an, 0.3)
@@ -97,11 +96,11 @@ struct SnHeuteTafel: View {
 
     private var zahlen: some View {
         let z = SnStandLogik.zeilen(stand)
-        let a = z.filter { $0.art == .laeuft }.count, hl = z.filter { $0.art == .haelt }.count, d = z.filter { $0.art == .dich }.count
-        let teile: [(SnStandZeile.Art, String)] = [(.laeuft, "\(a) arbeiten"), (.haelt, hl == 1 ? "1 hält" : "\(hl) halten"), (.dich, d == 1 ? "1 wartet auf dich" : "\(d) warten auf dich")]
-        let zahl = [a, hl, d]
+        let a = z.filter { $0.art == .laeuft }.count, hl = z.filter { $0.art == .haelt }.count
+        let teile: [(SnStandZeile.Art, String)] = [(.laeuft, "\(a) arbeiten"), (.haelt, hl == 1 ? "1 hält" : "\(hl) halten")]
+        let zahl = [a, hl]
         return Group {
-            if SnStandLogik.zeile(stand) != nil {
+            if a + hl > 0 {
                 Button(action: zumStand) {
                     HStack(spacing: 22) {
                         ForEach(Array(teile.enumerated().filter { zahl[$0.offset] > 0 }), id: \.offset) { _, t in
@@ -111,7 +110,7 @@ struct SnHeuteTafel: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel(SnStandLogik.zeile(stand) ?? "").accessibilityIdentifier("heute-zum-stand")
+                .buttonStyle(.plain).accessibilityLabel(teile.map(\.1).joined(separator: " · ")).accessibilityIdentifier("heute-zum-stand")
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { snProbeOrte["heute-zum-stand"] = $0 }
             }
         }
@@ -167,7 +166,7 @@ struct SnHeuteTafel: View {
     private var braucht: some View {
         let alle = offeneFragen.count, zeigen = braucheZeilen
         return VStack(alignment: .leading, spacing: 0) {
-            kopf("Braucht dich", alle == 0 ? nil : alle > 3 ? "Alle \(alle) ansehen" : "Entscheiden", id: "heute-entscheiden", aktion: zumEntscheiden)
+            kopf(alle == 0 ? "Deine Fragen" : "Deine Fragen (\(alle))", alle == 0 ? nil : alle > 3 ? "Alle \(alle) ansehen" : "Entscheiden", id: "heute-entscheiden", aktion: { zumEntscheiden(nil) })
             if zeigen.isEmpty {
                 Text("Nichts wartet auf dich." + (stand.buendel?.fenster.map { " Neue Fragen kommen gesammelt um \(L.uhr($0))." } ?? "")).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.aus).padding(.top, 14)
             }
@@ -188,15 +187,20 @@ struct SnHeuteTafel: View {
                 quittung(f, b.wahl, seit: b.um).padding(.vertical, 14)
             } else {
                 HStack(alignment: .center, spacing: 14) {
-                    SnZeichen(art: .dich)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(klar: f.kurz ?? f.text).font(Schrift.grotesk(17)).hoehe(23).foregroundStyle(.white).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                        Text("\(f.von ?? "Seneca") · \(herkunft(f))").font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).lineLimit(1)
+                    Button { zumEntscheiden(f.id) } label: {
+                        HStack(alignment: .center, spacing: 14) {
+                            SnZeichen(art: .dich)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(klar: f.text).font(Schrift.grotesk(17)).hoehe(23).foregroundStyle(.white).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                                Text("\(f.von ?? "Seneca") · \(herkunft(f))").font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.vertical, 14).contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .buttonStyle(.plain).snProbeOrt("heute-frage-\(f.id)").accessibilityIdentifier("heute-frage-\(f.id)")
                     if let d = direkt { Button(d.titel) { senden(f, d.wert) }.buttonStyle(SnHeuteKnopf(art: .haupt)) }
                 }
-                .padding(.vertical, 14).contentShape(Rectangle()).onTapGesture(perform: zumEntscheiden)
             }
         }
         .overlay(alignment: .bottom) { linie.frame(height: 1) }
@@ -229,8 +233,8 @@ struct SnHeuteTafel: View {
             }
             if let morgen {
                 VStack(alignment: .leading, spacing: 0) {
-                    kopf("Morgen zuerst", offeneFragen.count > 1 ? "\(offeneFragen.count) Fragen" : nil, id: "heute-entscheiden", aktion: zumEntscheiden)
-                    leseZeile(.dich, morgen.kurz ?? morgen.text, "wartet auf dich")
+                    kopf("Morgen zuerst", offeneFragen.count > 1 ? "\(offeneFragen.count) Fragen" : nil, id: "heute-entscheiden", aktion: { zumEntscheiden(nil) })
+                    Button { zumEntscheiden(morgen.id) } label: { leseInhalt(.dich, morgen.text, "\(morgen.von ?? "Seneca") · wartet auf dich") }.buttonStyle(.plain)
                 }
             } else if let t = offeneTodos.first {
                 VStack(alignment: .leading, spacing: 0) { kopf("Morgen zuerst", nil); leseZeile(.naechstes, t.titel, nil) }
@@ -296,7 +300,7 @@ struct SnHeuteTafel: View {
         let eigene = notiert.filter { n in !liste.contains { $0.titel == n } }
         let zeigen = alleTodos || liste.count <= 6 ? liste : Array(liste.prefix(5))
         return VStack(alignment: .leading, spacing: 0) {
-            kopf("Für mich", liste.isEmpty ? nil : "\(liste.count)")
+            kopf("Deine To-dos", liste.isEmpty ? nil : "\(liste.count)")
             notizFeld
             ForEach(eigene, id: \.self) { n in zeile(n, unter: "wird übertragen", kreis: TafelFarbe.gruen, gestrichelt: true) }
             ForEach(zeigen) { t in todoZeile(t) }

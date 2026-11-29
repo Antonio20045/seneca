@@ -19,7 +19,7 @@ struct SnProjekteTafel: View {
                     .padding(.top, 108).padding(.bottom, 140)
                     .frame(width: g.size.width, alignment: .topLeading)
             }
-            .scrollClipDisabled()
+            .snRandAus()
         }
         .background(SnTafelGrund(glanz: TafelFarbe.himmel, stufen: [(0.26, 0), (0.11, 0.14), (0, 0.30)]))
         .foregroundStyle(TafelFarbe.text)

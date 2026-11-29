@@ -65,3 +65,15 @@ struct SnLeiserStil: ButtonStyle {
     }
 }
 
+
+extension View {
+    func snRandAus(oben: CGFloat = 112, obenFrei: CGFloat = 70, unten: CGFloat = 130, untenFrei: CGFloat = 88) -> some View {
+        mask {
+            VStack(spacing: 0) {
+                LinearGradient(stops: [.init(color: .clear, location: obenFrei / oben), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom).frame(height: oben)
+                Rectangle()
+                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .clear, location: (unten - untenFrei) / unten)], startPoint: .top, endPoint: .bottom).frame(height: unten)
+            }
+        }
+    }
+}

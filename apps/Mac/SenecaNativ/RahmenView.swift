@@ -40,14 +40,17 @@ struct RahmenView: View {
             GeometryReader { g in
                 let offen = modell.route.seite == .chat
                 let agent = modell.gegenueber.ziel?.agentId ?? Hauptagent.id
+                let dockWeg = modell.route.seite == .entscheidungen && modell.store.stand?.buendel?.abnahmen?.isEmpty != false
                 let s = SnChatSeite.spalte(g.size.width, seneca: agent == Hauptagent.id, frage: SnChatSeite.mehrFrage(modell.store.stand, agent: agent, id: modell.mehrFrage) != nil)
                 VStack {
                     Spacer()
-                    SnDock(offen: offen, breiteOffen: s.breite, oeffne: { modell.zeigeGespraechSeite() }, schliesse: { modell.zeigeGespraechSeite() },
+                    SnDock(offen: offen, breiteOffen: s.breite, vorrang: blattWer, oeffne: { modell.zeigeGespraechSeite() }, schliesse: { modell.zeigeGespraechSeite() },
                            steuerung: chatSteuerung, chat: chat, gegenueber: modell.gegenueber)
                         .offset(x: offen ? s.links + s.breite / 2 - g.size.width / 2 : 0)
-                        .opacity(snFenster.offen ? 0.35 : 1)
-                        .allowsHitTesting(!snFenster.offen)
+                        .opacity(dockWeg ? 0 : snFenster.offen ? 0.35 : 1)
+                        .allowsHitTesting(!snFenster.offen && !dockWeg)
+                        .accessibilityHidden(dockWeg)
+                        .animation(Kurve.sn(0.3), value: dockWeg)
                         .animation(Kurve.sn(0.45), value: snFenster.offen)
                 }
                 .padding(.bottom, offen ? 40 : 28)
@@ -71,6 +74,7 @@ struct RahmenView: View {
         .task { await SnStandProbe.laufe(modell: modell) }
         .task { await SnEntscheidenProbe.laufe(modell: modell) }
         .task { await SnHeuteProbe.laufe(modell: modell) }
+        .task { await SnWegeProbe.laufe(modell: modell) }
         #endif
         .task { versionsHinweis.starte() }
         .background(FensterHalter(modell: modell))
@@ -111,6 +115,8 @@ struct RahmenView: View {
         }
         .task { await SnWeg.gemeinsam.laufe(modell.store) }
     }
+
+    private var blattWer: String? { modell.blattId.flatMap { id in modell.store.stand?.blaetter?.first { $0.id == id }?.wer } }
 
     private var blattDa: Bool { modell.blattId.map { id in modell.store.stand?.blaetter?.contains { $0.id == id } == true } ?? false }
 

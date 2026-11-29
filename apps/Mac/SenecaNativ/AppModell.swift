@@ -23,6 +23,7 @@ final class AppModell: ObservableObject {
     @Published var hilfeOffen = false
     @Published private(set) var neuesTodoZaehler = 0
     @Published private(set) var route: Route
+    @Published private(set) var verlauf: [Route] = []
     @Published var gespraechAn: Bool
     @Published var mehrFrage: String?
     @Published var teamOffen = false
@@ -88,8 +89,7 @@ final class AppModell: ObservableObject {
 
     func zeigeGespraech() {
         gespraechAn = true
-        if route.seite == .heute { route = Route(.chat) }
-        merke()
+        if route.seite == .heute { wechsle(Route(.chat)) } else { merke() }
     }
 
     func zeigeFenster(_ ziel: Route?, gespraech: Bool = false) {
@@ -161,8 +161,25 @@ final class AppModell: ObservableObject {
 
     func gehe(_ ziel: Route) {
         guard ziel != route else { return }
+        wechsle(ziel)
+    }
+
+    private func wechsle(_ ziel: Route) {
+        if ziel.seite != route.seite { verlauf = Array((verlauf + [route]).suffix(12)) }
         route = ziel
         merke()
+    }
+
+    func zurueckGehen() {
+        var ziel = Route.heute
+        while let l = verlauf.popLast() { if l.seite != route.seite { ziel = l; break } }
+        route = ziel
+        merke()
+    }
+
+    var zurueckName: String {
+        guard let r = verlauf.last(where: { $0.seite != route.seite }) else { return "Heute" }
+        return r.seite == .chat ? gegenueber.name : r.seite.titel
     }
 
     func gehe(_ seite: Seite) { gehe(Route(seite)) }
@@ -171,17 +188,18 @@ final class AppModell: ObservableObject {
         let id = store.stand?.team?.first { $0.name == f.von }?.id ?? Hauptagent.id
         mehrFrage = f.id
         gegenueber.oeffneChat(key: "agent:\(id):main", agentId: id)
-        gespraechAn = true; route = Route(.chat); merke()
+        gespraechAn = true
+        wechsle(Route(.chat))
     }
 
     func zeigeGespraechSeite() {
-        if route.seite == .chat { gespraechAn = false; route = .heute; merke() } else { gespraechAn = true; route = Route(.chat); merke() }
+        if route.seite == .chat { gespraechAn = false; zurueckGehen() } else { gespraechAn = true; wechsle(Route(.chat)) }
     }
 
     func schalteGespraech() {
         switch route.seite {
         case .heute: zeigeGespraech()
-        case .chat: gespraechAn = false; route = .heute; merke()
+        case .chat: gespraechAn = false; zurueckGehen()
         default: gespraechAn.toggle(); merke()
         }
     }
