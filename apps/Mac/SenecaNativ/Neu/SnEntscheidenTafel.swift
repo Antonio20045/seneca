@@ -426,15 +426,3 @@ struct SnEntscheidenTafel: View {
         Text(t).font(Schrift.mono(12)).tracking(1.4).foregroundStyle(TafelFarbe.zweit).padding(.bottom, 10)
     }
 }
-
-struct SnEntscheidenEcht: View {
-    @ObservedObject var store: SenecaStore
-
-    var body: some View {
-        if let s = store.stand {
-            SnEntscheidenTafel(stand: s, antworte: { store.antworte(frage: $0, wahl: $1) }, handle: { store.handle($0, ziel: $1, text: $2) })
-        } else {
-            SnHeuteSkelett()
-        }
-    }
-}

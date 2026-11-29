@@ -63,6 +63,7 @@ struct RahmenView: View {
         .task { await SnBilder.laufe(modell: modell) }
         #if DEBUG
         .task { await SnStandProbe.laufe(modell: modell) }
+        .task { await SnEntscheidenProbe.laufe(modell: modell) }
         #endif
         .task { versionsHinweis.starte() }
         .background(FensterHalter(modell: modell))
@@ -114,7 +115,7 @@ struct RahmenView: View {
         case .projekte:
             SnProjekteEcht(modell: modell, store: modell.store)
         case .kalender: SnKalenderEcht(modell: modell, store: modell.store)
-        case .entscheidungen: SnEntscheidenEcht(store: modell.store)
+        case .entscheidungen: SnEntscheidenEcht(modell: modell, store: modell.store)
         case .statistik: SnStatistikEcht(store: modell.store)
         case .stand: SnStandEcht(modell: modell, store: modell.store)
         } }

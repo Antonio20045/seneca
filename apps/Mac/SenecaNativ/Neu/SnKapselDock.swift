@@ -33,7 +33,7 @@ struct SnOrteKapsel: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(SnOrt.allCases, id: \.self) { o in SnOrtKnopf(ort: o, an: aktiv == o, zahl: o == .fragen ? fragen : 0) { waehle(o) } }
+            ForEach(SnOrt.allCases, id: \.self) { o in SnOrtKnopf(ort: o, an: aktiv == o, zahl: o == .fragen ? fragen : 0) { waehle(o) }.snProbeOrt("dock-\(o.titel)") }
         }
         .padding(5)
         .snGlas(Capsule())
