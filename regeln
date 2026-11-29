@@ -71,7 +71,7 @@ frage_nachklang_s 6 app
 lange_wartend_h 24
 push_abstand_min 20
 tag_grenze 04:00
-stand_max_kb 256 zu_messen
+stand_max_kb 384 zu_messen
 uhr_abfrage_min 5 zu_messen app
 kontext_zeichen 5000
 kontext_eltern_zeichen 300
