@@ -1,7 +1,6 @@
 import SwiftUI
 
 enum SnEntscheidenLogik {
-    /// Wichtigkeit: blockiert Arbeit zuerst, dann die nächste Frist, dann die älteste.
     static func sortiert(_ f: [SenecaStand.Frage]) -> [SenecaStand.Frage] {
         f.enumerated().sorted { a, b in
             let x = !(a.element.haengt ?? []).isEmpty, y = !(b.element.haengt ?? []).isEmpty
