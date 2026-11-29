@@ -140,7 +140,7 @@ struct TodayLayer: View {
                 .accessibilityAction(named: "Einstellungen") { wege.oeffne(.einstellungen) }
                 .accessibilityAction(named: "Kalender zeigen") { wege.oeffne(.kalender()) }
                 .accessibilityAction(named: "Aufgaben zeigen") { wege.oeffne(.aufgaben) }
-                .accessibilityAction(named: "Statistik zeigen") { wege.oeffne(.statistik) }
+                .accessibilityAction(named: "Tafeln zeigen") { wege.oeffne(.statistik) }
         }
         .frame(minHeight: Stil.tippFlaeche)
         .padding(.trailing, -Stil.abstand.xs)

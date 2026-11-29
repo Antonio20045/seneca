@@ -1,0 +1,231 @@
+import SwiftUI
+
+@MainActor
+final class TafelnModel: ObservableObject {
+    @Published private(set) var sicht: TafelSicht?
+    private static let merk = "seneca.tafeln.letzte"
+
+    init() {
+        #if DEBUG
+        if let probe = TafelnProbe.sicht(ProcessInfo.processInfo.environment) { sicht = probe; return }
+        #endif
+        if let d = UserDefaults.standard.data(forKey: Self.merk) { sicht = try? JSONDecoder().decode(TafelSicht.self, from: d) }
+    }
+
+    func laden(store: SenecaStore) async {
+        #if DEBUG
+        if let probe = TafelnProbe.sicht(ProcessInfo.processInfo.environment) { sicht = probe; return }
+        #endif
+        guard !store.demo, let antwort = try? await store.rufe("seneca.stand", params: ["geraet": "iphone", "sicht": "tafel"]), let neu = TafelSicht.lesen(antwort) else { return }
+        sicht = neu
+        if let d = try? JSONSerialization.data(withJSONObject: antwort) { UserDefaults.standard.set(d, forKey: Self.merk) }
+    }
+}
+
+/// Die Seite der Tafeln: oben nur die Titel, darunter eine Tafel, gewechselt wird durch Wischen oder Tippen auf den Titel.
+struct TafelnLayer: View {
+    var m: Metrics
+    var back: () -> Void
+    var gesturesChanged: (PageGestures) -> Void = { _ in }
+    var allowTap: () -> Bool = { true }
+
+    @EnvironmentObject private var store: SenecaStore
+    @Environment(\.wege) private var wege
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @StateObject private var model = TafelnModel()
+    @State private var gewaehlt: String?
+    @State private var ziehen: CGFloat = 0
+    @State private var waagrecht = false
+    @State private var eintragen = false
+    @State private var gemeldet: Set<String> = []
+    @State private var standTafel: TafelDaten?
+
+    private struct Anlass: Equatable { var revision: Int?; var verbunden: Bool }
+
+    private var verbunden: Bool {
+        #if DEBUG
+        if let v = TafelnProbe.verbunden(ProcessInfo.processInfo.environment) { return v }
+        #endif
+        return store.isConnected
+    }
+
+    private var getrenntSeit: Date? {
+        #if DEBUG
+        if let s = TafelnProbe.getrenntSeit(ProcessInfo.processInfo.environment) { return s }
+        #endif
+        return store.getrenntSeit
+    }
+
+    private var jetzt: Double { model.sicht?.jetzt ?? store.stand?.jetzt ?? Date().timeIntervalSince1970 * 1000 }
+    private var tafeln: [TafelDaten] { (model.sicht?.tafeln ?? []) + [standTafel].compactMap { $0 } }
+    private var index: Int { tafeln.firstIndex { $0.id == gewaehlt } ?? 0 }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            TafelGrund()
+            VStack(alignment: .leading, spacing: 0) {
+                titelzeile.padding(.top, 62)
+                if tafeln.isEmpty { leer } else { seiten }
+            }
+        }
+        .environment(\.tafelSchrift) { Sundartha.grotesk($0) }
+        .environment(\.tafelMass, .telefon)
+        .frame(width: m.size.width, height: m.size.height, alignment: .topLeading)
+        .clipped()
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape) { back() }
+        .accessibilityIdentifier("seite-tafeln")
+        .onAppear { gesturesChanged(PageGestures(holdsBack: index > 0)) }
+        .onChange(of: store.stand?.revision, initial: true) { _, _ in standTafel = store.stand.flatMap(TafelStand.tafel) }
+        .onChange(of: index) { _, neu in
+            gesturesChanged(PageGestures(holdsBack: neu > 0))
+            if neu < tafeln.count { melde(tafeln[neu].id) }
+        }
+        .onChange(of: tafeln.map(\.id), initial: true) { _, ids in if !ids.isEmpty { melde(ids[min(index, ids.count - 1)]) } }
+        .sheet(isPresented: $eintragen) {
+            EintragenBlatt { art, werte in
+                _ = store.daten?.handeln("eintrag.neu", wert: .objekt(["art": .text(art), "werte": .objekt(werte)]))
+            }
+        }
+        .task(id: Anlass(revision: store.stand?.revision, verbunden: store.isConnected)) { await model.laden(store: store) }
+        .task {
+            if !store.demo { await StatHealthSync.shared.abgleichen(grund: .statistikOffen, fragen: true) }
+            #if DEBUG
+            if let n = ProcessInfo.processInfo.environment["SENECA_TAFEL_SEITE"].flatMap(Int.init), n >= 0, n < tafeln.count { gewaehlt = tafeln[n].id }
+            #endif
+        }
+    }
+
+    private func melde(_ id: String) {
+        guard id != TafelStand.kennung, !gemeldet.contains(id) else { return }
+        gemeldet.insert(id)
+        store.handle("anzeige.angesehen", ziel: id)
+    }
+
+    private func wechsle(_ id: String) {
+        guard allowTap() else { return }
+        Bewegung.mit(.seite) { gewaehlt = id; ziehen = 0 }
+    }
+
+    // MARK: Titelzeile
+
+    private var titelzeile: some View {
+        HStack(spacing: 0) {
+            ScrollViewReader { leiste in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 20) {
+                        ForEach(tafeln) { t in
+                            Button { wechsle(t.id) } label: {
+                                Text(t.titel).font(Sundartha.grotesk(TafelMass.telefon.klein)).lineLimit(1)
+                                    .foregroundStyle(t.id == tafeln[min(index, tafeln.count - 1)].id ? Color.white : TafelFarbe.leise)
+                                    .frame(minHeight: 44).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).id(t.id).accessibilityIdentifier("tafel-titel-\(t.id)")
+                            .accessibilityAddTraits(t.id == tafeln[min(index, tafeln.count - 1)].id ? .isSelected : [])
+                        }
+                    }
+                    .padding(.leading, 24).padding(.trailing, 8)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.9), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
+                .onChange(of: index) { _, neu in
+                    guard neu < tafeln.count else { return }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { leiste.scrollTo(tafeln[neu].id, anchor: .center) }
+                }
+            }
+            Button { if allowTap() { wege.oeffne(.chat()) } } label: {
+                Text("Chat ›").font(Sundartha.grotesk(TafelMass.telefon.klein)).foregroundStyle(TafelFarbe.himmel)
+                    .padding(.horizontal, 24).frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityIdentifier("tafeln-chat")
+        }
+        .frame(height: 44)
+    }
+
+    // MARK: Seiten
+
+    private var seiten: some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(Array(tafeln.enumerated()), id: \.element.id) { i, t in
+                seite(t)
+                    .frame(width: m.size.width)
+                    .accessibilityHidden(i != index)
+            }
+        }
+        .offset(x: -CGFloat(index) * m.size.width + ziehen)
+        .frame(width: m.size.width, alignment: .leading)
+        .clipped()
+        .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged(zieh).onEnded(los))
+        .animation(Bewegung.seite.kurve(reduziert: reduceMotion), value: index)
+    }
+
+    private func seite(_ t: TafelDaten) -> some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                TafelZeichner(tafel: t, jetzt: jetzt, hinweis: TafelLogik.hinweis(t, jetzt: jetzt, verbunden: verbunden, getrenntSeit: getrenntSeit, grenzeS: TafelLogik.grenzeS()))
+                Button { if allowTap() { eintragen = true } } label: {
+                    Text("Lesen, Gewicht oder Lauf eintragen ›").font(Sundartha.grotesk(TafelMass.telefon.klein)).foregroundStyle(TafelFarbe.leise)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).padding(.top, 36).accessibilityIdentifier("tafeln-eintragen")
+            }
+            .padding(.horizontal, 24).padding(.top, 32).padding(.bottom, m.safeBottom + 56)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func zieh(_ w: DragGesture.Value) {
+        let dx = w.translation.width, dy = w.translation.height
+        if !waagrecht {
+            guard abs(dx) >= 1.7 * abs(dy) else { return }
+            waagrecht = true
+        }
+        let letzte = tafeln.count - 1
+        if dx > 0 && index == 0 { ziehen = 0 } else if dx < 0 && index >= letzte { ziehen = dx / 6 } else { ziehen = dx }
+    }
+
+    private func los(_ w: DragGesture.Value) {
+        defer { waagrecht = false; withAnimation(Bewegung.seite.kurve(reduziert: reduceMotion)) { ziehen = 0 } }
+        guard waagrecht else { return }
+        let dx = w.translation.width, ende = w.predictedEndTranslation.width
+        let schritt = (dx < -m.size.width * 0.22 || ende < -m.size.width * 0.5) ? 1 : (dx > m.size.width * 0.22 || ende > m.size.width * 0.5) ? -1 : 0
+        let ziel = min(max(index + schritt, 0), tafeln.count - 1)
+        if ziel != index { gewaehlt = tafeln[ziel].id }
+    }
+
+    // MARK: ohne Tafeln
+
+    private var leer: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if model.sicht == nil && verbunden {
+                HeuteSkelett()
+            } else {
+                Text(verbunden ? "Noch keine Tafel." : TafelLogik.keineVerbindung(getrenntSeit: getrenntSeit, jetzt: jetzt) + ".")
+                    .font(Sundartha.grotesk(TafelMass.telefon.gross)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                Text(verbunden ? "Sag einem Mitarbeiter, was du hier sehen willst." : "Sobald die Verbindung steht, erscheinen die Tafeln.")
+                    .font(Sundartha.grotesk(TafelMass.telefon.mittel)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 24).padding(.top, 48)
+    }
+}
+
+#if DEBUG
+enum TafelnProbe {
+    static func sicht(_ env: [String: String]) -> TafelSicht? {
+        guard let pfad = env["SENECA_TAFEL_DATEN"], var s = (try? Data(contentsOf: URL(fileURLWithPath: pfad))).flatMap({ try? JSONDecoder().decode(TafelSicht.self, from: $0) }) else { return nil }
+        let versatz = env["SENECA_TAFEL_VERSATZ"].flatMap(Double.init) ?? 0
+        s.tafeln = s.tafeln.map { t in
+            var u = t
+            u.quellen = t.quellen.map { TafelAlter(quelle: $0.quelle, frisch: ($0.frisch ?? s.jetzt) - versatz * 1000, alt_s: ($0.alt_s ?? 0) + versatz) }
+            return u
+        }
+        return s
+    }
+
+    static func verbunden(_ env: [String: String]) -> Bool? { env["SENECA_TAFEL_DATEN"] == nil ? nil : env["SENECA_TAFEL_GETRENNT"] == nil }
+
+    static func getrenntSeit(_ env: [String: String]) -> Date? { env["SENECA_TAFEL_GETRENNT"].flatMap(Double.init).map { Date(timeIntervalSince1970: $0) } }
+}
+#endif

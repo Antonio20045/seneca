@@ -408,7 +408,7 @@ struct RootView: View {
                     .scrollClaims(visible: page == .bereiche)
             }
             if alive(.statistik) {
-                StatistikLayer(m: m, back: { zurueck() }, gesturesChanged: { pageGestures[.statistik] = $0 }, allowTap: { tapAllowed() })
+                TafelnLayer(m: m, back: { zurueck() }, gesturesChanged: { pageGestures[.statistik] = $0 }, allowTap: { tapAllowed() })
                     .modifier(PageMotionLive(zug: wisch.seiten, page: .statistik, away: CGSize(width: m.size.width * 0.32, height: 0), reduceMotion: reduceMotion))
                     .modifier(SenecaCoverLive(zug: wisch.seneca, reduceMotion: reduceMotion))
                     .allowsHitTesting(page == .statistik)
@@ -517,7 +517,7 @@ struct RootView: View {
     private var senecaZurueckZiel: String {
         if side.bereiche > 0.5 { return "Aufgaben" }
         if side.kalender > 0.5 { return "Kalender" }
-        if side.statistik > 0.5 { return "Statistik" }
+        if side.statistik > 0.5 { return "Tafeln" }
         return "Heute"
     }
 

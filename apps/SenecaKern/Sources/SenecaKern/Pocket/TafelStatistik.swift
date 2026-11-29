@@ -6,11 +6,12 @@ struct TafelStatistik: View {
     var jetzt: Double
     @State private var gewaehlt = 0
     @Environment(\.tafelSchrift) private var schrift
+    @Environment(\.tafelMass) private var mass
 
     private var reihe: TafelReihe? { reihen.indices.contains(gewaehlt) ? reihen[gewaehlt] : nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 52) {
+        VStack(alignment: .leading, spacing: mass.schmal ? 36 : 52) {
             HStack(alignment: .top, spacing: 16) {
                 ForEach(Array(zahlen.enumerated()), id: \.offset) { i, z in
                     Button { withAnimation(.easeInOut(duration: 0.25)) { gewaehlt = i } } label: { zahl(z, gewaehlt == i) }
@@ -25,9 +26,9 @@ struct TafelStatistik: View {
 
     private func zahl(_ z: TafelZahl, _ an: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(z.anzeige ?? TafelLogik.zahlText(z.wert)).font(schrift(TafelGroesse.gross)).foregroundStyle(an ? TafelFarbe.himmel : Color.white).lineLimit(1).minimumScaleFactor(0.6)
-            if let n = z.ziel.map({ TafelLogik.zielText($0, z.einheit) }) ?? z.einheit { Text(n).font(schrift(TafelGroesse.mittel)).foregroundStyle(TafelFarbe.zweit).lineLimit(1).minimumScaleFactor(0.7) }
-            Text(z.titel).font(schrift(TafelGroesse.klein)).foregroundStyle(TafelFarbe.leise).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            Text(z.anzeige ?? TafelLogik.zahlText(z.wert)).font(schrift(mass.gross)).foregroundStyle(an ? TafelFarbe.himmel : Color.white).lineLimit(1).minimumScaleFactor(0.6)
+            if let n = z.ziel.map({ TafelLogik.zielText($0, z.einheit) }) ?? z.einheit { Text(n).font(schrift(mass.mittel)).foregroundStyle(TafelFarbe.zweit).lineLimit(1).minimumScaleFactor(0.7) }
+            Text(z.titel).font(schrift(mass.klein)).foregroundStyle(TafelFarbe.leise).lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     }
@@ -54,6 +55,7 @@ struct TafelStatistik: View {
                         Rectangle().fill(TafelFarbe.leise.opacity(0.55)).frame(height: 1).offset(y: r.menge ? -hoehe(z) : -(hoehe(z) * 0.9 + 4))
                     }
                 }
+                .frame(width: g.size.width, height: g.size.height, alignment: .bottomLeading)
             }
             .frame(height: 200)
             HStack {
@@ -63,7 +65,7 @@ struct TafelStatistik: View {
                 Spacer()
                 Text("diese Woche")
             }
-            .font(schrift(TafelGroesse.klein)).foregroundStyle(TafelFarbe.leise)
+            .font(schrift(mass.klein)).foregroundStyle(TafelFarbe.leise)
         }
     }
 }
