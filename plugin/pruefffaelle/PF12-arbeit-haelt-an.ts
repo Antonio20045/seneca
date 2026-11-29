@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { knotenJob, signiere } from "../src/arbeitsdienst/rechenknoten.ts";
 import { faelligeAuftraegeJob, faelligeWirkungenJob, laeufePruefenJob, pflegenJob } from "../src/arbeitsdienst/jobs.ts";
-import { auftraege, ereignisse, fragen, hole, laeufe, uhr, wert } from "../src/register/lesen.ts";
+import { aktiveLaeufe, auftraege, ereignisse, fragen, hole, laeufe, uhr, wert } from "../src/register/lesen.ts";
 import { auftragSetzen, frageBeantworten, frageStellen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
 
@@ -71,8 +71,8 @@ test("PF12 Start zweimal gleich abgelehnt: Befund und eine Frage statt Schleife,
     um(t);
     await faelligeAuftraegeJob(p.db, abgelehnt);
   }
-  assert.equal(versuche, 2);
-  assert.equal(hole(p.db, "auftrag", a).zustand, "wartet");
+  const wartetAuf = /zustand IN \(([^)]*)\)/.exec(readFileSync(new URL("../ausliefern.sh", import.meta.url), "utf8"))?.[1];
+  assert.deepEqual([versuche, hole(p.db, "auftrag", a).zustand, aktiveLaeufe(p.db).length, wartetAuf], [2, "wartet", 0, "'startet','laeuft','haengt'"], "ein Lauf, der nie startete, steht nie aktiv; ausliefern.sh wartet nur auf aktive");
   assert.equal(ereignisse(p.db, { art: "befund", auftrag_id: a }).filter((e) => /zweimal gleich/.test(String(e.satz))).length, 1);
   const frage = fragen(p.db, "offen").filter((f) => f.auftrag_id === a);
   assert.equal(frage.length, 1);
