@@ -251,8 +251,7 @@ private struct SnChatBildInhalt: View {
                     SnAnZeile(name: name, seneca: seneca)
                     SnMehrzeilenFeld(text: $eingabe, maxZeilen: 8, fokusAnfrage: 0, senden: { senden(eingabe) }, escape: {}, einfuegenAnhang: { _ in false })
                         .overlay(alignment: .topLeading) { if eingabe.isEmpty { SnAnZeile.platzhalter(name: name).allowsHitTesting(false) } }
-                    Image(systemName: "arrow.up").font(.system(size: 14, weight: .medium)).foregroundStyle(eingabe.isEmpty ? Color.white : TafelFarbe.aufHimmel)
-                        .frame(width: 34, height: 34).background(Circle().fill(eingabe.isEmpty ? Color.white.opacity(0.12) : TafelFarbe.himmel))
+                    SnSendeKnopf(laeuft: chat.lives[verlauf.sitzung] != nil, leer: eingabe.isEmpty, senden: { senden(eingabe) }, stoppe: {})
                 }
                 .padding(.leading, 20).padding(.trailing, 16).padding(.vertical, 14).frame(width: breite)
                 .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.white.opacity(0.09)))

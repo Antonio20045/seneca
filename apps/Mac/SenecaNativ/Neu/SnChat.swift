@@ -395,17 +395,31 @@ struct SnChatEingabe: View {
                         SnAnZeile.platzhalter(name: gegenueber.name, anhang: !steuerung.anhaenge.isEmpty).allowsHitTesting(false)
                     }
                 }
-            if laeuft {
-                Button { Task { await chat.stop(steuerung.partner) } } label: {
+            SnSendeKnopf(laeuft: laeuft, leer: leer, senden: { steuerung.sendeEingabe() }, stoppe: { Task { await chat.stop(steuerung.partner) } })
+        }
+        .padding(.leading, 20).padding(.trailing, 16).padding(.vertical, 14)
+    }
+}
+
+struct SnSendeKnopf: View {
+    var laeuft: Bool
+    var leer: Bool
+    var senden: () -> Void
+    var stoppe: () -> Void
+
+    var body: some View {
+        let stoppt = laeuft && leer
+        ZStack {
+            if stoppt {
+                Button(action: stoppe) {
                     Image(systemName: "stop.fill").font(.system(size: 14)).foregroundStyle(Color.white)
                         .frame(width: 34, height: 34).background(Circle().fill(Color.white.opacity(0.12)))
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut(".", modifiers: .command)
-                .accessibilityLabel("Stopp")
-            }
-            if !laeuft || !leer {
-                Button { steuerung.sendeEingabe() } label: {
+                .accessibilityLabel("Anhalten")
+                .transition(.opacity)
+            } else {
+                Button(action: senden) {
                     Image(systemName: "arrow.up").font(.system(size: 14, weight: .medium)).foregroundStyle(leer ? Color.white : TafelFarbe.aufHimmel)
                         .frame(width: 34, height: 34).background(Circle().fill(leer ? Color.white.opacity(0.12) : TafelFarbe.himmel))
                 }
@@ -413,9 +427,12 @@ struct SnChatEingabe: View {
                 .disabled(leer)
                 .accessibilityLabel("Senden")
                 .accessibilityIdentifier("senden")
+                .transition(.opacity)
             }
         }
-        .padding(.leading, 20).padding(.trailing, 16).padding(.vertical, 14)
+        .frame(width: 34, height: 34)
+        .animation(Kurve.sn(0.15), value: stoppt)
+        .background { if laeuft { Button("", action: stoppe).keyboardShortcut(".", modifiers: .command).opacity(0) } }
     }
 }
 

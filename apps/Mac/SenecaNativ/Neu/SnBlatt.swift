@@ -105,10 +105,13 @@ struct SnBlattInhalt: View {
                 Button("Mit \(b.wer) schreiben") { schreiben(b.wer_id ?? b.wer) }.buttonStyle(SnTafelKnopf(art: .leise, groesse: 14)).accessibilityIdentifier("blatt-schreiben")
             }
         }
-        .padding(.horizontal, 36).padding(.top, 52).padding(.bottom, 36)
-        .frame(width: 480).frame(maxHeight: .infinity, alignment: .topLeading)
-        .background(SnTafelGrund(glanz: TafelFarbe.himmel, stufen: [(0.2, 0), (0, 0.5)]).background(TafelFarbe.hex(0x0A1B38)))
-        .overlay(alignment: .leading) { Color.white.opacity(0.10).frame(width: 1) }
+        .padding(.horizontal, 36).padding(.top, 34).padding(.bottom, 32)
+        .frame(width: 500).frame(maxHeight: .infinity, alignment: .topLeading)
+        .background(SnTafelGrund(glanz: TafelFarbe.himmel, stufen: [(0.24, 0), (0, 0.5)]).background(TafelFarbe.hex(0x0A1B38)))
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(LinearGradient(stops: [.init(color: .white.opacity(0.2), location: 0), .init(color: .white.opacity(0.05), location: 0.3)], startPoint: .top, endPoint: .bottom), lineWidth: 1).allowsHitTesting(false))
+        .shadow(color: Color(hex: 0x020816, deckkraft: 0.6), radius: 44, x: -10, y: 22)
+        .shadow(color: Farbe.himmel.opacity(0.1), radius: 70, x: -24)
         .onChange(of: b.zustand) { _, _ in gesendet = nil }
         .accessibilityIdentifier("auftragsblatt")
     }
@@ -124,21 +127,57 @@ struct SnBlattInhalt: View {
     }
 }
 
+private struct SnBlattEin: ViewModifier {
+    var weg: Bool
+    func body(content: Content) -> some View {
+        content.opacity(weg ? 0 : 1).scaleEffect(weg ? 0.965 : 1, anchor: .trailing).offset(x: weg ? 44 : 0)
+    }
+}
+
+struct SnBlattBuehne<Inhalt: View>: View {
+    var an: Bool
+    var zu: () -> Void
+    @ViewBuilder var inhalt: () -> Inhalt
+    @Environment(\.accessibilityReduceMotion) private var ruhig
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            if an {
+                Color(hex: 0x030A18, deckkraft: 0.5).contentShape(Rectangle()).onTapGesture(perform: zu).accessibilityIdentifier("blatt-daneben")
+                    .transition(.opacity)
+                inhalt()
+                    .padding(.vertical, 16).padding(.trailing, 16)
+                    .transition(ruhig ? .opacity : .modifier(active: SnBlattEin(weg: true), identity: SnBlattEin(weg: false)))
+                    .background { Button("", action: zu).keyboardShortcut(.cancelAction).opacity(0) }
+            }
+        }
+        .animation(ruhig ? .easeOut(duration: 0.18) : an ? .spring(response: 0.46, dampingFraction: 0.88) : Kurve.sn(0.22), value: an)
+    }
+}
+
 struct SnBlattHost: View {
     @ObservedObject var modell: AppModell
     @ObservedObject var store: SenecaStore
 
     var body: some View {
-        ZStack(alignment: .trailing) {
-            if let id = modell.blattId, let s = store.stand, let b = s.blaetter?.first(where: { $0.id == id }) {
-                Color(hex: 0x030A18, deckkraft: 0.35).contentShape(Rectangle()).onTapGesture { modell.blattId = nil }.accessibilityIdentifier("blatt-daneben")
+        let s = store.stand
+        let b = modell.blattId.flatMap { id in s?.blaetter?.first { $0.id == id } }
+        SnBlattBuehne(an: b != nil, zu: { modell.blattId = nil }) {
+            if let b, let s {
                 SnBlattInhalt(b: b, jetzt: s.jetzt, handle: { store.handle($0, ziel: $1) },
                               schreiben: { w in modell.blattId = nil; modell.gegenueber.oeffneChat(key: "agent:\(w):main", agentId: w); modell.gespraechAn = true; modell.gehe(Route(.chat)) },
                               zurFrage: { modell.blattId = nil; modell.gehe(Route(.entscheidungen)) }, zu: { modell.blattId = nil })
-                    .transition(.move(edge: .trailing))
-                    .background { Button("") { modell.blattId = nil }.keyboardShortcut(.cancelAction).opacity(0) }
             }
         }
-        .animation(Kurve.sn(0.3), value: modell.blattId)
+    }
+}
+
+enum SnBlattBeispiel {
+    static func blatt(_ jetzt: Double) -> SenecaStand.Blatt? {
+        let t = Int(jetzt)
+        let roh = """
+        {"id":"b1","titel":"Hermes: Mail- und SMS-Funktion löschen","ziel":"Mail- und SMS-Funktion sind aus Hermes ganz gelöscht (Code, Schema, Tests), keine Zusammenfassungs-Mail nach Anrufen.","zustand":"wartet","wer":"Produkt","wer_id":"produkt","projekt":"Hermes","erstellt":\(t - 90_000_000),"geaendert":\(t - 60_000_000),"auf_dich":true,"pruefer":true,"stand":"Nachgefasst, nichts Neues. Das Nummern-Paket bei Hermes konnte ich nicht neu lesen, weil mir hier der Link zum Hermes-Repo fehlt.","naechster":"Sobald Antonio antwortet: bei „Jetzt bauen“ baut Engineer den Speicher-Teil auf master, dann Prüfer. Bei „Erst warten“ warten, bis das Nummern-Paket gemergt ist.","wartet":"Antonios Entscheidung zum Speicher-Teil (hängt am Nummern-Paket mit Konflikten)"}
+        """
+        return try? JSONDecoder().decode(SenecaStand.Blatt.self, from: Data(roh.utf8))
     }
 }

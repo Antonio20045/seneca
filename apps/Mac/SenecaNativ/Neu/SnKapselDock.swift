@@ -84,7 +84,7 @@ private struct DockKugel: View {
 
 struct SnDock: View {
     var offen: Bool
-    static let freiraum: CGFloat = 180
+    static let freiraum: CGFloat = 108
     var breiteOffen: CGFloat = 720
     var oeffne: () -> Void
     var schliesse: () -> Void

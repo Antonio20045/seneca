@@ -12,6 +12,7 @@ struct RahmenView: View {
     @StateObject private var chatSteuerung: SnChatSteuerung
     @StateObject private var versionsHinweis = VersionsHinweisModell()
     @State private var verbreitert: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var ruhig
 
     init(modell: AppModell) {
         self.modell = modell
@@ -54,6 +55,11 @@ struct RahmenView: View {
             }
             toastSchicht
         }
+        .blur(radius: blattDa && !ruhig ? 9 : 0)
+        .allowsHitTesting(!blattDa)
+        .accessibilityHidden(blattDa)
+        .animation(ruhig ? .easeOut(duration: 0.18) : Kurve.sn(0.4), value: blattDa)
+        .overlay { SnBlattHost(modell: modell, store: modell.store) }
         .animation(nil, value: modell.route.seite)
         .dateiAblage(markiere: false) { urls in
             if modell.route.seite != .chat { modell.zeigeGespraechSeite() }
@@ -106,6 +112,8 @@ struct RahmenView: View {
         .task { await SnWeg.gemeinsam.laufe(modell.store) }
     }
 
+    private var blattDa: Bool { modell.blattId.map { id in modell.store.stand?.blaetter?.contains { $0.id == id } == true } ?? false }
+
     private var seite: some View {
         Group { switch modell.route.seite {
         case .heute:
@@ -122,7 +130,6 @@ struct RahmenView: View {
         } }
         .environment(\.mehrZu) { modell.zeigeMehr($0) }
         .environment(\.blattOeffnen) { modell.blattId = $0 }
-        .overlay { SnBlattHost(modell: modell, store: modell.store) }
     }
 
     private var toastSchicht: some View {

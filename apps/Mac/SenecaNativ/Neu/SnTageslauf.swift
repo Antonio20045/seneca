@@ -41,6 +41,15 @@ enum HeuteBild {
                         SnGeruestBild(stand: s, aktiv: .gespraeche, dock: false)
                     case "g-karten", "g-text", "g-lebenslauf", "g-fehler", "g-bild", "g-anhaenge", "g-verlauf", "g-ziehen", "z-konflikt", "t-todo-03":
                         SnGBild(seite: env["SENECA_SEITE"] ?? "", stand: s)
+                    case "blatt":
+                        ZStack {
+                            SnChatBild(stand: s, agent: env["SENECA_AGENT"] ?? "produkt", frageId: nil, strom: env["SENECA_STROM"])
+                            SnGeruestBild(stand: s, aktiv: .gespraeche, dock: false)
+                        }
+                        .blur(radius: 9)
+                        SnBlattBuehne(an: true, zu: {}) {
+                            if let b = SnBlattBeispiel.blatt(s.jetzt) { SnBlattInhalt(b: b, jetzt: s.jetzt, handle: { _, _ in }, schreiben: { _ in }, zurFrage: {}, zu: {}) }
+                        }
                     case "chat-echt":
                         SnChatBild(stand: s, agent: env["SENECA_AGENT"] ?? Hauptagent.id, frageId: env["SENECA_FRAGE"], strom: env["SENECA_STROM"])
                     case "statistik":
@@ -133,6 +142,7 @@ enum HeuteBild {
                 }
                 try? zeiten.joined(separator: "\n").write(toFile: film + "/zeiten.txt", atomically: true, encoding: .utf8)
             }
+            if let w = env["SENECA_WARTE"].flatMap(Double.init) { try? await Task.sleep(for: .seconds(w)) }
             if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds), let z = ziel {
                 host.cacheDisplay(in: host.bounds, to: rep)
                 try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: z))
