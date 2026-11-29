@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { auftraege, uhr, wert } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { auftragAnlegen, auftragSetzen, befund, uebergang, wertSetzen } from "../register/schreiben.ts";
-import { regelMs, regelText, regelZahl } from "../regeln.ts";
+import { klartext, regelMs, regelText, regelZahl } from "../regeln.ts";
 import { mandat } from "../team.ts";
 
 type Bahn = { issue: string; ort: "Server" | "Mac"; zustand: "laeuft" | "halt" | "vergessen" | "fertig" | "wartet"; phase: string; grund: string; seit: number; schluessel: string; titel?: string; auf?: string };
@@ -18,7 +18,7 @@ export function macLaeuft(macOrdner: string, jetzt: number): string[] | null {
   return alt > regelMs("bahnen_mac_min") ? null : [...lies(macOrdner, "mac-prozesse.txt").matchAll(/paket\.sh (\d+)/g)].map((m) => m[1]);
 }
 
-export const titelKurz = (t: string): string => { const k = t.replace(/^\s*[A-Z][A-Z0-9-]*(\s+[A-Z]\d+)?\s*:\s*/, "").trim(), w = k.length > 60 ? k.slice(0, 60).replace(/\s+\S*$/, "") + " …" : k; return w.charAt(0).toUpperCase() + w.slice(1); };
+export const titelKurz = (t: string): string => { const k = klartext(t.replace(/^\s*[A-Z][A-Z0-9-]*(\s+[A-Z]\d+)?\s*:\s*/, "")), w = k.length > 60 ? k.slice(0, 60).replace(/\s+\S*$/, "") + " …" : k; return w.charAt(0).toUpperCase() + w.slice(1); };
 const ghTitel = (issue: string): string => { try { return execFileSync("gh", ["issue", "view", issue, "-R", "sundartha/hermes", "--json", "title", "-q", ".title"], { encoding: "utf8", timeout: 8000 }).trim(); } catch { return ""; } };
 
 export function bahnen(ordner: string, jetzt: number, macOrdner: string, mac: string[] | null): Bahn[] {
@@ -34,7 +34,7 @@ export function bahnen(ordner: string, jetzt: number, macOrdner: string, mac: st
     if (jetzt - seit > regelMs("bahnen_alt_tage") || zeit(s, "abgelegt.txt") >= seit) return [];
     if (p.phase === "fertig") return bahn("fertig", "");
     if (p.phase === "wartet-platz") return schlange.includes(issue) || aufMac ? bahn("wartet", "wartet auf einen Platz") : bahn("vergessen", "wartet auf einen Platz, steht aber nicht in der Warteschlange");
-    if (p.phase === "halt") return bahn("halt", lies(d, "halt.txt").split("\n").at(-1)?.slice(0, 200) || "ohne Grund");
+    if (p.phase === "halt") return bahn("halt", klartext(lies(d, "halt.txt").split("\n").at(-1) ?? "").slice(0, 200) || "ohne Grund");
     return bahn("halt", `Kette ist in der Phase ${p.phase} stehen geblieben`);
   });
 }
@@ -55,6 +55,9 @@ function wecke(db: Register, wer: string, text: string, jetzt: number): boolean 
   return true;
 }
 
+const plaetze = (alle: Bahn[], mac: boolean) => { const l = alle.filter((b) => b.zustand === "laeuft"), baut = l.filter((b) => b.phase !== "wartet-pr"), amMac = baut.filter((b) => b.ort === "Mac").length, max = regelZahl("bahnen_max"), macMax = mac ? regelZahl("bahnen_mac_max") : 0;
+  return { frei: Math.max(0, max + macMax - baut.length), satz: `baut ${baut.length - amMac} von ${max} · wartet ${l.length - baut.length} · ${mac ? `Mac ${amMac} von ${macMax}` : "Mac aus"}` }; };
+
 export function bahnenJob(db: Register, ordner = regelText("bahnen_ordner"), macOrdner = regelText("bahnen_mac_ordner"), holeTitel = ghTitel): void {
   if (!existsSync(ordner)) return;
   const jetzt = uhr.jetzt(), mac = macLaeuft(macOrdner, jetzt);
@@ -62,18 +65,16 @@ export function bahnenJob(db: Register, ordner = regelText("bahnen_ordner"), mac
   const fehlt = alle.filter((b) => !b.titel).slice(0, 3);
   for (const b of fehlt) { const t = holeTitel(b.issue); if (t) writeFileSync(join(ordner, `paket-${b.issue}`, "titel.txt"), t + "\n"); }
   if (fehlt.length) alle = bahnen(ordner, jetzt, macOrdner, mac);
-  const sicht = JSON.stringify({ mac: !!mac, bahnen: alle.map(({ schluessel, ...b }) => b) });
+  const { frei, satz } = plaetze(alle, !!mac), sicht = JSON.stringify({ mac: !!mac, plaetze: satz, bahnen: alle.map(({ schluessel, ...b }) => b) });
   if (sicht !== wert(db, "bahnen:stand")?.wert) wertSetzen(db, "bahnen:stand", sicht, "arbeitsdienst");
   const laeuft = alle.filter((b) => b.zustand === "laeuft"), offen = alle.filter((b) => b.zustand === "halt" || b.zustand === "vergessen");
-  const aufMac = laeuft.filter((b) => b.ort === "Mac").length, macMax = mac ? regelZahl("bahnen_mac_max") : 0, platz = regelZahl("bahnen_max") + macMax;
-  const frei = Math.max(0, platz - laeuft.length);
   const frueher: string[] = JSON.parse(wert(db, "bahnen:laufend")?.wert ?? "[]"), gemeldet: string[] = JSON.parse(wert(db, "bahnen:gemeldet")?.wert ?? "[]");
   const jetztLaeuft = laeuft.map((b) => b.issue);
   const geendet = alle.filter((b) => frueher.includes(b.issue) && b.zustand !== "laeuft");
   const neu = offen.filter((b) => !gemeldet.includes(b.schluessel));
   const nachfassen = frei > 0 && offen.length > 0 && jetzt - Number(wert(db, "bahnen:geweckt")?.wert ?? 0) >= regelMs("bahnen_nachfassen_min");
   if (!geendet.length && !neu.length && !nachfassen) return void (JSON.stringify(jetztLaeuft) === JSON.stringify(frueher) || wertSetzen(db, "bahnen:laufend", JSON.stringify(jetztLaeuft), "arbeitsdienst"));
-  const text = [`Hermes-Bahnen: ${laeuft.length} von ${platz} Plätzen belegt (Server ${laeuft.length - aufMac}/${regelZahl("bahnen_max")}, ${mac ? `Mac ${aufMac}/${macMax}` : "Mac aus"})${laeuft.length ? ` (${laeuft.map((b) => `#${b.issue} ${b.grund}`).join(", ")})` : ""}, ${frei} frei.`,
+  const text = [`Hermes-Bahnen: ${satz}${laeuft.length ? ` (${laeuft.map((b) => `#${b.issue} ${b.grund}`).join(", ")})` : ""}, ${frei} frei.`,
     ...geendet.map((b) => `Gerade zu Ende: #${b.issue}, ${b.zustand === "fertig" ? "fertig" : b.grund}.`),
     ...offen.map((b) => `Steht: #${b.issue}, ${b.grund}.`)].join("\n");
   if (!wecke(db, regelText("bahnen_von"), text, jetzt)) return;

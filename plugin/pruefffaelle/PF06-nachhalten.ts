@@ -110,7 +110,7 @@ test("PF06 Ende oder Halt einer Kette weckt Produkt, freie Plätze und vergessen
   assert.equal(sicht.uebersicht.bahnen.find((b) => b.issue === "1")?.titel, "Ein Sprechtext-Eingang und EL-Vorlage als Modell, mit sehr …");
   assert.ok(sicht.uebersicht.naechstes.some((n) => n.titel === "Hermes-Bahnen führen"), "der bereite Auftrag steht unter Als Nächstes");
   const satz = (id: string) => ereignisse(db, { art: "befund", auftrag_id: id }).map((e) => String(e.satz)).join("\n");
-  assert.match(satz(String(a.id)), /2 von 5 Plätzen belegt \(Server 2\/5, Mac aus\).*3 frei[\s\S]*#2, Bau ohne PR-Nummer[\s\S]*#3, wartet auf einen Platz, steht aber nicht in der Warteschlange/);
+  assert.match(satz(String(a.id)), /baut 1 von 5 · wartet 1 · Mac aus.*4 frei[\s\S]*#2, Bau ohne PR-Nummer[\s\S]*#3, wartet auf einen Platz, steht aber nicht in der Warteschlange/);
   assert.doesNotMatch(satz(String(a.id)), /#4/);
   const n = ereignisse(db, { art: "befund", auftrag_id: String(a.id) }).length;
   spaeter(60000);
@@ -138,7 +138,7 @@ test("PF06 Pakete auf dem Mac zählen als laufend, Plätze wachsen mit dem Mac u
   writeFileSync(join(mac, "mac-prozesse.txt"), "123 bash paket.sh 7\n");
   bahnenJob(db, ordner, mac, () => "");
   const befund = () => ereignisse(db, { art: "befund" }).map((e) => String(e.satz)).join("\n");
-  assert.match(befund(), /1 von 13 Plätzen belegt \(Server 0\/5, Mac 1\/8\)[\s\S]*#8/);
+  assert.match(befund(), /baut 0 von 5 · wartet 0 · Mac 1 von 8[\s\S]*#8/);
   assert.doesNotMatch(befund(), /vergessen|#7, /);
   utimesSync(join(mac, "mac-prozesse.txt"), 1, 1);
   assert.equal(macLaeuft(mac, uhr.jetzt()), null, "Mac ohne Lebenszeichen: nur die fünf Server-Plätze");
@@ -158,4 +158,15 @@ test("PF06 Stand-Übersicht: wer auf Antonio wartet, steht nur unter „wartet a
   uebergang(db, "auftrag", auftragVonAntonio(db, "Alter Auftrag"), "geparkt", "auftrag.anhalten");
   const u = (stand(db, { geraet: "mac" }, t) as { uebersicht: { haelt: { titel: string }[]; dich: { titel: string }[] } }).uebersicht;
   assert.deepEqual([u.haelt.map((e) => e.titel), u.dich.map((e) => e.titel)], [["Kette"], ["Ohne Frage", "Ein alter Auftrag: eine Antwort von dir"]]);
+});
+
+test("PF06 Stand-Texte: je Frage der eigene Verlauf, Probe unsichtbar, keine Pfade und Dateien", () => {
+  const db = frischesRegister(), t = um("10:00"), a = auftragVonAntonio(db, "Wackler messen"), b = auftragVonAntonio(db, "Schlüssel", { titel: "Datei test/a/b.test.js und /home/u/k/halt.txt lesen" });
+  for (const [id, satz] of [[a, "Messung liegt vor."], [b, "Zweig liegt auf GitHub."]]) ereignis(db, { art: "fortschreibung", auftrag_id: id, daten: { letzter_stand: satz } });
+  const f = jaNeinFrage(db, a, "Sperre scharf schalten?"), davor = { id: "", davor: [{ satz: "" }] };
+  auftragVonAntonio(db, "Probe Entscheiden", { verantwortlich: "probe" });
+  const s = stand(db, { geraet: "mac" }, t) as { braucht_dich?: (typeof davor)[]; buendel: { fragen: (typeof davor)[] }; uebersicht: object }, sicht = JSON.stringify(s.uebersicht);
+  assert.deepEqual([...(s.braucht_dich ?? []), ...s.buendel.fragen].find((x) => x.id === f)?.davor.map((d) => d.satz), ["Messung liegt vor."]);
+  assert.match(sicht, /Datei eine Datei und einem Ordner lesen/);
+  assert.doesNotMatch(sicht, /Probe Entscheiden|\.test\.js|\/home|halt\.txt/);
 });

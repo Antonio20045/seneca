@@ -33,9 +33,7 @@ export function lebensbereich(text: string, vorschlag?: unknown): string {
   return ["soziales", "wachstum", "unternehmertum"].includes(v) ? v : passt(regelText("bereich_wachstum")) ? "wachstum" : passt(regelText("bereich_soziales")) ? "soziales" : regelText("bereich_standard");
 }
 
-export function regelListe(name: string): string[] {
-  return regelText(name).split(",");
-}
+export const regelListe = (name: string): string[] => regelText(name).split(",");
 
 export function naechsteUhrzeit(text: string, jetzt: number): number {
   const [h, m] = text.split(":").map(Number);
@@ -76,3 +74,5 @@ export function kalenderSpanne(jetzt: number): { von: number; wochen: number } {
   const von = d.getTime();
   return { von, wochen: Math.max(Math.floor((heute - von + EINHEIT_MS.h) / woche) + 1 + regelZahl("kal_wochen_vor"), Math.ceil((monatsEnde - von) / woche)) };
 }
+
+export const klartext = (t: string): string => t.replace(/(?<!\w)(?:~|\/[\w.-]*)(?:\/[\w.@-]+)+\/?/g, "einem Ordner").replace(/[\w./-]*[\w-]?\.(?:test\.)?(?:tsx?|jsx?|mjs|json|md|sh|py|swift|txt|ya?ml)\b/g, "eine Datei").replace(/(?<!\w)_?[A-Za-z]+(?:_[A-Za-z]+)+\b|\b[a-z]{3,}[A-Z]\w+\b/g, "ein Feld").replace(/\b[A-Z][A-Z0-9]*\d[A-Z0-9]*\b/g, "").replace(/\s*\((?:CI|nach|ab)?\s*\)/g, "").replace(/\s{2,}/g, " ").replace(/\s+([,.:;?!])/g, "$1").trim();

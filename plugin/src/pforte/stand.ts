@@ -9,7 +9,7 @@ import { weg, wochenplan } from "./wochenplan.ts";
 import { verlauf } from "./verlauf.ts";
 import { buendelFortschritt, entscheiden, fensterStart, optionenSicht } from "./entscheiden.ts";
 import type { Register } from "../register/schema.ts";
-import { appRegeln, lebensbereich, letzteUhrzeit, msAusMinuten, naechsteUhrzeit, regelMs, regelText, regelZahl, sekundenAusMs } from "../regeln.ts";
+import { appRegeln, klartext, lebensbereich, letzteUhrzeit, msAusMinuten, naechsteUhrzeit, regelMs, regelText, regelZahl, sekundenAusMs } from "../regeln.ts";
 import { anzeigeName, mitarbeiter } from "../team.ts";
 
 const SCHEMA = 1;
@@ -66,7 +66,7 @@ function frageSicht(db: Register, f: Zeile, jetzt: number) {
     zustellung: zst, rueckfragen: g.rueckfragen ?? [], zurueckgehalten: frei ? `Bis ${stundeAlsWort(frei.zeit)} zurückgehalten${halt.grund === "fokus" ? ", weil du im Fokus warst" : ""}.` : null,
     antwort: f.antwort ? { wahl: f.antwort, geraet: f.antwort_geraet, zeit: f.antwort_um } : null, ...bericht(db, String(f.auftrag_id)),
     grund: g.grund ?? null, lage: g.lage ?? null, zusatz: g.zusatz ?? null, haengt: g.haengt ?? [],
-    davor: heuteSaetze(db, String(f.von), letzteUhrzeit(regelText("tag_grenze"), jetzt)).slice(-regelZahl("mehr_davor")),
+    davor: heuteSaetze(db, String(f.von), letzteUhrzeit(regelText("tag_grenze"), jetzt), f).slice(-regelZahl("mehr_davor")),
   };
 }
 
@@ -132,8 +132,8 @@ function arbeitSicht(db: Register, l: Zeile, name: string, tagBeginn: number, je
   };
 }
 
-function heuteSaetze(db: Register, name: string, tagBeginn: number) {
-  const mein = (e: Zeile) => !!e.auftrag_id && hole(db, "auftrag", String(e.auftrag_id))?.verantwortlich === name;
+function heuteSaetze(db: Register, name: string, tagBeginn: number, frage?: Zeile) {
+  const mein = (e: Zeile) => !!e.auftrag_id && hole(db, "auftrag", String(e.auftrag_id))?.verantwortlich === name && (!frage || (e.auftrag_id === frage.auftrag_id && e.frage_id !== frage.id));
   return [...ereignisse(db, { art: "fortschreibung", seit: tagBeginn }), ...ereignisse(db, { art: "frage.gestellt", seit: tagBeginn })].filter(mein).sort((x, y) => Number(x.zeit) - Number(y.zeit))
     .map((e) => ({ um: e.zeit, frage_id: e.frage_id, satz: e.art === "fortschreibung" ? JSON.parse(String(e.daten ?? "{}")).letzter_stand : gefragt(JSON.parse(String(e.daten ?? "{}")).kurz, String(hole(db, "frage", String(e.frage_id)).text)) }));
 }
@@ -172,20 +172,22 @@ function wartetSatz(db: Register, offen: Zeile[]): string | null {
   return `${((ZAHLWORT[fs.length] ?? String(fs.length)).replace(/^./, (c) => c.toUpperCase()))} ${fs.length === 1 ? "Frage" : "Fragen"}${von.length === 1 ? ` von ${von[0]}` : ""} ${fs.length === 1 ? "wartet" : "warten"} noch.${wo.length ? ` ${wo.join(", ")}.` : ""}`;
 }
 
+const probe = (a: Zeile): boolean => /^probe/.test(String(a.verantwortlich));
+
 function uebersicht(db: Register) {
   const titel = (id: string) => String(hole(db, "auftrag", id)?.titel ?? "");
-  const eintrag = (a: Zeile, mehr: object) => ({ id: a.id, wer: a.verantwortlich, titel: a.titel, erstellt: a.erstellt, seit: a.geaendert, ...mehr });
-  const offen = auftraege(db, ["wartet", "bereit"]).filter((a) => a.quelle !== "dauerauftrag"), woran = (a: Zeile) => String(a.wartet_auf ?? "");
-  const haengt = aktiveLaeufe(db).filter((l) => l.zustand === "haengt").map((l) => ({ id: l.auftrag_id, wer: l.mitarbeiter, titel: titel(String(l.auftrag_id)), grund: `Kein neuer Schritt${l.letzter_schritt ? `, zuletzt: ${l.letzter_schritt}` : ""}`,
+  const eintrag = (a: Zeile, mehr: object) => ({ id: a.id, wer: a.verantwortlich, titel: klartext(String(a.titel)), erstellt: a.erstellt, seit: a.geaendert, ...mehr });
+  const offen = auftraege(db, ["wartet", "bereit"]).filter((a) => a.quelle !== "dauerauftrag" && !probe(a)), woran = (a: Zeile) => String(a.wartet_auf ?? "");
+  const haengt = aktiveLaeufe(db).filter((l) => l.zustand === "haengt").map((l) => ({ id: l.auftrag_id, wer: l.mitarbeiter, titel: klartext(titel(String(l.auftrag_id))), grund: klartext(`Kein neuer Schritt${l.letzter_schritt ? `, zuletzt: ${l.letzter_schritt}` : ""}`),
     erstellt: hole(db, "auftrag", String(l.auftrag_id))?.erstellt, seit: ereignisse(db, { art: "lauf.schritt", lauf_id: String(l.id), grenze: 1 })[0]?.zeit ?? l.gestartet }));
   const mitFrage = new Set(fragen(db, "offen").flatMap((f) => [String(f.auftrag_id), String(hole(db, "auftrag", String(f.auftrag_id))?.eltern_id)]));
-  const ohneFrage = offen.filter((a) => a.zustand === "wartet" && !/^(frage|auftrag):/.test(woran(a)) && !mitFrage.has(String(a.id))), aufDich = (a: Zeile) => /^Antonio/.test(woran(a)), alt = auftraege(db, ["geparkt"]);
+  const ohneFrage = offen.filter((a) => a.zustand === "wartet" && !/^(frage|auftrag):/.test(woran(a)) && !mitFrage.has(String(a.id))), aufDich = (a: Zeile) => /^Antonio/.test(woran(a)), alt = auftraege(db, ["geparkt"]).filter((a) => !probe(a));
   return {
-    haelt: [...haengt, ...ohneFrage.filter((a) => !aufDich(a)).map((a) => eintrag(a, { grund: a.letzter_stand || woran(a) }))],
-    dich: [...ohneFrage.filter(aufDich).map((a) => eintrag(a, { grund: woran(a).replace(/^Antonios?:?\s*/, "") })),
-      ...(alt.length ? [{ id: "geparkt", wer: "seneca", titel: `${alt.length === 1 ? "Ein alter Auftrag" : `${alt.length} alte Aufträge`}: eine Antwort von dir`, grund: alt.map((a) => a.titel).join(", "), seit: Math.min(...alt.map((a) => Number(a.geaendert))) }] : [])],
+    haelt: [...haengt, ...ohneFrage.filter((a) => !aufDich(a)).map((a) => eintrag(a, { grund: klartext(String(a.letzter_stand || woran(a))) }))],
+    dich: [...ohneFrage.filter(aufDich).map((a) => eintrag(a, { grund: klartext(woran(a).replace(/^Antonios?:?\s*/, "")) })),
+      ...(alt.length ? [{ id: "geparkt", wer: "seneca", titel: `${alt.length === 1 ? "Ein alter Auftrag" : `${alt.length} alte Aufträge`}: eine Antwort von dir`, grund: klartext(alt.map((a) => a.titel).join(", ")), seit: Math.min(...alt.map((a) => Number(a.geaendert))) }] : [])],
     naechstes: offen.filter((a) => a.zustand === "bereit" || woran(a).startsWith("auftrag:")).slice(0, regelZahl("uebersicht_max"))
-      .map((a) => eintrag(a, { nach: woran(a).startsWith("auftrag:") ? titel(woran(a).slice(8)) : null, ab: a.naechster_anlass })),
+      .map((a) => eintrag(a, { nach: woran(a).startsWith("auftrag:") ? klartext(titel(woran(a).slice(8))) : null, ab: a.naechster_anlass })),
     ...JSON.parse(wert(db, "bahnen:stand")?.wert ?? '{"mac":false,"bahnen":[]}'),
   };
 }
@@ -223,7 +225,7 @@ export function stand(db: Register, eingabe: { geraet: string; revision?: number
       .map((a) => ({ id: a.id, titel: a.titel, ziel: a.ziel, wer: a.verantwortlich, pruefer: !!a.pruefer_noetig, erteilt: a.erstellt,
         bis: a.schaetzung_min ? Number(a.erstellt) + msAusMinuten(Number(a.schaetzung_min)) : null, dauer_min: a.schaetzung_min,
         danach: a.abnahme_durch === "antonio" ? `${a.pruefer_noetig ? "Prüfer schaut drüber, dann kommt es" : "Es kommt"} als Abnahme ins Fenster um ${regelText("fenster").split(" ")[0]}` : "Fertig ohne Abnahme" })),
-    heute_erledigt: auftraege(db, ["erledigt"]).filter((a) => Number(a.geaendert) >= tagBeginn).map((a) => ({ id: a.id, titel: a.titel, ergebnis: JSON.parse(String(a.ergebnis ?? "null")),
+    heute_erledigt: auftraege(db, ["erledigt"]).filter((a, _, l) => Number(a.geaendert) >= tagBeginn && !probe(a) && !l.some((b) => b.titel === a.titel && b.verantwortlich === a.verantwortlich && Number(b.geaendert) > Number(a.geaendert))).map((a) => ({ id: a.id, titel: klartext(String(a.titel)), ergebnis: JSON.parse(String(a.ergebnis ?? "null")),
       wer: anzeigeName(String(a.verantwortlich)), pruefer: !!a.pruefer_noetig, um: a.geaendert, min: Math.round((Number(a.geaendert) - Number(a.erstellt)) / 60000), kosten_cent: kostenSeit(db, 0, { auftrag_id: String(a.id) }) })),
     termine: termineAm(db, jetzt).map((t) => ({ ...terminSicht(db, t), weg: weg(db, t).kurz })),
     wochenplan: wochenplan(db, jetzt),

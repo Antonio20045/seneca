@@ -63,7 +63,7 @@ enum SnStandLogik {
             SnStandZeile(id: "l\(m.auftrag_id ?? m.name)", art: .laeuft, wer: m.name, werId: m.id, titel: m.titel ?? m.satz ?? "arbeitet", unter: nil, seit: m.seit, ort: ortWort(m.ort),
                          weg: weg([("angelegt", m.arbeit?.erteilt), ("begonnen", m.seit)], j), blatt: bl(m.auftrag_id))
         }
-        z += (u?.bahnen ?? []).filter { $0.zustand == "laeuft" }.map { b in
+        z += (u?.bahnen ?? []).filter { $0.zustand == "laeuft" && $0.phase != "wartet-pr" }.map { b in
             SnStandZeile(id: "bl\(b.issue)", art: .laeuft, wer: "Hermes", werId: "produkt", titel: b.titel ?? "Paket \(b.issue)", unter: bahnWort(b), seit: b.seit, ort: b.ort,
                          weg: weg([("Paket \(b.issue), seit", b.seit)], j))
         }
@@ -71,8 +71,8 @@ enum SnStandLogik {
             SnStandZeile(id: "n\(e.id)", art: .naechstes, wer: name(e.wer), werId: e.wer, titel: e.titel, unter: e.nach.map { "nach „\($0)“" } ?? e.ab.map { "ab \(kurz($0, j))" },
                          weg: weg([("angelegt", e.erstellt)], j), blatt: bl(e.id))
         }
-        z += (u?.bahnen ?? []).filter { $0.zustand == "wartet" }.map { b in
-            SnStandZeile(id: "bn\(b.issue)", art: .naechstes, wer: "Hermes", werId: "produkt", titel: b.titel ?? "Paket \(b.issue)", unter: "wartet auf einen Platz", ort: b.ort, weg: [])
+        z += (u?.bahnen ?? []).filter { $0.zustand == "wartet" || ($0.zustand == "laeuft" && $0.phase == "wartet-pr") }.map { b in
+            SnStandZeile(id: "bn\(b.issue)", art: .naechstes, wer: "Hermes", werId: "produkt", titel: b.titel ?? "Paket \(b.issue)", unter: b.zustand == "wartet" ? "wartet auf einen Platz" : bahnWort(b), ort: b.ort, weg: [])
         }
         z += (s.heute_erledigt ?? []).map { e in
             SnStandZeile(id: "e\(e.id)", art: .fertig, wer: e.wer ?? "", werId: id(e.wer ?? ""), titel: e.titel, seit: e.um, weg: weg([("fertig", e.um)], j), blatt: bl(e.id))
@@ -135,6 +135,7 @@ struct SnStandTafel: View {
                     gruppe(z.filter { $0.art == .dich }.dropFirst().map { $0 }, gross: true).padding(.top, 28)
                     gruppe(z.filter { $0.art == .haelt }, gross: false).padding(.top, 36)
                     gruppe(z.filter { $0.art == .laeuft }, gross: false).padding(.top, 36)
+                    if let p = stand.uebersicht?.plaetze { Text("Hermes: \(p)").font(Schrift.grotesk(14)).foregroundStyle(TafelFarbe.leise).padding(.top, 14) }
                     HStack(alignment: .top, spacing: 24) {
                         gruppe(z.filter { $0.art == .naechstes }, gross: false, leise: true).frame(maxWidth: .infinity, alignment: .leading)
                         gruppe(z.filter { $0.art == .fertig }, gross: false, leise: true).frame(maxWidth: .infinity, alignment: .leading)

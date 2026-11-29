@@ -216,7 +216,7 @@ public struct SenecaStand: Codable, Equatable, Sendable {
             public var issue: String; public var ort: String; public var zustand: String; public var phase: String; public var grund: String; public var seit: Double; public var titel: String?; public var auf: String?
             public var id: String { issue }
         }
-        public var haelt: [Eintrag]; public var dich: [Eintrag]?; public var naechstes: [Eintrag]; public var bahnen: [Bahn]; public var mac: Bool
+        public var haelt: [Eintrag]; public var dich: [Eintrag]?; public var naechstes: [Eintrag]; public var bahnen: [Bahn]; public var mac: Bool; public var plaetze: String?
     }
     public var auftraege_neu: [AuftragNeu]?
     public var termine: [Termin]?
