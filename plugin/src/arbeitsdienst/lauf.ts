@@ -193,7 +193,7 @@ export function werkzeugFrage(db: Register, sitzung: string, f: NeueFrage): stri
   const a = l && hole(db, "auftrag", String(l.auftrag_id)), ziel = f.auftrag_id ?? String(a?.id), besetzt = offeneFrage(db, ziel);
   if ((!besetzt || besetzt.text === f.text) && (!l || !a || a.quelle !== "dauerauftrag")) return frageStellen(db, { ...f, auftrag_id: ziel });
   return schritt(db, () => {
-    const { id } = auftragAnlegen(db, { art: "eigener", quelle: "eigene_idee", wortlaut: f.text, wortlaut_quelle: `lauf:${l?.id ?? sitzung}`, titel: f.kurz ?? f.text.slice(0, regelZahl("titel_zeichen")), ziel: f.empfehlung,
+    const { id } = auftragAnlegen(db, { art: "eigener", quelle: "eigene_idee", eltern_id: l ? undefined : ziel, wortlaut: f.text, wortlaut_quelle: `lauf:${l?.id ?? sitzung}`, titel: f.kurz ?? f.text.slice(0, regelZahl("titel_zeichen")), ziel: f.empfehlung,
       abnahme: "Antonio hat geantwortet, der nächste Schritt ist getan.", abnahme_durch: "beleg", pruefer_noetig: false, verantwortlich: f.von, auftraggeber: f.von, bereich: mandat(f.von).bereich[0], arbeitsart: "standard" });
     const frage = frageStellen(db, { ...f, auftrag_id: id });
     uebergang(db, "auftrag", id, "wartet", "frage", { wartet_auf: `frage:${frage}`, folge: f.wenn_nichts, naechster_anlass: uhr.jetzt() + regelMs("lange_wartend_h") });

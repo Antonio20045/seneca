@@ -14,8 +14,8 @@ export function blaetter(db: Register, jetzt: number) {
     .filter((a) => a.quelle !== "dauerauftrag").map((a) => {
       const l = laeufe.get(String(a.id)), f = offen.get(String(a.id));
       return { id: a.id, titel: a.titel, ziel: a.ziel, zustand: a.zustand, wer: anzeigeName(String(a.verantwortlich)), wer_id: a.verantwortlich, projekt: a.projekt ?? null,
-        erstellt: a.erstellt, geaendert: a.geaendert, frist: a.frist ?? null, nr: a.schritt_nr ?? null, von: a.schritt_gesamt ?? null, wartet: a.wartet_auf || null,
-        auf_dich: !!f || /^Antonio/.test(String(a.wartet_auf ?? "")), stand: a.letzter_stand || null, naechster: a.naechster_schritt || null, pruefer: !!a.pruefer_noetig, frage: f?.id ?? null,
+        erstellt: a.erstellt, geaendert: a.geaendert, frist: a.frist ?? null, nr: a.schritt_nr ?? null, von: a.schritt_gesamt ?? null, wartet: f ? String(f.text) : a.wartet_auf || null,
+        auf_dich: !!f, stand: a.letzter_stand || null, naechster: a.naechster_schritt || null, pruefer: !!a.pruefer_noetig, frage: f?.id ?? null,
         lauf: l ? { zustand: l.zustand, seit: l.gestartet, schritt_um: l.letzter_schritt_um, schritt: l.letzter_schritt ?? null } : null };
     });
 }
