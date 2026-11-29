@@ -201,6 +201,11 @@ struct SenecaNativApp: App {
         if let art = ProcessInfo.processInfo.environment["SENECA_DIKTAT_BLASE"] {
             Task { try? await Task.sleep(for: .seconds(1.5)); diktat.blasenProbe(art) }
         }
+        if ProcessInfo.processInfo.environment["SENECA_DIKTAT_FERN"] != nil {
+            DistributedNotificationCenter.default().addObserver(forName: .init("de.antonio.seneca.diktat-probe"), object: nil, queue: .main) { n in
+                MainActor.assumeIsolated { diktat.blasenProbe(n.object as? String ?? "") }
+            }
+        }
         #endif
         if !MacPfade.nebenher { await diktat.starte() }
     }

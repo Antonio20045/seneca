@@ -278,18 +278,32 @@ final class DiktatBlase {
     private var schirm: NSScreen?
     private var messzone = CGRect.zero
     private var wechselAbo: AnyCancellable?
+    private var angelegt = Date.distantPast
 
     func zeige(dienst: DiktatDienst) {
-        guard panel == nil else { return }
+        guard self.dienst == nil else { return }
         self.dienst = dienst
+        let ws = NSWorkspace.shared.notificationCenter
+        wechselAbo = Publishers.Merge(ws.publisher(for: NSWorkspace.activeSpaceDidChangeNotification), ws.publisher(for: NSWorkspace.didActivateApplicationNotification))
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.nachziehen() } }
+        abo = Publishers.CombineLatest(dienst.$zustand, dienst.$beendetHinweis).removeDuplicates { $0 == $1 }
+            .sink { [weak self] z, hinweis in
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.aktualisiere(z, beendetHinweis: hinweis) } }
+            }
+    }
+
+    private func legeAn() {
+        guard let dienst else { return }
+        panel?.orderOut(nil)
+        panel?.close()
         let h = NSHostingView(rootView: DiktatBlasenBuehne(dienst: dienst, anzeige: anzeige))
         h.sizingOptions = []
         let p = DiktatPanel(contentRect: CGRect(x: 0, y: 0, width: 600, height: 200),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         p.contentView = h
         p.isFloatingPanel = true
         p.level = .statusBar
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = false
@@ -300,13 +314,7 @@ final class DiktatBlase {
         p.alphaValue = 0
         panel = p
         host = h
-        let ws = NSWorkspace.shared.notificationCenter
-        wechselAbo = Publishers.Merge(ws.publisher(for: NSWorkspace.activeSpaceDidChangeNotification), ws.publisher(for: NSWorkspace.didActivateApplicationNotification))
-            .sink { [weak self] _ in MainActor.assumeIsolated { self?.nachziehen() } }
-        abo = Publishers.CombineLatest(dienst.$zustand, dienst.$beendetHinweis).removeDuplicates { $0 == $1 }
-            .sink { [weak self] z, hinweis in
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.aktualisiere(z, beendetHinweis: hinweis) } }
-            }
+        angelegt = Date()
     }
 
     private func kapselGroesse() -> CGSize {
@@ -367,7 +375,11 @@ final class DiktatBlase {
     private func stoppeTakt() { takt?.invalidate(); takt = nil }
 
     private func nachziehen() {
-        if sichtbarLaut, let p = panel, p.alphaValue > 0, !(p.isVisible && p.isOnActiveSpace) { p.orderFrontRegardless() }
+        guard sichtbarLaut, let p = panel, p.alphaValue > 0, !(p.isVisible && p.isOnActiveSpace) else { return }
+        p.orderFrontRegardless()
+        guard !p.isOnActiveSpace, Date().timeIntervalSince(angelegt) > 1 else { return }
+        p.alphaValue = 0
+        aktualisiere(zustand, beendetHinweis: beendetHinweis)
     }
 
     private func messe() {
@@ -397,28 +409,32 @@ final class DiktatBlase {
     }
 
     private func aktualisiere(_ z: DiktatDienst.Zustand, beendetHinweis hinweis: Bool) {
-        guard let p = panel else { return }
         zustand = z
         beendetHinweis = hinweis
         if !sichtbarLaut {
             stoppeTakt()
+            guard let p = panel else { return }
             NSAnimationContext.runAnimationGroup({ c in
                 c.duration = 0.25
                 p.animator().alphaValue = 0
             }, completionHandler: { [weak self, weak p] in
                 MainActor.assumeIsolated {
-                    guard let self, !self.sichtbarLaut, p?.alphaValue == 0 else { return }
-                    p?.orderOut(nil)
+                    guard let self, !self.sichtbarLaut, let p, p.alphaValue == 0 else { return }
+                    p.orderOut(nil)
+                    p.close()
+                    if self.panel === p { self.panel = nil; self.host = nil }
                     self.hindernisse = []
                 }
             })
             return
         }
-        p.ignoresMouseEvents = !istFehler
-        let neuAuf = !p.isVisible || p.alphaValue == 0
+        let neuAuf = panel.map { !$0.isVisible || $0.alphaValue == 0 } ?? true
         if neuAuf {
+            legeAn()
             schirm = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         }
+        guard let p = panel else { return }
+        p.ignoresMouseEvents = !istFehler
         neuBerechnen(sprung: neuAuf || istFehler)
         p.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { c in
