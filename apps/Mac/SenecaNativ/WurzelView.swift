@@ -19,6 +19,9 @@ struct WurzelView: View {
         }
         .animation(Kurve.ease(0.25), value: modell.zustand)
         .fensterSichtAusHauptfenster()
+        #if DEBUG
+        .task { await SnSeitenProbe.laufe(modell: modell) }
+        #endif
     }
 }
 

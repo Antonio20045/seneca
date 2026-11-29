@@ -5,7 +5,7 @@ enum SnOrt: CaseIterable {
     case heute, projekte, fragen, kalender, statistik, gespraeche
 
     var titel: String {
-        switch self { case .heute: "Heute"; case .projekte: "Projekte"; case .fragen: "Entscheiden"; case .kalender: "Kalender"; case .statistik: "Statistik"; case .gespraeche: "Gespräche" }
+        switch self { case .heute: "Heute"; case .projekte: "Projekte"; case .fragen: "Entscheiden"; case .kalender: "Kalender"; case .statistik: "Übersichten"; case .gespraeche: "Gespräche" }
     }
 
     var seite: Seite {

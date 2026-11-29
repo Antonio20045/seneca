@@ -8,7 +8,9 @@ let package = Package(
     targets: [
         .target(name: "SenecaVerbindung", path: "Sources/SenecaVerbindung"),
         .target(name: "SenecaText", path: "Sources/SenecaKern", sources: ["Pocket/MarkdownBlocks.swift", "Web/JSRegex.swift"]),
+        .target(name: "SenecaSeite", path: "Sources/SenecaKern", sources: ["Seite"]),
         .testTarget(name: "PF11", dependencies: ["SenecaVerbindung", "SenecaText"], path: "Tests/PF11"),
+        .testTarget(name: "PF14", dependencies: ["SenecaSeite"], path: "Tests/PF14"),
     ],
     swiftLanguageModes: [.v5]
 )

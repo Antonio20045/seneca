@@ -115,6 +115,7 @@ struct RahmenView: View {
             Task { await store.aktualisiereSitzungen() }
         }
         .task { await SnWeg.gemeinsam.laufe(modell.store) }
+        .task(id: "\(modell.store.stand?.revision ?? 0)|\(modell.store.isConnected)") { await SnSeitenModell.gemeinsam.lade(modell.store) }
     }
 
     private var blattWer: String? { modell.blattId.flatMap { id in modell.store.stand?.blaetter?.first { $0.id == id }?.wer } }
@@ -132,7 +133,7 @@ struct RahmenView: View {
             SnProjekteEcht(modell: modell, store: modell.store)
         case .kalender: SnKalenderEcht(modell: modell, store: modell.store)
         case .entscheidungen: SnEntscheidenEcht(modell: modell, store: modell.store)
-        case .statistik: SnTafelnSeite(store: modell.store)
+        case .statistik: SnUebersichtenSeite(modell: modell)
         case .stand: SnStandEcht(modell: modell, store: modell.store)
         } }
         .environment(\.mehrZu) { modell.zeigeMehr($0) }

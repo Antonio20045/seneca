@@ -190,6 +190,7 @@ struct SnChatSeite: View {
     @State private var ziehSatz = ""
     @State private var anzeigen: [GespraechAnzeige] = []
     @StateObject private var buehne = SnBildBuehne()
+    @ObservedObject private var seitenModell = SnSeitenModell.gemeinsam
     var schliesse: () -> Void
 
     init(modell: AppModell, steuerung: SnChatSteuerung, schliesse: @escaping () -> Void) {
@@ -267,6 +268,7 @@ struct SnChatSeite: View {
                         .equatable()
                         .verlaufRein()
                         .layoutPriority(1)
+                    if let c = SeiteLogik.chip(seitenModell.seiten, besitzer: agent, angesehen: seitenModell.angesehen) { SnSeitenChip(titel: c.titel) { seitenModell.oeffne(c.id, store: store, modell: modell) } }
                     if live == nil, let m = mitglied, !istSeneca, m.zustand == "arbeitet" { SnGespraechLauf(mitglied: m).transition(.opacity) }
                 }
                 .frame(width: breite).padding(.leading, links).padding(.top, 92).padding(.bottom, SnDock.freiraum(dockHoehe: steuerung.dockHoehe)).frame(height: g.size.height)

@@ -12,7 +12,7 @@ enum Seite: String, CaseIterable {
         case .kalender: return "Kalender"
         case .entscheidungen: return "Entscheiden"
         case .projekte: return "Projekte"
-        case .statistik: return "Statistik"
+        case .statistik: return "Übersichten"
         case .stand: return "Stand"
         }
     }
