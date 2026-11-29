@@ -241,13 +241,13 @@ struct HeuteTafel: View {
             }
             Text(f.text).font(Sundartha.grotesk(17)).foregroundStyle(.white).zeilenHoehe(24, schrift: 17).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             if let k = f.kontext?.worum {
-                Text(k).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(18, schrift: 13).lineLimit(2).padding(.top, 6)
+                Text(k).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(18, schrift: 13).lineLimit(2).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
             }
             Fliess(abstand: 4) {
                 ForEach(Array(wahl.enumerated()), id: \.offset) { _, o in
                     if let wert = o.wert { knopf(o.text ?? wert, haupt: o.wert == haupt?.wert) { antworte(f, wert) } }
                 }
-                knopf("Später", haupt: false) { antworte(f, "spaeter") }
+                if !TeamLogik.eigenesSpaeter(f) { knopf("Später", haupt: false) { antworte(f, "spaeter") } }
                 knopf("Mehr", haupt: false) { oeffne(.frage) }
             }
             .padding(.top, 14)
