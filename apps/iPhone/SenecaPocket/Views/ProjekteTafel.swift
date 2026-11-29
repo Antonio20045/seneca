@@ -1,13 +1,7 @@
 import SwiftUI
 
-enum ProjekteLogik {
-    static let wegName = "Der Weg zu 100 km"
-}
-
 struct ProjekteTafel: View {
     var stand: SenecaStand
-    @EnvironmentObject private var store: SenecaStore
-    @StateObject private var model = StatistikModel()
 
     var oeffne: (String) -> Void = { _ in }
     @Environment(\.wege) private var wege
@@ -47,22 +41,10 @@ struct ProjekteTafel: View {
                     .buttonStyle(.plain).accessibilityIdentifier("projekt-\(p.name)")
                     .disabled(!hatPhasen && fragen.isEmpty)
                 }
-                if !liste.contains(where: { $0.name == ProjekteLogik.wegName }) { weg }
             }
             .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 110)
         }
         .scrollIndicators(.hidden)
         .listeOben()
-        .task { await model.laden(store: store) }
-    }
-
-    private var weg: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(ProjekteLogik.wegName).font(Sundartha.serif(26)).foregroundStyle(.white)
-            (Text("Wachstum · ").foregroundColor(TafelFarbe.bereich("wachstum")) + Text("Lauf im Juni").foregroundColor(TafelFarbe.leise)).font(Sundartha.grotesk(12)).padding(.bottom, 10)
-            WegZu100(k: model.laufDaten?.kennzahlen?.lauf)
-        }
-        .padding(.vertical, 18)
-        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
     }
 }

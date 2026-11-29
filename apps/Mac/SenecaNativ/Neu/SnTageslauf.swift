@@ -30,7 +30,7 @@ enum HeuteBild {
                         SnKopplungTafel(code: Kopplungscode(adresse: "https://seneca.beispiel.ts.net", schluessel: "beispiel", name: "MacBook Pro von Antonio", bis: Date().addingTimeInterval(582)), iphone: false, neu: {})
                             .frame(maxHeight: .infinity, alignment: .top)
                     case "projekte":
-                        SnProjekteTafel(stand: s, zuDenFragen: {}, lauf: HeuteTafelLogik.beispielStatistik(env["SENECA_STATISTIK"])?.kennzahlen)
+                        SnProjekteTafel(stand: s, zuDenFragen: {})
                         SnGeruestBild(stand: s, aktiv: .projekte)
                     case "projekt-detail":
                         if let pr = s.projekte?.liste?.first(where: { $0.name == (env["SENECA_PROJEKT"] ?? "Training 100 km") }) {

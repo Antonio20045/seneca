@@ -160,7 +160,7 @@ struct SnGespraechRand: View {
                 etikett("Worum es geht")
                 Text(p.worum ?? p.untertitel ?? p.name).font(Schrift.serif(24)).lineHeight(.exact(points: 27)).foregroundStyle(Color.white).fixedSize(horizontal: false, vertical: true)
             }
-            if let ph = p.phasen, !ph.isEmpty {
+            if let ph = p.phasen, !ph.isEmpty, let satz = p.stand_satz {
                 VStack(alignment: .leading, spacing: 8) {
                     etikett("Stand")
                     HStack(spacing: 4) {
@@ -168,7 +168,7 @@ struct SnGespraechRand: View {
                             RoundedRectangle(cornerRadius: 2).fill(x.zustand == "fertig" ? TafelFarbe.himmel : x.zustand == "jetzt" ? TafelFarbe.bernstein : Color.white.opacity(0.14)).frame(height: 4)
                         }
                     }
-                    Text(GL.standSatz(ph)).font(Schrift.grotesk(13)).lineHeight(.exact(points: 19)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true)
+                    Text(satz).font(Schrift.grotesk(13)).lineHeight(.exact(points: 19)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true)
                 }
             }
             VStack(alignment: .leading, spacing: 6) {

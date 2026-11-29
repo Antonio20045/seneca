@@ -103,15 +103,6 @@ enum GespraecheTafelLogik {
         return z
     }
 
-    static func standSatz(_ phasen: [SenecaStand.Phase]) -> String {
-        let fertig = phasen.filter { $0.zustand == "fertig" }.map(\.name)
-        let jetzt = phasen.first { $0.zustand == "jetzt" }?.name
-        let danach = phasen.drop { $0.zustand != "jetzt" }.dropFirst().map(\.name)
-        var s = fertig.isEmpty ? "" : fertig.joined(separator: " · ") + " fertig."
-        if let jetzt { s += (s.isEmpty ? "" : " ") + "Jetzt \(jetzt)" + (danach.isEmpty ? "." : ", dann \(danach.joined(separator: ", ")).") }
-        return s
-    }
-
     static func mitmachen(_ s: SenecaStand, projekt: String) -> [(name: String, was: String, hervor: Bool)] {
         var l: [(String, String, Bool)] = (s.team ?? []).filter { $0.projekt == projekt && $0.id != Hauptagent.id }.map { ($0.name, $0.zustand == "arbeitet" ? "arbeitet" : $0.zustand, false) }
         if s.offeneFragen.contains(where: { $0.projekt == projekt }) { l.append(("Du", "gibst frei", true)) }
