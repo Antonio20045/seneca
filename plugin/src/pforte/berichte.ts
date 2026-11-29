@@ -26,7 +26,7 @@ export function berichte(db: Register, tagBeginn: number, jetzt: number) {
     .filter((a) => a.quelle === "dauerauftrag" && a.arbeitsart !== "rundgang" && !SENECA.includes(String(a.arbeitsart)))
     .map((a) => ({ a, l: laeufe(db, a) })).filter(({ l }) => l.length);
   const neu = liste.filter(({ l }) => l[0].neu.length).map(({ a, l }) => ({ id: a.id, kopf: [a.titel, a.verantwortlich === regelText("dauerauftraege_von") ? null : a.projekt ?? a.bereich].filter(Boolean).join(" · "), um: l[0].um,
-    text: l[0].neu.join(" "), beleg: l[0].beleg, wer: a.verantwortlich, wer_name: anzeigeName(String(a.verantwortlich)) }));
+    text: l[0].neu.join("\n"), beleg: l[0].beleg, wer: a.verantwortlich, wer_name: anzeigeName(String(a.verantwortlich)) }));
   const gleich = liste.filter(({ l }) => !l[0].neu.length).map(({ a, l }) => {
     const bis = l.findIndex((x) => x.neu.length);
     const seit = l[bis === -1 ? l.length - 1 : bis - 1].um;

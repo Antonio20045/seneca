@@ -84,6 +84,8 @@ struct HeuteTafel: View {
                     .onLongPressGesture(minimumDuration: 0.6) { oeffne(.einstellungen) }
                     .accessibilityIdentifier("day.date")
                 Spacer()
+                Button { if allowTap() { oeffne(.einstellungen) } } label: { Image(systemName: "gearshape").font(.system(size: 16)).foregroundStyle(TafelFarbe.leise).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel("Einstellungen").accessibilityIdentifier("heute.einstellungen")
                 Button { if allowTap() { oeffne(.gespraeche) } } label: { GespraecheHinweis(chat: store.chat, frage: stand.wartet != nil) }
                     .buttonStyle(.plain)
             }
@@ -204,8 +206,8 @@ struct HeuteTafel: View {
     }
 
     private func frageBlock(_ f: SenecaStand.Frage) -> some View {
-        let wahl = (f.optionen ?? []).filter { $0.wert != "spaeter" }.prefix(3)
-        let haupt = wahl.first { $0.wert == f.empfehlung } ?? wahl.first
+        let wahl = TeamLogik.waehlbar(f)
+        let haupt = wahl.first
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Circle().fill(TafelFarbe.bernstein).frame(width: 7, height: 7)

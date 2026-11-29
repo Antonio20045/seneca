@@ -102,41 +102,6 @@ struct TafelWahl: View {
     }
 }
 
-struct Fliess: Layout {
-    var abstand: CGFloat = 8
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let r = reihen(proposal.width ?? .infinity, subviews)
-        return CGSize(width: proposal.width ?? r.map(\.breite).max() ?? 0, height: r.map(\.hoehe).reduce(0, +) + abstand * CGFloat(max(0, r.count - 1)))
-    }
-
-    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = b.minY
-        for r in reihen(b.width, subviews) {
-            var x = b.minX
-            for i in r.teile {
-                let g = subviews[i].sizeThatFits(.unspecified)
-                subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(g))
-                x += g.width + abstand
-            }
-            y += r.hoehe + abstand
-        }
-    }
-
-    private func reihen(_ breite: CGFloat, _ s: Subviews) -> [(teile: [Int], breite: CGFloat, hoehe: CGFloat)] {
-        var aus: [(teile: [Int], breite: CGFloat, hoehe: CGFloat)] = []
-        for i in s.indices {
-            let g = s[i].sizeThatFits(.unspecified)
-            if let l = aus.last, l.breite + abstand + g.width <= breite {
-                aus[aus.count - 1] = (l.teile + [i], l.breite + abstand + g.width, max(l.hoehe, g.height))
-            } else {
-                aus.append(([i], g.width, g.height))
-            }
-        }
-        return aus
-    }
-}
-
 struct TafelEingabe: View {
     var text: String
     var aktion: () -> Void

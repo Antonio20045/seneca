@@ -17,8 +17,10 @@ enum ChatTafelLogik {
         return m.zustand == "ruht" ? .ruht : .fertig
     }
 
-    static func laeuft(_ s: SenecaStand?) -> String? {
-        guard let m = s?.team?.first(where: { $0.zustand == "arbeitet" }), let satz = m.satz, let erst = satz.first else { return nil }
+    static func laeuft(_ s: SenecaStand?, bei partner: ChatPartner) -> String? {
+        guard let m = s?.team?.first(where: { $0.zustand == "arbeitet" && (partner.id == Hauptagent.id || kennung($0.name) == partner.id) }), let roh = m.satz else { return nil }
+        let satz = roh == "angenommen" ? "hat einen neuen Auftrag angenommen" : roh
+        guard let erst = satz.first else { return nil }
         return "\(m.name) \(erst.lowercased())\(satz.dropFirst())" + (m.rest_min.map { " · noch etwa \(Int($0)) Min" } ?? "")
     }
 }
@@ -197,8 +199,10 @@ struct ChatFrageZeile: View {
                 .font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(18, schrift: 13).padding(.leading, 17).frame(maxWidth: .infinity, alignment: .leading).transition(.opacity)
             }
             Fliess(abstand: 2) {
-                if let o, let w = o.wert {
-                    Button { antworte(w) } label: { Text(o.text ?? w).foregroundStyle(TafelFarbe.aufHimmel).padding(.horizontal, 16).frame(height: 40).background(Capsule().fill(TafelFarbe.himmel)) }
+                ForEach(Array(TeamLogik.waehlbar(f).enumerated()), id: \.offset) { i, a in
+                    if let w = a.wert {
+                        Button { antworte(w) } label: { Text(a.text ?? w).foregroundStyle(i == 0 ? TafelFarbe.aufHimmel : TafelFarbe.himmel).padding(.horizontal, 16).frame(height: 40).background(Capsule().fill(i == 0 ? TafelFarbe.himmel : Color.clear)).overlay(Capsule().strokeBorder(TafelFarbe.himmel.opacity(i == 0 ? 0 : 0.45), lineWidth: 1)) }
+                    }
                 }
                 Button { antworte("spaeter") } label: { Text("Später").padding(.horizontal, 12).frame(height: 40) }
                 Button(action: andereZeit) { Text("Andere Zeit").padding(.horizontal, 12).frame(height: 40) }

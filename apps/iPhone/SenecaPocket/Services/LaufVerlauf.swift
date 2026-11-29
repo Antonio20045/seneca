@@ -70,7 +70,7 @@ final class LaufVerlauf: ObservableObject {
             schreiben = [.workoutType(), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.heartRate), HKSeriesType.workoutRoute()]
         }
         #endif
-        try? await store.requestAuthorization(toShare: schreiben, read: lesen)
+        if schreiben.isEmpty { await HealthStatistik.anfragen() } else { try? await store.requestAuthorization(toShare: schreiben, read: lesen) }
         #if DEBUG
         if !schreiben.isEmpty { await LaufVerlaufProbe.anlegen(store) }
         #endif

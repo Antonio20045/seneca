@@ -78,7 +78,7 @@ struct FadenLayer: View {
             }
             .unten {
                 VStack(alignment: .leading, spacing: 18) {
-                    if let l = ChatTafelLogik.laeuft(store.stand) { HStack { ChatLaeuftZeile(satz: l); anhaltenKnopf } }
+                    if let l = ChatTafelLogik.laeuft(store.stand, bei: partner) { HStack { ChatLaeuftZeile(satz: l); anhaltenKnopf } }
                     if let f = offeneFrage, let stand = store.stand {
                         ChatFrageZeile(f: f, stand: stand, rueckfragen: feldLeer ? f.rueckfragen ?? [] : [], offen: $frageOffen,
                                        antworte: { store.antworte(frage: f.id, wahl: $0) },

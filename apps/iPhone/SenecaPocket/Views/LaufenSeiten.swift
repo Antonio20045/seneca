@@ -70,6 +70,16 @@ struct LaufZurueck: View {
     }
 }
 
+extension View {
+    func festZurueck(_ text: String, _ tun: @escaping () -> Void) -> some View {
+        overlay(alignment: .top) {
+            HStack { LaufZurueck(text: text, tun: tun); Spacer() }
+                .padding(.horizontal, 24).padding(.top, 62).padding(.bottom, 6).frame(maxWidth: .infinity)
+                .background(LinearGradient(colors: [Color.black.opacity(0.8), Color.black.opacity(0.8), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+        }
+    }
+}
+
 struct StreckenForm: View {
     var form: [[Double]]
     var farbe = TafelFarbe.himmel
@@ -101,8 +111,8 @@ struct LaufenStart: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                LaufZurueck(text: "Statistik", tun: zurueck)
-                Text("LAUFEN · " + LaufRechnen.datum(Date(), "'WOCHE' w").uppercased()).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
+                Color.clear.frame(height: 32)
+                Text("Laufen · " + LaufRechnen.datum(Date(), "'WOCHE' w").uppercased()).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
                 let satz = LaufRechnen.satzStart(liste, planKm: planKm, jetzt: Date())
                 TafelSatz(vor: satz.0, akzent: satz.1).padding(.top, 8).padding(.bottom, 4)
                 LaufStartKnopf(plan: LaufPlan.aus(k?.naechster, jetzt: Date()), liste: liste).padding(.top, 16)
@@ -141,6 +151,7 @@ struct LaufenStart: View {
             .padding(.horizontal, 24).padding(.top, 62).padding(.bottom, 60)
         }
         .scrollIndicators(.hidden)
+        .festZurueck("Statistik", zurueck)
     }
 
     private var woche: some View {
@@ -183,7 +194,7 @@ struct LaufenStart: View {
 
     private var letzte: some View {
         VStack(alignment: .leading, spacing: 0) {
-            LaufTitel(text: "Letzte Läufe", rechts: "WISCHEN")
+            LaufTitel(text: "Letzte Läufe", rechts: "Wischen")
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 10) {
                     ForEach(liste.prefix(12)) { l in
@@ -224,7 +235,7 @@ struct LaufenStart: View {
         return VStack(alignment: .leading, spacing: 0) {
             LaufTitel(text: "Trends", rechts: "12 MONATE · 12 WOCHEN")
             HStack(alignment: .top, spacing: 12) {
-                trendKarte(mitPuls ? "Pace bei Puls 140" : "Pace je Monat", LaufRechnen.pace(pace.last), mitPuls ? "schneller ist oben" : "Puls fehlt noch, darum Pace allein") {
+                trendKarte(mitPuls ? "Pace bei Puls 140" : "Pace je Monat", LaufRechnen.pace(pace.last), mitPuls ? "schneller ist oben" : "zu wenig Pulswerte, darum Pace allein") {
                     GeometryReader { g in
                         let lo = pace.min() ?? 0, hi = pace.max() ?? 1, n = max(1, pace.count - 1)
                         Path { p in p.addLines(pace.enumerated().map { CGPoint(x: g.size.width * CGFloat($0.offset) / CGFloat(n), y: hi > lo ? g.size.height * CGFloat(($0.element - lo) / (hi - lo)) : g.size.height / 2) }) }
@@ -289,7 +300,7 @@ struct AlleLaeufe: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     LaufZurueck(text: "Laufen", tun: zurueck)
-                    Text("LAUFEN · SEIT " + (liste.last.map { LaufRechnen.datum($0.datum, "MMM yyyy") } ?? "").uppercased()).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
+                    Text("Laufen · seit " + (liste.last.map { LaufRechnen.datum($0.datum, "MMM yyyy") } ?? "").uppercased()).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
                     TafelSatz(vor: "\(liste.count) Läufe, \(LaufRechnen.zahl(gesamt, 0)) km.", akzent: liste.first.map { "Der letzte am \(LaufRechnen.datum($0.datum, "d. MMMM"))." } ?? "")
                         .padding(.top, 8).padding(.bottom, 16)
                     streifen(m) { id in withAnimation(Bewegung.wechsel.kurve) { leser.scrollTo(id, anchor: .top) } }
@@ -298,7 +309,7 @@ struct AlleLaeufe: View {
                             HStack {
                                 Text(monat.name.uppercased()).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.zweit)
                                 Spacer()
-                                Text("\(LaufRechnen.zahl(monat.laeufe.reduce(0) { $0 + $1.km })) KM · \(monat.laeufe.count) \(monat.laeufe.count == 1 ? "LAUF" : "LÄUFE")").mono(11).foregroundStyle(TafelFarbe.leise)
+                                Text("\(LaufRechnen.zahl(monat.laeufe.reduce(0) { $0 + $1.km })) KM · \(monat.laeufe.count) \(monat.laeufe.count == 1 ? "Lauf" : "Läufe")").mono(11).foregroundStyle(TafelFarbe.leise)
                             }
                             .padding(.top, 22).padding(.bottom, 6).id(monat.id)
                             ForEach(monat.laeufe) { l in zeile(l) }
@@ -365,7 +376,7 @@ struct LaufEinzelTafel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                LaufZurueck(text: zurueck, tun: schliessen)
+                Color.clear.frame(height: 32)
                 if let lauf {
                     Text(lauf.kopf).mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
                     TafelSatz(vor: vor(lauf), akzent: lauf.satz.dropFirst().joined(separator: " ")).padding(.top, 8).padding(.bottom, 18)
@@ -384,6 +395,7 @@ struct LaufEinzelTafel: View {
         }
         .scrollIndicators(.hidden)
         .scrollDisabled(stelle != nil)
+        .festZurueck(zurueck, schliessen)
         .accessibilityAction(.escape, schliessen)
     }
 
@@ -468,7 +480,7 @@ struct LaufEinzelTafel: View {
             let ende = max(1, p.last?.m ?? 1)
             let hier = stelle.map { s in p.min { abs($0.m - s * ende) < abs($1.m - s * ende) } } ?? nil
             let mitPuls = p.contains { $0.puls != nil }, mitHoehe = p.contains { $0.hoehe != nil }
-            LaufTitel(text: "Verlauf", rechts: hier.map { "KM " + LaufRechnen.zahl($0.m / 1000, 2) } ?? "")
+            LaufTitel(text: "Verlauf", rechts: hier.map { "Km " + LaufRechnen.zahl($0.m / 1000, 2) } ?? "")
             HStack(spacing: 14) {
                 (Text(LaufRechnen.pace(hier?.pace)).foregroundColor(TafelFarbe.himmel) + Text(" pro km").foregroundColor(TafelFarbe.leise))
                 if mitPuls { Text("\(hier?.puls.map { "\(Int($0))" } ?? "–")").foregroundColor(TafelFarbe.jetzt) + Text(" Puls").foregroundColor(TafelFarbe.leise) }
@@ -546,7 +558,7 @@ struct LaufEinzelTafel: View {
                 }
             }
         } else {
-            Text("Ohne Puls keine Zonen. Die fenix bringt ihn mit.").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
+            Text(lauf?.werte.contains { $0.joined(separator: " ").lowercased().contains("puls") } == true ? "Nur der Durchschnitt kam an, darum gibt es keine Zonen." : "Ohne Puls keine Zonen. Die Uhr bringt ihn mit.").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
         }
     }
 
@@ -557,14 +569,14 @@ struct LaufEinzelTafel: View {
             LaufTitel(text: "Ähnlich lange Läufe", rechts: "\(LaufRechnen.zahl(max(0, l.km - max(1, l.km * 0.2)))) BIS \(LaufRechnen.zahl(l.km + max(1, l.km * 0.2))) KM")
             ForEach(a) { x in
                 HStack(spacing: 14) {
-                    Text(x.id == id ? "DIESER LAUF" : LaufRechnen.kurz(x.datum))
+                    Text(x.id == id ? "Dieser lauf" : LaufRechnen.kurz(x.datum))
                         .mono(10).foregroundStyle(x.id == id ? .white : TafelFarbe.leise).frame(width: 78, alignment: .leading)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(LaufRechnen.pace(x.pace)) pro km").font(Sundartha.grotesk(16, .medium)).monospacedDigit().foregroundStyle(.white)
                         Text("\(LaufRechnen.zahl(x.km, 2)) km · \(LaufRechnen.dauer(x.s))").font(Sundartha.grotesk(12)).foregroundStyle(TafelFarbe.leise)
                     }
                     Spacer()
-                    if x.id == schnellster { Text("SCHNELLSTER").mono(10).foregroundStyle(TafelFarbe.gruen) }
+                    if x.id == schnellster { Text("Schnellster").mono(10).foregroundStyle(TafelFarbe.gruen) }
                 }
                 .frame(height: 50)
                 .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }

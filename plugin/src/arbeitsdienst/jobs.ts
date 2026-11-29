@@ -168,7 +168,7 @@ export function nachNeustart(db: Register): void {
 const ZUSTAENDE = ["vorgeschlagen", "geparkt", "bereit", "laeuft", "wartet", "wartet_auf_abnahme", "erledigt", "verworfen"];
 
 const DAUERAUFTRAEGE: Record<string, string> = {
-  morgenbericht: "Morgenbericht: je Auftrag des Vortags Stand, Beleg und was fehlt.",
+  morgenbericht: "Morgenbericht: höchstens acht kurze Befunde für Antonio, je einer pro Auftrag des Vortags in Alltagssprache: was fertig ist, was auf seine Antwort wartet. Keine Nummern, PR, Issue, Staging oder Pfade; Belege gehören in den Beleg des Laufs.",
   rueckblick: "Rückblick am Abend: Erledigtes, Wiederholungen, Bestwerte, was gefehlt hat.",
   briefing: "Briefing: Tagesplan mit Energie und Terminen.",
 };

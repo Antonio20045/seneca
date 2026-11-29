@@ -105,8 +105,8 @@ private struct LaufBereit: View {
     private var pulsZeile: some View {
         let (farbe, text, hinweis): (Color, String, String?) = switch gurt.stand {
         case .verbunden(let n): (Sundartha.gruen, "PULS VERBUNDEN · \(gurt.bpm.map { "\($0)" } ?? n.uppercased())", nil)
-        case .keinBluetooth: (Sundartha.bernstein, "BLUETOOTH AUS ODER NICHT ERLAUBT", nil)
-        default: (Stil.tinte.leise, "KEIN PULS-SENDER", "Puls von der Garmin: an der Uhr „Herzfrequenz übertragen“ einschalten (Einstellungen › Sensoren & Zubehör › Handgelenk-Herzfrequenz).")
+        case .keinBluetooth: (Sundartha.bernstein, "Bluetooth aus oder nicht erlaubt", "Nur für einen Pulsgurt nötig. Zum Einschalten: iPhone-Einstellungen › Seneca › Bluetooth.")
+        default: (Stil.tinte.leise, "Kein puls-sender", "Puls von der Garmin: an der Uhr „Herzfrequenz übertragen“ einschalten (Einstellungen › Sensoren & Zubehör › Handgelenk-Herzfrequenz).")
         }
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) { Circle().fill(farbe).frame(width: 8, height: 8); Text(text).mono(11, abstand: 1.1).foregroundStyle(Stil.tinte.zweit) }
@@ -117,7 +117,7 @@ private struct LaufBereit: View {
 
     private var gps: some View {
         let g = a.genauigkeit
-        let (farbe, text): (Color, String) = a.standortAus ? (Sundartha.koralle, "STANDORT AUS") : g.map { $0 <= 20 ? (Sundartha.gruen, "GPS BEREIT · \(Int($0)) M") : (Sundartha.bernstein, "GPS UNGENAU · \(Int($0)) M") } ?? (Sundartha.bernstein, "GPS SUCHT …")
+        let (farbe, text): (Color, String) = a.standortAus ? (Sundartha.koralle, "Standort aus") : g.map { $0 <= 20 ? (Sundartha.gruen, "GPS BEREIT · \(Int($0)) M") : (Sundartha.bernstein, "GPS UNGENAU · \(Int($0)) M") } ?? (Sundartha.bernstein, "Gps sucht …")
         return HStack(spacing: 6) { Circle().fill(farbe).frame(width: 8, height: 8); Text(text).mono(11, abstand: 1.1).foregroundStyle(Stil.tinte.zweit) }
             .accessibilityIdentifier("lauf-gps")
     }
@@ -151,8 +151,14 @@ private struct LaufKarte: View {
     }
 
     var body: some View {
+        if punkte.isEmpty && !folgen {
+            Text("Keine Strecke aufgezeichnet.").font(Sundartha.grotesk(14)).foregroundStyle(Stil.tinte.leise).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else { karte }
+    }
+
+    private var karte: some View {
         let k = punkte.map { CLLocationCoordinate2D(latitude: $0.la, longitude: $0.lo) }
-        Map(position: $pos, interactionModes: folgen ? [] : [.pan, .zoom]) {
+        return Map(position: $pos, interactionModes: folgen ? [] : [.pan, .zoom]) {
             ForEach(Array(Set(punkte.map(\.s))).sorted(), id: \.self) { s in
                 MapPolyline(coordinates: punkte.filter { $0.s == s }.map { CLLocationCoordinate2D(latitude: $0.la, longitude: $0.lo) })
                     .stroke(Sundartha.himmel, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
@@ -177,19 +183,19 @@ private struct LaufUnterwegs: View {
                 LaufKarte(punkte: l?.punkte ?? [], folgen: true).frame(maxHeight: .infinity).layoutPriority(-1)
                 VStack(alignment: .leading, spacing: 18) {
                     if let l, l.pausiert != nil {
-                        Text(l.gerettet ? "GERETTET · APP WAR BEENDET" : l.auto ? "AUTO-PAUSE" : "PAUSIERT").mono(12, abstand: 1.2).foregroundStyle(Sundartha.bernstein)
+                        Text(l.gerettet ? "Gerettet · app war beendet" : l.auto ? "Auto-pause" : "Pausiert").mono(12, abstand: 1.2).foregroundStyle(Sundartha.bernstein)
                     }
                     VStack(alignment: .leading, spacing: 0) {
                         Text(LaufRechnen.zahl(m / 1000, 2)).font(Sundartha.grotesk(96, .light)).monospacedDigit().foregroundStyle(Sundartha.ink)
                             .lineLimit(1).minimumScaleFactor(0.5).accessibilityIdentifier("lauf-distanz")
-                        Text("KILOMETER").mono(11, abstand: 1.1).foregroundStyle(Stil.tinte.leise)
+                        Text("Kilometer").mono(11, abstand: 1.1).foregroundStyle(Stil.tinte.leise)
                     }
                     HStack(alignment: .top) {
-                        LaufWert(wert: LaufRechnen.dauer(zeit), name: "ZEIT").accessibilityIdentifier("lauf-zeit")
-                        LaufWert(wert: LaufRechnen.pace(l?.paceJetzt(t.date)), name: "PACE")
+                        LaufWert(wert: LaufRechnen.dauer(zeit), name: "Zeit").accessibilityIdentifier("lauf-zeit")
+                        LaufWert(wert: LaufRechnen.pace(l?.paceJetzt(t.date)), name: "Pace")
                         LaufWert(wert: LaufRechnen.pace(m > 50 ? zeit / m * 1000 : nil), name: "Ø PACE")
                     }
-                    if let p = a.pulsJetzt(t.date) { LaufWert(wert: "\(Int(p))", name: "PULS", groesse: 56) }
+                    if let p = a.pulsJetzt(t.date) { LaufWert(wert: "\(Int(p))", name: "Puls", groesse: 56) }
                     if let l, !l.km.isEmpty { liveSplits(l.splits) }
                     if let p = l?.plan { ziel(p, m: m, zeit: zeit) }
                 }
@@ -221,7 +227,7 @@ private struct LaufUnterwegs: View {
 
     private func ziel(_ p: LaufPlan, m: Double, zeit: Double) -> some View {
         let rest = p.km.map { max(0, $0 * 1000 - m) }
-        let teile = [p.km.map { "ZIEL \(LaufRechnen.zahl($0, 1)) KM" }, p.pace.map { "\(LaufRechnen.pace($0)) /KM" }, rest.map { $0 > 0 ? "NOCH \(LaufRechnen.zahl($0 / 1000, 2))" : "ZIEL ERREICHT" }]
+        let teile = [p.km.map { "ZIEL \(LaufRechnen.zahl($0, 1)) KM" }, p.pace.map { "\(LaufRechnen.pace($0)) /KM" }, rest.map { $0 > 0 ? "NOCH \(LaufRechnen.zahl($0 / 1000, 2))" : "Ziel erreicht" }]
         return Text(teile.compactMap { $0 }.joined(separator: " · ")).mono(12, abstand: 1.1).foregroundStyle(Sundartha.gruen)
     }
 
@@ -258,10 +264,10 @@ private struct LaufFertig: View {
                         Text("\(LaufRechnen.zahl(l.meter / 1000, 2)) km gelaufen.").font(Sundartha.serif(36)).foregroundStyle(Sundartha.ink).padding(.top, 6)
                             .accessibilityIdentifier("lauf-fertig")
                         HStack(alignment: .top) {
-                            LaufWert(wert: LaufRechnen.dauer(zeit), name: "ZEIT", groesse: 30)
+                            LaufWert(wert: LaufRechnen.dauer(zeit), name: "Zeit", groesse: 30)
                             LaufWert(wert: LaufRechnen.pace(schnitt), name: "Ø PACE", groesse: 30)
-                            LaufWert(wert: "\(Int(l.aufstieg))", name: "HÖHENMETER", groesse: 30)
-                            LaufWert(wert: "\(Int(l.kcal.rounded()))", name: "KCAL", groesse: 30).accessibilityIdentifier("lauf-kcal")
+                            LaufWert(wert: "\(Int(l.aufstieg))", name: "Höhenmeter", groesse: 30)
+                            LaufWert(wert: "\(Int(l.kcal.rounded()))", name: "Kcal", groesse: 30).accessibilityIdentifier("lauf-kcal")
                             if let p = l.pulsMittel { LaufWert(wert: "\(Int(p))", name: "Ø PULS", groesse: 30) }
                         }
                         .padding(.top, 20)
@@ -302,7 +308,7 @@ private struct LaufFertig: View {
     @ViewBuilder private func splits(_ l: LaufAufzeichnung) -> some View {
         let zeiten = l.splits
         if !zeiten.isEmpty, let lo = zeiten.min(), let hi = zeiten.max() {
-            LaufTitel(text: "Kilometer", rechts: "PACE")
+            LaufTitel(text: "Kilometer", rechts: "Pace")
             ForEach(Array(zeiten.enumerated()), id: \.offset) { i, s in
                 HStack(spacing: 12) {
                     Text("\(i + 1)").mono(12).foregroundStyle(Stil.tinte.leise).frame(width: 22, alignment: .leading)

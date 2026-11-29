@@ -6,6 +6,7 @@ struct KalenderTafel<Monat: View>: View {
     @ViewBuilder var monat: () -> Monat
 
     @State private var detail: SenecaStand.Termin?
+    @Environment(\.wege) private var wege
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -65,15 +66,15 @@ struct KalenderTafel<Monat: View>: View {
             let farbe: Color = switch e.art { case "bewegung": TafelFarbe.gruen; case "fokus", "todos": TafelFarbe.himmel; case "fenster": TafelFarbe.bernstein; default: termin.map { TafelFarbe.bereich($0.bereich) } ?? TafelFarbe.text }
             HStack(alignment: .top, spacing: 12) {
                 Text(e.von.map { HeuteTafelLogik.uhr($0) } ?? "").mono(11).foregroundStyle(TafelFarbe.leise).padding(.top, 9).frame(width: 48, alignment: .leading)
-                Button { detail = stand.termine?.first { $0.uid == e.uid } } label: {
+                Button { if e.art == "fenster" { wege.oeffne(.arbeit(.fragen)) } else { detail = stand.termine?.first { $0.uid == e.uid } } } label: {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(e.titel ?? "").font(Sundartha.grotesk(15, .medium)).zeilenHoehe(20, schrift: 15).foregroundStyle(.white)
                             if let u = e.unter, !u.isEmpty { Text(u).font(Sundartha.grotesk(12)).zeilenHoehe(17, schrift: 12).foregroundStyle(TafelFarbe.zweit) }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        if termin?.meeting != nil { Text("MEETING").mono(11).foregroundStyle(TafelFarbe.koralle) }
-                        if e.jetzt == true { Text("JETZT").mono(11).foregroundStyle(TafelFarbe.jetzt) }
+                        if termin?.meeting != nil { Text("Meeting").font(Sundartha.grotesk(12)).foregroundStyle(TafelFarbe.koralle) }
+                        if e.jetzt == true { Text("jetzt").font(Sundartha.grotesk(12)).foregroundStyle(TafelFarbe.jetzt) }
                     }
                     .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, 6).frame(minHeight: 46)
                     .background { flaeche(e.art, farbe) }
@@ -81,7 +82,7 @@ struct KalenderTafel<Monat: View>: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(.plain)
-                .allowsHitTesting(e.uid != nil)
+                .allowsHitTesting(e.uid != nil || e.art == "fenster")
             }
         }
     }

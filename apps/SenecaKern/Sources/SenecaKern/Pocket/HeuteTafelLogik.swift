@@ -103,7 +103,7 @@ enum HeuteTafelLogik {
 
     static func teamZeile(_ s: SenecaStand) -> String? {
         guard let m = s.team?.first(where: { $0.zustand == "arbeitet" && $0.satz != nil }), let satz = m.satz else { return nil }
-        return "\(m.name) \(satz)"
+        return "\(m.name) \(satz == "angenommen" ? "hat einen neuen Auftrag angenommen" : satz)"
     }
 
     static func todosHeute(_ s: SenecaStand) -> [SenecaStand.Todo] {

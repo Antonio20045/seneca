@@ -49,7 +49,7 @@ struct EinstellungenSeite: View {
                 Bewegung.mit(.seite) { unterseite = .orte }
             }
             .accessibilityIdentifier("einstellungen.orte")
-            Zeile(titel: "Uhr verbinden", hinten: .pfeil, linie: false) { uhrVerbinden() }
+            Zeile(titel: store.stand?.uhr_gekoppelt == true ? "Uhr neu verbinden" : "Uhr verbinden", unter: store.stand?.uhr_gekoppelt == true ? "Deine Uhr ist verbunden." : nil, hinten: .pfeil, linie: false) { uhrVerbinden() }
             technikTeil
         }
         .onAppear {

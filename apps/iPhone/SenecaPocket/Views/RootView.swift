@@ -36,6 +36,7 @@ struct RootView: View {
     @State private var lastDone: Int?
     @State private var einstellungen = false
     @State private var ersterStart: ErsterStart.Schritt?
+    @State private var ausEinstellungen = false
     @State private var arbeit: ArbeitReiter?
     @State private var entscheide: SenecaStand.Frage?
     @State private var auftragNeu: SenecaStand.AuftragNeu?
@@ -94,6 +95,7 @@ struct RootView: View {
                            chat: { oeffne(.chat(mitarbeiter: $0)) }, berichte: { oeffne(.berichte) }, laeuft: { oeffne(.arbeit(.laeuft)) }))
         .onReceive(Publishers.keyboardHeight) { keyboard = $0 }
         .task { await launch() }
+        .onChange(of: ersterStart == nil) { _, weg in if weg && ausEinstellungen { ausEinstellungen = false; einstellungenOeffnen() } }
         .onChange(of: store.stand?.uhr_gekoppelt == false && scenePhase == .active) { _, offen in
             if offen { store.daten?.handeln("geraet.uhr_koppeln") }
         }
@@ -443,7 +445,7 @@ struct RootView: View {
             }
             if einstellungen {
                 EinstellungenSeite(zurueckName: senecaZurueckZiel, schliessen: { einstellungen = false },
-                                   uhrVerbinden: { einstellungen = false; Bewegung.mit(.seite) { ersterStart = .uhr } })
+                                   uhrVerbinden: { einstellungen = false; ausEinstellungen = true; Bewegung.mit(.seite) { ersterStart = .uhr } })
                     .transition(.move(edge: .trailing))
                     .zIndex(0.5)
             }

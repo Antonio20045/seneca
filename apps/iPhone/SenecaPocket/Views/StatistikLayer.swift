@@ -51,6 +51,12 @@ struct StatistikLayer: View {
     enum Seite: String { case lauf, kraft, lesen }
 
     @EnvironmentObject private var store: SenecaStore
+
+    private var koerperText: String? {
+        guard let k = store.stand?.koerper else { return nil }
+        let teile = [k.body_battery.map { "Body Battery \(Int($0))" }, k.stress.map { "Stress \(Int($0))" }, k.schritte.map { "\(Int($0)) Schritte" }].compactMap { $0 }
+        return teile.isEmpty ? nil : teile.joined(separator: " · ")
+    }
     @StateObject private var model = StatistikModel()
     @State private var seite: Seite?
     @State private var reiter = 1
@@ -122,7 +128,7 @@ struct StatistikLayer: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     switch reiter {
-                    case 0: d?.tag.map { TagSicht(t: $0, aendern: { id, w in handeln("eintrag.aendern", id, .objekt(w)) }, loeschen: { id, ja in handeln(ja ? "eintrag.loeschen" : "eintrag.wiederherstellen", id, nil) }) }
+                    case 0: d?.tag.map { TagSicht(t: $0, koerper: koerperText, aendern: { id, w in handeln("eintrag.aendern", id, .objekt(w)) }, loeschen: { id, ja in handeln(ja ? "eintrag.loeschen" : "eintrag.wiederherstellen", id, nil) }) }
                     case 2: d?.monat.map { JahrSicht(j: $0, breite: m.size.width - 48, monat: true) }
                     case 3: d?.jahr.map { JahrSicht(j: $0, breite: m.size.width - 48) }
                     default:
@@ -176,7 +182,7 @@ struct StatistikLayer: View {
                 Spacer(minLength: 8)
                 HStack(spacing: 8) {
                     Capsule().fill(Color.white.opacity(0.1)).frame(width: 56, height: 3)
-                        .overlay(alignment: .leading) { Capsule().fill(farbe(k.art)).frame(width: 56 * min(1, k.anteil ?? 0.6), height: 3) }
+                        .overlay(alignment: .leading) { Capsule().fill(farbe(k.art)).frame(width: 56 * min(1, k.anteil ?? 0), height: 3) }
                     Text(k.rechts).mono(11).foregroundStyle(TafelFarbe.leise)
                 }
                 .contentShape(Rectangle())
@@ -197,7 +203,7 @@ struct StatistikLayer: View {
     }
 
     static let ziele: [String: (schluessel: String, titel: String, einheit: String, schritt: Double)] = [
-        "laufen": ("laufen_km", "Laufen pro Woche", "KM", 1), "kraft": ("kraft_mal", "Krafttraining pro Woche", "MAL", 1), "lesen": ("lesen_min", "Lesen pro Tag", "MIN", 5)]
+        "laufen": ("laufen_km", "Laufen pro Woche", "KM", 1), "kraft": ("kraft_mal", "Krafttraining pro Woche", "Mal", 1), "lesen": ("lesen_min", "Lesen pro Tag", "Min", 5)]
 
     private func zielOeffnen(_ k: SenecaStatistik.Karte) {
         guard allowTap(), StatistikLayer.ziele[k.art] != nil else { return }
@@ -282,13 +288,13 @@ struct EintragenBlatt: View {
             if let u = lesen?.unter, buchNeu == nil { Text(u).mono(11).foregroundStyle(TafelFarbe.leise) }
             HStack(spacing: 8) {
                 ForEach([15, 30, 45], id: \.self) { n in
-                    Button { minuten = n; andere = "" } label: { kachel("\(n)", "MIN", an: andere.isEmpty && minuten == n, gross: true) }.buttonStyle(.plain)
+                    Button { minuten = n; andere = "" } label: { kachel("\(n)", "Min", an: andere.isEmpty && minuten == n, gross: true) }.buttonStyle(.plain)
                 }
                 ZStack {
-                    kachel("andere", "ZAHL", an: false, gross: false, rand: true)
+                    kachel("andere", "Zahl", an: false, gross: false, rand: true)
                     TextField("", text: $andere).keyboardType(.numberPad).foregroundStyle(.clear).tint(.clear)
                 }
-                .overlay { if !andere.isEmpty { kachel(andere, "MIN", an: true, gross: true) .allowsHitTesting(false) } }
+                .overlay { if !andere.isEmpty { kachel(andere, "Min", an: true, gross: true) .allowsHitTesting(false) } }
             }
             .padding(.top, 20)
             HStack {

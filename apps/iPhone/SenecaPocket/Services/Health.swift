@@ -14,7 +14,7 @@ enum HealthStatistik {
     static func mussFragen() async -> Bool {
         guard verfuegbar else { return false }
         return await withCheckedContinuation { c in
-            store.getRequestStatusForAuthorization(toShare: [], read: typen) { status, _ in c.resume(returning: status == .shouldRequest) }
+            store.getRequestStatusForAuthorization(toShare: laufSchreiben, read: typen.union(laufLesen)) { status, _ in c.resume(returning: status == .shouldRequest) }
         }
     }
 
@@ -24,18 +24,18 @@ enum HealthStatistik {
     static func laufErlaubnisFehlt() async -> Bool {
         guard verfuegbar else { return false }
         return await withCheckedContinuation { c in
-            store.getRequestStatusForAuthorization(toShare: laufSchreiben, read: laufLesen) { status, _ in c.resume(returning: status == .shouldRequest) }
+            store.getRequestStatusForAuthorization(toShare: laufSchreiben, read: typen.union(laufLesen)) { status, _ in c.resume(returning: status == .shouldRequest) }
         }
     }
 
     static func laufErlaubnisFragen() async {
         guard verfuegbar else { return }
-        try? await store.requestAuthorization(toShare: laufSchreiben, read: laufLesen)
+        try? await store.requestAuthorization(toShare: laufSchreiben, read: typen.union(laufLesen))
     }
 
     static func anfragen() async {
         guard verfuegbar else { return }
-        try? await store.requestAuthorization(toShare: [], read: typen)
+        try? await store.requestAuthorization(toShare: laufSchreiben, read: typen.union(laufLesen))
     }
 
     private struct Aenderung { var neu: [HKSample]; var geloescht: [String]; var anker: Data? }

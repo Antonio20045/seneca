@@ -232,7 +232,7 @@ export function werkzeugFortschreiben(db: Register, sitzung: string, p: Fortschr
   const l = laufender(db, sitzung);
   if (p.ergebnis === "wartet" && !(p.wartet_auf && p.folge && p.nachfass_um)) throw new Error("wartet braucht wartet_auf, Folge und Nachfasszeit."); if (p.nachfass_um !== undefined && !(p.nachfass_um > uhr.jetzt())) throw new Error("nachfass_um liegt nicht in der Zukunft. Zeit in Millisekunden angeben.");
   if (p.ergebnis === "fertig" && !p.beleg) throw new Error("fertig braucht einen Beleg.");
-  for (const satz of p.befunde ?? []) befund(db, { art: "teilergebnis", satz, auftrag_id: String(l.auftrag_id), lauf_id: String(l.id), beleg: p.beleg });
+  if (hole(db, "auftrag", String(l.auftrag_id)).quelle === "dauerauftrag" && (p.befunde ?? []).some((b) => b.length > 140 || /\b(PR|Issue|Staging|Render|Commit|Beleg)\b|_arbeit|\d{5,}/.test(b))) throw new Error("Berichtszeile für Antonio: höchstens 140 Zeichen in Alltagssprache, ohne PR, Issue, Staging, Pfade oder Nummern; Belege gehören in den Beleg."); for (const satz of p.befunde ?? []) befund(db, { art: "teilergebnis", satz, auftrag_id: String(l.auftrag_id), lauf_id: String(l.id), beleg: p.beleg });
   if (p.stufe === "hoch") auftragSetzen(db, String(l.auftrag_id), { stufe_fest: "opus" }, "Lauf bittet um höhere Stufe.");
   fortschreibung(db, String(l.id), p);
   return { zustand: "notiert" };

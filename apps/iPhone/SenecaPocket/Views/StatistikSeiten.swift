@@ -84,9 +84,9 @@ struct StatLegende: View {
     var body: some View {
         HStack(spacing: 8) {
             RoundedRectangle(cornerRadius: 2).fill(TafelFarbe.gruen.opacity(0.45)).frame(width: 9, height: 9)
-            Text("LAUFEN ODER KRAFT")
+            Text("Laufen oder kraft")
             RoundedRectangle(cornerRadius: 2).fill(TafelFarbe.gruen).frame(width: 9, height: 9).padding(.leading, 8)
-            Text("BEIDES ODER LANG")
+            Text("Beides oder lang")
         }
         .mono(11).foregroundStyle(TafelFarbe.aus)
     }
@@ -173,6 +173,7 @@ struct StatStellKarte: View {
 
 struct TagSicht: View {
     var t: SenecaStatistik.TagSicht
+    var koerper: String?
     var aendern: (String, [String: JSONWert]) -> Void
     var loeschen: (String, Bool) -> Void
     @State private var offen: Int?
@@ -184,7 +185,8 @@ struct TagSicht: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            TafelSatz(vor: t.satz.first ?? "", akzent: t.satz.dropFirst().joined(separator: " "), groesse: 30, hoehe: 1.1).padding(.top, 14).padding(.bottom, 16)
+            TafelSatz(vor: t.satz.first ?? "", akzent: t.satz.dropFirst().joined(separator: " "), groesse: 30, hoehe: 1.1).padding(.top, 14).padding(.bottom, koerper == nil ? 16 : 6)
+            if let k = koerper { Text(k).font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.zweit).padding(.bottom, 16) }
             ForEach(Array(t.zeilen.enumerated()), id: \.offset) { i, z in
                 let id = z.count > 3 ? z[3] : "", wert = neuWerte[id] ?? z[2]
                 if !fort.contains(id) {
@@ -231,7 +233,7 @@ struct TagSicht: View {
         switch teile[1] {
         case "kg": return (z, "KG", "kg", 0.1)
         case "km": return (z, "KM", "km", 0.1)
-        case "Min": return (z, "MIN", "m", 1)
+        case "Min": return (z, "Min", "m", 1)
         default: return nil
         }
     }
@@ -265,13 +267,13 @@ struct KraftTafel: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     Button(action: zurueck) { Text("‹ Statistik").font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.akzent).frame(height: 20) }.buttonStyle(.plain)
-                    Text("KRAFTTRAINING · ÜBUNG").mono(11, abstand: 1).foregroundStyle(TafelFarbe.leise).padding(.top, 18)
+                    Text("Krafttraining · übung").mono(11, abstand: 1).foregroundStyle(TafelFarbe.leise).padding(.top, 18)
                     TafelSatz(vor: u.titel, akzent: u.satz).padding(.top, 6).padding(.bottom, 4)
                     TafelReiter(auswahl: $jahr, optionen: [(false, "8 Wochen"), (true, "Jahr")]).padding(.top, 4)
                     KraftKurve(punkte: jahr ? u.wochen : Array(u.wochen.suffix(8)), jahr: jahr).frame(height: 168).padding(.top, 14)
                     Text("Bester Satz je Woche · Gewicht und Wiederholungen").font(Sundartha.grotesk(12)).foregroundStyle(TafelFarbe.leise).padding(.top, 4)
                     VStack(spacing: 0) {
-                        ForEach(Array(u.zeilen.enumerated()), id: \.offset) { _, z in StatZeile(links: z.links, wert: z.wert, unter: z.unter, rechts: z.bestwert ? "BESTWERT" : "") }
+                        ForEach(Array(u.zeilen.enumerated()), id: \.offset) { _, z in StatZeile(links: z.links, wert: z.wert, unter: z.unter, rechts: z.bestwert ? "Bestwert" : "") }
                     }
                     .padding(.top, 14)
                 }
@@ -359,7 +361,7 @@ struct LesenTafel: View {
                     if let p = b.prognose { Text(p).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(19, schrift: 13).padding(.top, 10) }
                     HStack(alignment: .top, spacing: 12) { ForEach(Array(b.zahlen.enumerated()), id: \.offset) { _, z in StatZahl(zahl: z).frame(maxWidth: .infinity, alignment: .leading) } }
                         .padding(.top, 16)
-                    StatUeberschrift(text: "ZULETZT").padding(.top, 16).padding(.bottom, 4)
+                    StatUeberschrift(text: "Zuletzt").padding(.top, 16).padding(.bottom, 4)
                     ForEach(Array(b.zuletzt.enumerated()), id: \.offset) { _, z in StatZeile(links: z.links, wert: z.wert, unter: z.unter) }
                     if let n = b.notiz {
                         VStack(alignment: .leading, spacing: 6) {

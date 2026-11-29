@@ -13,6 +13,7 @@ struct SenecaLive: ActivityAttributes {
         var frage: String?
         var wahl: String?
         var knopf: String?
+        var weitere: [String]?
         var bis: Date?
     }
 }
@@ -112,7 +113,7 @@ struct LiveKarte: View {
     }
 
     private var frage: some View {
-        let knoepfe = s.titel.count <= 84
+        let knoepfe = s.titel.count <= 84 && (s.weitere?.count ?? 0) <= 2
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Circle().fill(LiveFarbe.bernstein).frame(width: 7, height: 7)
@@ -120,8 +121,12 @@ struct LiveKarte: View {
             }
             Text(s.titel).font(LiveFarbe.grotesk(16, true)).lineLimit(2).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
             if knoepfe {
-                HStack(spacing: 8) {
+                Fliess(abstand: 8) {
                     knopf(s.knopf ?? "Ja", wahl: s.wahl ?? "ja", hell: true, klein: false)
+                    ForEach(s.weitere ?? [], id: \.self) { w in
+                        let p = w.components(separatedBy: "\t")
+                        knopf(p.last ?? "", wahl: p.first, hell: false, klein: false)
+                    }
                     knopf("Später", wahl: "spaeter", hell: false, klein: false)
                 }
                 .padding(.top, 10)
@@ -152,5 +157,40 @@ struct LiveKarte: View {
         } else {
             Link(destination: URL(string: "seneca://team")!) { form }
         }
+    }
+}
+
+struct Fliess: Layout {
+    var abstand: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let r = reihen(proposal.width ?? .infinity, subviews)
+        return CGSize(width: proposal.width ?? r.map(\.breite).max() ?? 0, height: r.map(\.hoehe).reduce(0, +) + abstand * CGFloat(max(0, r.count - 1)))
+    }
+
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = b.minY
+        for r in reihen(b.width, subviews) {
+            var x = b.minX
+            for i in r.teile {
+                let g = subviews[i].sizeThatFits(.unspecified)
+                subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(g))
+                x += g.width + abstand
+            }
+            y += r.hoehe + abstand
+        }
+    }
+
+    private func reihen(_ breite: CGFloat, _ s: Subviews) -> [(teile: [Int], breite: CGFloat, hoehe: CGFloat)] {
+        var aus: [(teile: [Int], breite: CGFloat, hoehe: CGFloat)] = []
+        for i in s.indices {
+            let g = s[i].sizeThatFits(.unspecified)
+            if let l = aus.last, l.breite + abstand + g.width <= breite {
+                aus[aus.count - 1] = (l.teile + [i], l.breite + abstand + g.width, max(l.hoehe, g.height))
+            } else {
+                aus.append(([i], g.width, g.height))
+            }
+        }
+        return aus
     }
 }

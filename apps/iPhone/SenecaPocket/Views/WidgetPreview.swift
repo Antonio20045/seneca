@@ -9,7 +9,7 @@ struct WidgetPreviewScreen: View {
         let nr = Int(ProcessInfo.processInfo.environment["SENECA_WIDGET_FALL"] ?? "") ?? 0
         VStack {
             HStack(alignment: .top, spacing: 24) {
-                ForEach(faelle[nr...nr], id: \.0) { titel, jetzt, l in
+                ForEach(faelle.indices.contains(nr) ? Array(faelle[nr...nr]) : [], id: \.0) { titel, jetzt, l in
                     VStack(alignment: .leading, spacing: 14) {
                         Text(titel).mono(11, .medium, abstand: 1).foregroundStyle(TafelFarbe.leise)
                         feld(WidgetFace(lage: l, jetzt: jetzt, art: .klein), 158, 158)

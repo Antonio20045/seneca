@@ -47,7 +47,7 @@ export function aufgaben(db: Register, ruhe: { grund: string; bis: number } | un
   const weg = naechster && naechster.start === l?.bis ? Number(wert(db, `wegzeit:${naechster.uid}`)?.wert ?? 0) * regelMs("eine_minute_min") : 0;
   const akzent = !heute.length ? `Bis ${bisWort(db, ab, jetzt)} gehört die Zeit dir.`
     : drin.length === heute.length && naechster ? `Alle passen ${nachFokus ? "zwischen Fokus und" : "bis"} ${nachFokus ? naechster.titel.split(" ")[0] : zumWort(naechster.titel)}.`
-    : passtNicht(einplanen(db, heute, jetzt));
+    : heute.some((t) => !t.geplant_von) ? "Noch ohne Uhrzeit." : passtNicht(einplanen(db, heute, jetzt));
   const taeglich = [...todos(db, "offen"), ...todos(db, "erledigt")].filter((t) => t.wiederkehrend);
   const zaehle = (w: string) => offen.filter((t) => wann(t, tagBeginn) === w).length;
   return {

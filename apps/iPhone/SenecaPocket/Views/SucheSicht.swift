@@ -35,7 +35,7 @@ enum SucheLogik {
     static func auszug(_ text: String, _ wort: String, bild: Bool) -> String {
         let absaetze = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let satz = absaetze.first { $0.localizedCaseInsensitiveContains(wort) } ?? absaetze.first ?? ""
-        var kurz = satz.replacingOccurrences(of: "**", with: "")
+        var kurz = satz.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "").replacingOccurrences(of: "\\*([^*\\n]+)\\*", with: "$1", options: .regularExpression)
         if kurz.hasPrefix("- ") { kurz.removeFirst(2) }
         if let r = kurz.range(of: wort, options: .caseInsensitive), kurz.distance(from: kurz.startIndex, to: r.lowerBound) > 70 {
             let von = kurz.index(r.lowerBound, offsetBy: -40)
@@ -112,7 +112,7 @@ struct SucheSicht: View {
         }
         .padding(.horizontal, 24)
         .background(LinearGradient(colors: [TafelFarbe.hex(0x2B4C80), TafelFarbe.hex(0x0F2550), TafelFarbe.hex(0x061533)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
-        .onAppear { fokus = !chat.demo }
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { fokus = true } }
     }
 
     private func zeile(_ t: SucheTreffer) -> some View {

@@ -121,7 +121,7 @@ export function jahr(db: Register, jetzt: number) {
   const raster = Array.from({ length: 12 }, (_, m) => Array.from({ length: new Date(j, m + 1, 0).getDate() }, (_, d) => {
     const t = new Date(j, m, d + 1, 12).getTime(); return tagVon(t) > heute ? " " : tagVon(t) === heute ? `h${tage(t)}` : String(tage(t));
   }));
-  const l = e.filter((x) => x.art === "lauf").sort((a, b) => Number(b.w.km) - Number(a.w.km))[0], les = e.filter((x) => x.art === "lesen").sort((a, b) => Number(b.w.m) - Number(a.w.m))[0];
+  const l = e.filter((x) => x.art === "lauf").sort((a, b) => Number(b.w.km) - Number(a.w.km))[0], les = e.filter((x) => x.art === "lesen" && Number(x.w.m) > 0).sort((a, b) => Number(b.w.m) - Number(a.w.m))[0];
   const saetze = e.filter((x) => x.art === "satz" && x.w.u), u = [...new Set(saetze.map((x) => x.w.u))].sort((a, b) => saetze.filter((x) => x.w.u === b).length - saetze.filter((x) => x.w.u === a).length)[0];
   const best = saetze.filter((x) => x.w.u === u).sort((a, b) => Number(b.w.kg) - Number(a.w.kg) || Number(b.w.w) - Number(a.w.w) || a.zeit - b.zeit)[0];
   const tageImJahr = new Set(e.filter((x) => ["lauf", "satz", "training"].includes(x.art)).map((x) => tagVon(x.zeit))).size; return {

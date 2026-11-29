@@ -39,6 +39,10 @@ enum TeamLogik {
         }
     }
 
+    static func waehlbar(_ f: SenecaStand.Frage) -> [SenecaStand.Option] {
+        let o = (f.optionen ?? []).filter { $0.wert != "spaeter" && $0.wert != nil }.prefix(3)
+        return o.filter { $0.wert == f.empfehlung } + o.filter { $0.wert != f.empfehlung }
+    }
     static func empfohlen(_ f: SenecaStand.Frage) -> SenecaStand.Option? { f.optionen?.first { $0.wert == f.empfehlung } ?? f.optionen?.first }
 }
 

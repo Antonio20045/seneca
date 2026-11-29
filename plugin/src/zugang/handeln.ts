@@ -23,6 +23,7 @@ function antwort(db: Register, h: Handlung): string {
     frageVertagen(db, String(h.ziel), spaeterBis(db, String(h.ziel), jetzt), h.geraet);
     return "angenommen";
   }
+  if (!String(w.wahl ?? "").trim() || (w.wahl === "anders" && !String(w.text ?? "").trim())) return "abgelehnt:antwort_leer";
   const alt = jetzt - (h.zeit_geraet ?? jetzt) > regelMs("antwort_max_alter_min");
   if (alt && hole(db, "frage", String(h.ziel)).wirkung_aussen !== "keine") return "abgelehnt:zu_alt_neu_fragen";
   const r = frageBeantworten(db, { frage_id: String(h.ziel), antwort: String(w.wahl), geraet: h.geraet, kennung: h.kennung, lokal: !!w.lokal, inhalt_hash: w.inhalt_hash as string | undefined, text: typeof w.text === "string" ? w.text : undefined, frei: w.wahl === "anders" && !!w.text });
