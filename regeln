@@ -111,6 +111,10 @@ frage_text_zeichen 90
 id_ziffern_ab 9
 frage_etikett_zeichen 28
 frage_etikett_woerter 3
+frage_woerter_min 4
+frage_antworten_min 2
+frage_antworten_max 4
+frage_sperrwoerter Kette|Register|Mandant|Kennung|Auftrags-?ID|A-\d{3,}|Lauf-?(Nr|Nummer|ID)
 uhr_todos 3
 uhr_termine 4
 uhr_kurz_zeichen 9

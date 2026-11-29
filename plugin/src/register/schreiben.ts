@@ -170,7 +170,13 @@ export function kurzFrage(f: NeueFrage): void {
   const lang = f.optionen.find((o) => o.text.length > regelZahl("frage_etikett_zeichen") || o.text.split(/\s+/).length > regelZahl("frage_etikett_woerter"));
   if (f.text.length > regelZahl("frage_text_zeichen")) throw new Error(`Frage zu lang: text ist die Überschrift, ein Satz, höchstens ${regelZahl("frage_text_zeichen")} Zeichen; Hintergrund gehört in was_passiert_ist`);
   if (lang) throw new Error(`Antwort-Etikett zu lang („${lang.text.slice(0, 30)}…“): text höchstens ${regelZahl("frage_etikett_woerter")} Wörter wie „Du führst sie“; der ganze Satz gehört in folge`);
-  ohneNummern(f.text, f.was_passiert_ist, f.wenn_nichts, f.empfehlung, f.kurz, f.zeit_fuer, f.optionen.map((o) => [o.text, o.folge, o.titel]), f.mehr);
+  const lesbar = [f.text, f.was_passiert_ist, f.wenn_nichts, f.empfehlung, f.kurz, f.zeit_fuer, f.optionen.map((o) => [o.text, o.folge, o.titel]), f.mehr];
+  ohneNummern(...lesbar);
+  const wahl = f.optionen.filter((o) => o.wert !== "spaeter").length;
+  const intern = JSON.stringify(lesbar).match(new RegExp(`\\b(${regelText("frage_sperrwoerter")})\\b|(^|[\\s"(])~?/[\\w.-]+/[\\w.-]+|\\b[\\w-]+\\.(ts|md|sh|json|sqlite|swift|ya?ml|py)\\b`, "i"));
+  if (f.text.trim().split(/\s+/).length < regelZahl("frage_woerter_min") || /:\s*\S+\??$/.test(f.text)) throw new Error(`Das ist kein ganzer Satz („${f.text}“): Antonio muss lesen können, was er entscheiden soll. Schreib Tätigkeit und Gegenstand aus, z. B. „Darf ich den PR kürzen und neu hochladen?“ statt „PR: wer?“.`);
+  if (wahl < regelZahl("frage_antworten_min") || wahl > regelZahl("frage_antworten_max")) throw new Error(`Eine gute Frage hat ${regelZahl("frage_antworten_min")} bis ${regelZahl("frage_antworten_max")} Antworten, je mit ihrer Folge; du hast ${wahl} (Später kommt von selbst dazu).`);
+  if (intern) throw new Error(`Das liest Antonio: „${intern[0].replace(/^[\s"(]/, "")}“ ist ein internes Wort oder ein Dateipfad. Sag in Alltagssprache, was gemeint ist (statt „Kette“ z. B. „die Abfolge der Mitarbeiter“, statt Pfad: was die Datei tut).`);
 }
 
 export function frageStellen(db: Register, { kurz, zeit_fuer, mehr, ...f }: NeueFrage): string {
