@@ -136,7 +136,7 @@ test("PF06 Pakete auf dem Mac zählen als laufend, Plätze wachsen mit dem Mac u
   assert.equal(macLaeuft(mac, uhr.jetzt()), null, "Mac ohne Lebenszeichen: nur die fünf Server-Plätze");
 });
 
-test("PF06 Stand-Übersicht: wer auf Antonio wartet, steht nur unter „wartet auf dich“, nie auch unter „hält“", () => {
+test("PF06 Stand-Übersicht: „wartet auf dich“ nur mit offener Frage; Wartendes ohne Frage und Geparktes stehen unter „hält“", () => {
   const db = frischesRegister(), t = um("10:00");
   const wartet = (text: string, auf: string) => {
     const id = auftragVonAntonio(db, text);
@@ -149,7 +149,7 @@ test("PF06 Stand-Übersicht: wer auf Antonio wartet, steht nur unter „wartet a
   wartet("Kette", "Ketten laufen von selbst weiter");
   uebergang(db, "auftrag", auftragVonAntonio(db, "Alter Auftrag"), "geparkt", "auftrag.anhalten");
   const u = (stand(db, { geraet: "mac" }, t) as { uebersicht: { haelt: { titel: string }[]; dich: { titel: string }[] } }).uebersicht;
-  assert.deepEqual([u.haelt.map((e) => e.titel), u.dich.map((e) => e.titel)], [["Kette"], ["Ohne Frage", "Ein alter Auftrag: eine Antwort von dir"]]);
+  assert.deepEqual([u.haelt.map((e) => e.titel), u.dich.map((e) => e.titel)], [["Ohne Frage", "Kette", "Ein alter Auftrag ruht"], []]);
 });
 
 test("PF06 Stand-Texte: je Frage der eigene Verlauf, Probe unsichtbar, keine Pfade und Dateien", () => {

@@ -183,9 +183,9 @@ function uebersicht(db: Register) {
   const mitFrage = new Set(fragen(db, "offen").flatMap((f) => [String(f.auftrag_id), String(hole(db, "auftrag", String(f.auftrag_id))?.eltern_id)]));
   const ohneFrage = offen.filter((a) => a.zustand === "wartet" && !/^(frage|auftrag):/.test(woran(a)) && !mitFrage.has(String(a.id))), aufDich = (a: Zeile) => /^Antonio/.test(woran(a)), alt = auftraege(db, ["geparkt"]).filter((a) => !probe(a));
   return {
-    haelt: [...haengt, ...ohneFrage.filter((a) => !aufDich(a)).map((a) => eintrag(a, { grund: klartext(String(a.letzter_stand || woran(a))) }))],
-    dich: [...ohneFrage.filter(aufDich).map((a) => eintrag(a, { grund: klartext(woran(a).replace(/^Antonios?:?\s*/, "")) })),
-      ...(alt.length ? [{ id: "geparkt", wer: "seneca", titel: `${alt.length === 1 ? "Ein alter Auftrag" : `${alt.length} alte Aufträge`}: eine Antwort von dir`, grund: klartext(alt.map((a) => a.titel).join(", ")), seit: Math.min(...alt.map((a) => Number(a.geaendert))) }] : [])],
+    haelt: [...haengt, ...ohneFrage.map((a) => eintrag(a, { grund: klartext(aufDich(a) ? woran(a).replace(/^Antonios?:?\s*/, "Wartet auf: ") : String(a.letzter_stand || woran(a))) })),
+      ...(alt.length ? [{ id: "geparkt", wer: "seneca", titel: `${alt.length === 1 ? "Ein alter Auftrag ruht" : `${alt.length} alte Aufträge ruhen`}`, grund: klartext(alt.map((a) => a.titel).join(", ")), seit: Math.min(...alt.map((a) => Number(a.geaendert))) }] : [])],
+    dich: [],
     naechstes: offen.filter((a) => a.zustand === "bereit" || woran(a).startsWith("auftrag:")).slice(0, regelZahl("uebersicht_max"))
       .map((a) => eintrag(a, { nach: woran(a).startsWith("auftrag:") ? klartext(titel(woran(a).slice(8))) : null, ab: a.naechster_anlass })),
     ...JSON.parse(wert(db, "bahnen:stand")?.wert ?? '{"mac":false,"bahnen":[]}'),
