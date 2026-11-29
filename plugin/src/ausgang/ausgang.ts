@@ -25,7 +25,7 @@ function trifft(eintrag: string, a: Aufruf): boolean {
 }
 
 function gesperrt(a: Aufruf): boolean {
-  return regelListe("aussen_gesperrt").some((e) => trifft(e, a));
+  return regelListe("aussen_gesperrt").some((e) => trifft(e, a)) || (/^(mcp__\w+__)?seneca_/.test(a.werkzeug) && !regelListe("alltag_wege").some((e) => a.werkzeug.endsWith(e.split(":")[1])));
 }
 
 function aussenWerkzeug(a: Aufruf): { kanal: string; freiwillig: boolean; roh: unknown } | undefined {
