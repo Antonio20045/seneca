@@ -7,7 +7,7 @@ import { anzeigeEntfernen, auftragAnlegen, auftragSetzen, befund, ereignis, frag
 import { regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { mandat, mitarbeiter } from "../team.ts";
 import { eingangEinsortieren, ergebnisAblegen } from "./ablage.ts";
-import { naechsterTermin, starteLauf, zurueckMitWartezeit, type Starter } from "./lauf.ts";
+import { naechsterTermin, starteLauf, imWerkzeug, zurueckMitWartezeit, type Starter } from "./lauf.ts";
 
 async function starteOderBefund(db: Register, a: Zeile, starte: Starter): Promise<void> {
   try {
@@ -139,7 +139,7 @@ type Stupser = (sitzung: string, text: string, kennung: string) => Promise<boole
 export async function laeufePruefenJob(db: Register, stupse: Stupser, befehl: Befehl): Promise<void> {
   const jetzt = uhr.jetzt();
   for (const l of aktiveLaeufe(db)) {
-    const still = jetzt - Number(l.letzter_schritt_um), auftragId = String(l.auftrag_id), aus = String(hole(db, "auftrag", auftragId).zustand);
+    const seit = imWerkzeug.get(String(l.sitzung)), still = seit !== undefined && jetzt - seit < regelMs("werkzeug_max_min") ? 0 : jetzt - Number(l.letzter_schritt_um), auftragId = String(l.auftrag_id), aus = String(hole(db, "auftrag", auftragId).zustand);
     if (aus === "verworfen" || aus === "geparkt") {
       laufEnde(db, String(l.id), "abgebrochen", { grund: `Auftrag ${aus}` });
       await abbrechen(db, l, befehl);

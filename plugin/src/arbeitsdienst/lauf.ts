@@ -208,7 +208,15 @@ export function werkzeugVerstanden(db: Register, sitzung: string, deutung: strin
   return "Bestätigt. Arbeite weiter.";
 }
 
+export const imWerkzeug = new Map<string, number>();
+
+export function werkzeugBeginn(db: Register, sitzung: string): void {
+  const l = laufZurSitzung(db, sitzung);
+  if (l && AKTIV.includes(String(l.zustand))) { imWerkzeug.set(sitzung, uhr.jetzt()); laufSchritt(db, String(l.id), String(l.letzter_schritt ?? "")); }
+}
+
 export function werkzeugProtokoll(db: Register, sitzung: string, werkzeug: string, params: Record<string, unknown>, ms?: number): void {
+  imWerkzeug.delete(sitzung);
   const l = laufZurSitzung(db, sitzung);
   if (!l || !AKTIV.includes(String(l.zustand))) return;
   const kurz = String(Object.values(params ?? {}).find((v) => typeof v === "string") ?? "").split("\n")[0];

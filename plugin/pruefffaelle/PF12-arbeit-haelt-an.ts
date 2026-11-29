@@ -160,6 +160,19 @@ const abbruch = async () => ({ code: 0, stderr: "" });
 const stupseNie = async () => false;
 
 test("PF12 Anstupsen von selbst: still seit 30 min wird gestupst, ohne Schritt danach beendet und neu angesetzt, geht Steuern nicht, sofort; Werkzeuge zählen als Schritt", async () => {
+  const q = ladePlugin();
+  um("09:00");
+  const lang = auftragVonAntonio(q.db, "Wartet auf die Kette");
+  spaeter(6000);
+  await faelligeAuftraegeJob(q.db, q.starte);
+  const warte = String(laeufe(q.db, lang)[0].sitzung);
+  um("09:05");
+  q.aufruf(warte, "exec", { command: "sleep 1200" });
+  for (const [t, zustand] of [["09:25", "laeuft"], ["09:34", "laeuft"], ["09:40", "haengt"]]) {
+    um(t);
+    await laeufePruefenJob(q.db, async () => true, async () => ({ code: 0, stderr: "" }));
+    assert.equal(laeufe(q.db, lang)[0].zustand, zustand, `${t}: ein Werkzeug läuft, hängt erst nach werkzeug_max_min Stille`);
+  }
   for (const geht of [true, false]) {
     const p = ladePlugin();
     um("09:00");

@@ -11,12 +11,12 @@ type Stand = { id: unknown; titel: unknown; wer: unknown; seit: unknown; grund?:
 type Filter = Record<string, string[]>;
 type Quelle = { filter: string[]; zeilen: (db: Register, f: Filter, jetzt: number) => Reihe[] };
 
-const ZEICHEN: Record<string, [string, string]> = { dich: ["wartet auf dich", "warten auf dich"], haelt: ["hält", "halten"], laeuft: ["läuft", "laufen"], naechstes: ["kommt als Nächstes", "kommen als Nächstes"], fertig: ["ist fertig", "sind fertig"] };
-const ZUSTAND: Record<string, string> = { geparkt: "haelt", bereit: "naechstes", laeuft: "laeuft", wartet: "haelt", wartet_auf_abnahme: "haelt", erledigt: "fertig" };
+const ZEICHEN: Record<string, [string, string]> = { dich: ["wartet auf dich", "warten auf dich"], haelt: ["hält", "halten"], laeuft: ["läuft", "laufen"], naechstes: ["kommt als Nächstes", "kommen als Nächstes"], ruht: ["ruht", "ruhen"], fertig: ["ist fertig", "sind fertig"] };
+const ZUSTAND: Record<string, string> = { geparkt: "ruht", bereit: "naechstes", laeuft: "laeuft", wartet: "haelt", wartet_auf_abnahme: "haelt", erledigt: "fertig" };
 const OFFEN = ["geparkt", "bereit", "laeuft", "wartet", "wartet_auf_abnahme"];
 const BAUSTEINE: Record<string, string[]> = { liste: ["stand", "auftraege", "projekt"], vergleich: ["stand", "auftraege"], verlauf: ["auftraege"], fortschritt: ["projekt"] };
 const NIE: Record<string, string[]> = { stand: ["fertig"] };
-const grundVon = (zeichen: string, wartet: unknown, stand: unknown) => (zeichen === "haelt" ? (/^(frage|auftrag):/.test(String(wartet)) ? stand : wartet || stand) : null);
+const grundVon = (db: Register, id: unknown, zeichen: string, wartet: unknown, stand: unknown) => (zeichen === "haelt" ? (/^(frage|auftrag):/.test(String(wartet)) ? stand : wartet || stand) : zeichen === "laeuft" ? aktiveLaeufe(db).find((l) => l.auftrag_id === id)?.letzter_schritt : null);
 const reihe = (zeichen: string, id: unknown, titel: unknown, wer: unknown, projekt: unknown, seit: unknown, grund?: unknown): Reihe =>
   ({ id: String(id), titel: String(titel), wer: wer ? String(wer) : null, projekt: projekt ? String(projekt) : null, zeichen, seit: Number(seit) || null, grund: grund ? String(grund).slice(0, regelZahl("titel_zeichen")) : null });
 
@@ -25,15 +25,15 @@ const QUELLEN: Record<string, Quelle> = {
     const a = new Map(auftraege(db, OFFEN).map((x) => [String(x.id), x])), u = uebersicht(db), pj = (id: unknown) => a.get(String(id))?.projekt ?? a.get(String(id))?.bereich;
     return [...fragen(db, "offen").map((f) => reihe("dich", f.id, f.text, f.von, pj(f.auftrag_id), f.gestellt)),
       ...u.haelt.map((x: Stand) => reihe("haelt", x.id, x.titel, x.wer, pj(x.id), x.seit, x.grund)),
-      ...aktiveLaeufe(db).filter((l) => l.zustand === "laeuft").map((l) => reihe("laeuft", l.auftrag_id, a.get(String(l.auftrag_id))?.titel, l.mitarbeiter, pj(l.auftrag_id), l.gestartet)),
+      ...aktiveLaeufe(db).filter((l) => l.zustand === "laeuft").map((l) => reihe("laeuft", l.auftrag_id, a.get(String(l.auftrag_id))?.titel, l.mitarbeiter, pj(l.auftrag_id), l.gestartet, l.letzter_schritt)),
       ...u.naechstes.map((x: Stand) => reihe("naechstes", x.id, x.titel, x.wer, pj(x.id), x.seit))];
   } },
   auftraege: { filter: ["projekt", "wer", "zustand", "zeichen"], zeilen: (db, f) => auftraege(db, f.zustand ?? (f.zeichen?.includes("fertig") ? [...OFFEN, "erledigt"] : OFFEN)).filter((a) => a.quelle !== "dauerauftrag" && !/^probe/.test(String(a.verantwortlich)))
-    .map((a) => ((z) => reihe(z, a.id, a.titel, a.verantwortlich, a.projekt ?? a.bereich, a.geaendert, grundVon(z, a.wartet_auf, a.letzter_stand)))(a.zustand === "wartet_auf_abnahme" && a.abnahme_durch === "antonio" ? "dich" : ZUSTAND[String(a.zustand)])) },
+    .map((a) => ((z) => reihe(z, a.id, a.titel, a.verantwortlich, a.projekt ?? a.bereich, a.geaendert, grundVon(db, a.id, z, a.wartet_auf, a.letzter_stand)))(a.zustand === "wartet_auf_abnahme" && a.abnahme_durch === "antonio" ? "dich" : ZUSTAND[String(a.zustand)])) },
   projekt: { filter: ["name", "wer", "zeichen"], zeilen: (db, f, jetzt) => {
     const bl = blaetter(db, jetzt);
     if (!projekte(db, false, bl).liste.some((x) => x.name === f.name[0])) throw new Error(`Das Projekt ${f.name[0]} gibt es nicht.`);
-    return bl.filter((a) => a.projekt === f.name[0]).map((a) => ((z) => reihe(z, a.id, a.titel, a.wer_id, a.projekt, a.geaendert, grundVon(z, a.wartet, a.stand)))(a.auf_dich ? "dich" : ZUSTAND[String(a.zustand)]));
+    return bl.filter((a) => a.projekt === f.name[0]).map((a) => ((z) => reihe(z, a.id, a.titel, a.wer_id, a.projekt, a.geaendert, grundVon(db, a.id, z, a.wartet, a.stand)))(a.auf_dich ? "dich" : ZUSTAND[String(a.zustand)]));
   } },
 };
 

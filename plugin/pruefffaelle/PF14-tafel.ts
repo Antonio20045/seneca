@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hole } from "../src/register/lesen.ts";
 import { uebergang } from "../src/register/schreiben.ts";
+import { faelligeAuftraegeJob } from "../src/arbeitsdienst/jobs.ts";
 import { auftragVonAntonio, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
 
 type Sicht = { jetzt: number; tafeln: { id: string; titel: string; fehler?: string; satz: string; zahlen: { wert: number; frisch: number; alt_s: number }[]; baustein: { art: string; zeilen: { titel: string }[] } }[] };
@@ -64,15 +65,23 @@ test("PF14 höchstens sechs Tafeln, der Anleger nimmt eine weg", async () => {
 test("PF14 Fortschritt kommt live aus den Aufträgen des Projekts, hält zählt mit Grund, ein Zustandswechsel erscheint ohne Zutun", async () => {
   const p = ladePlugin();
   um("09:00");
-  const [a, b] = ["Erster Schritt", "Zweiter Schritt", "Dritter Schritt"].map((t) => auftragVonAntonio(p.db, t, { projekt: "Umbau" }));
+  const [a, b, c] = ["Erster Schritt", "Zweiter Schritt", "Dritter Schritt"].map((t) => auftragVonAntonio(p.db, t, { projekt: "Umbau" }));
   const warte = (id: string, grund: string) => uebergang(p.db, "auftrag", id, "wartet", "test", { wartet_auf: grund, folge: "weiter", naechster_anlass: um("23:00") });
   const zahlen = { zahlen: [{ titel: "Warten", quelle: "projekt", filter: { name: "Umbau", zeichen: "haelt" } }], baustein: { art: "fortschritt", quelle: "projekt", filter: { name: "Umbau" } } };
   const r = await p.werkzeug("seneca_anzeige", "agent:produkt:x", "produkt", { anzeigenart: "tafel", titel: "Umbau", werte: zahlen });
-  const sicht = () => (p.methode("seneca.stand", { sicht: "tafel" }) as { tafeln: { zahlen: { wert: number }[]; baustein: { gesamt: number; schritte: { name: string }[] } }[] }).tafeln[0];
+  const sicht = () => (p.methode("seneca.stand", { sicht: "tafel" }) as { tafeln: { zahlen: { wert: number }[]; baustein: { gesamt: number; schritte: { name: string; zeichen: string }[] } }[] }).tafeln[0];
   assert.deepEqual([sicht().zahlen[0].wert, sicht().baustein.gesamt, sicht().baustein.schritte[0].name], [0, 3, "Erster Schritt"]);
   warte(a, "Antonios Zugang fehlt");
   assert.equal(sicht().zahlen[0].wert, 1);
   warte(b, "Antonios Freigabe");
   assert.equal(sicht().zahlen[0].wert, 2);
+  uebergang(p.db, "auftrag", c, "geparkt", "test");
+  assert.deepEqual([sicht().zahlen[0].wert, sicht().baustein.schritte.find((x) => x.name === "Dritter Schritt")?.zeichen], [2, "ruht"]);
+  auftragVonAntonio(p.db, "Vierter Schritt", { projekt: "Umbau" });
+  spaeter(6000);
+  await faelligeAuftraegeJob(p.db, p.starte);
+  await p.werkzeug("seneca_anzeige", "agent:produkt:x", "produkt", { anzeigenart: "tafel", titel: "Zeilen", werte: { zahlen: [{ titel: "Offen", quelle: "auftraege" }], baustein: { art: "liste", quelle: "projekt", filter: { name: "Umbau" } } } });
+  const zeile = (p.methode("seneca.stand", { sicht: "tafel" }) as { tafeln: { titel: string; baustein: { zeilen: { zeichen: string; grund: string }[] } }[] }).tafeln.find((t) => t.titel === "Zeilen")?.baustein.zeilen.find((z) => z.zeichen === "laeuft");
+  assert.match(zeile?.grund ?? "", /Vierter Schritt/, "die laufende Zeile zeigt ihren letzten Schritt");
   assert.ok(r.anzeige_id);
 });
