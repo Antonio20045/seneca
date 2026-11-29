@@ -58,6 +58,7 @@ To-do: offen · erledigt · geloescht. Die erlaubten Übergänge, Pflichtfelder 
 | 5 | Handlung idempotent | `register/schreiben.ts` · `handlung()` |
 | 6 | Rückgängig in der Frist | `register/schreiben.ts` · `frageZuruecknehmen`; gewirkt wird erst nach `frage.wirkt` |
 | 7 | Befund festhalten | `register/schreiben.ts` · `befund` |
+| 7a | Entscheidung festhalten (Ereignis `entscheidung`: Wortlaut, Art Entscheidung, Vorliebe, Korrektur oder Regel, Bezug auf Fragen, Aufträge, Pakete, `ersetzt`); der Bezug zieht offene Fragen mit Grund zurück, und eine Frage, die einer geltenden Entscheidung widerspricht, wird auch an anderem Auftrag abgewiesen | `register/schreiben.ts` · `entscheidungFesthalten`, `register/lesen.ts` · `geltendeEintraege`, `widerspricht` |
 | 8 | To-do anlegen, abhaken, verschieben („Erledigt gewinnt“) | `register/schreiben.ts` · `todoSetzen` |
 | 9 | Statistik-Eintrag | `register/schreiben.ts` · `eintragSetzen` |
 | 10 | Ziele, Serien, Bestwerte | `pforte/stand.ts` |
@@ -70,7 +71,7 @@ To-do: offen · erledigt · geloescht. Die erlaubten Übergänge, Pflichtfelder 
 | 17 | Hintergrundjobs mit wachsendem Abstand bei Fehlern | `arbeitsdienst/takt.ts` |
 | 18 | Rundgang, Morgenbericht, Rückblick, Briefing | Daueraufträge, geweckt von `faellige_auftraege` |
 | 18a | Rundgang: Feststeckendes, Team, Eingänge, Signale und Ziele im Kontext; Anzeigen grau; Regel-Vorschläge aus Mustern (dreimal Ja zum selben Kontakt, dreimal vertagt, Anzeige ungesehen); Folgezug (`seneca_auftrag` art `nachfassen`) und eigener Auftrag (art `eigener`) nur im Rundgang | `arbeitsdienst/rundgang.ts` |
-| 19 | Kontext für den Lauf | `arbeitsdienst/lauf.ts` · Hook `before_prompt_build` |
+| 19 | Kontext für den Lauf und für jedes Gespräch ohne Lauf: Block „Was gilt“ (geltende Entscheidungen, offene Fragen und Aufträge des Mitarbeiters) | `arbeitsdienst/lauf.ts` · Hook `before_prompt_build`, `register/lesen.ts` · `wasGilt` |
 | 20 | Lauf-Ende: Fortschreibung erzwingen | `arbeitsdienst/lauf.ts` · Hooks `agent_end` (ohne Fortschreibung: Befund `ohne_stand`) und `run_stopped` (Stopp von außen: Lauf abgebrochen, Auftrag geparkt) · Job `laeufe_pruefen` bricht Läufe verworfener oder geparkter Aufträge über `chat.abort` ab |
 | 21 | Mandat lesen, frisch bei jedem Lauf | `team.ts` |
 | 22, 27 | Modellstufe wählen, Rückfall lokal → Haiku; lokale Textarbeit über das native Werkzeug `node_inference` im Lauf, wenn ein Knoten `ollama.chat` anbietet | `arbeitsdienst/modell.ts`, `arbeitsdienst/lauf.ts` |

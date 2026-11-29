@@ -36,7 +36,7 @@ export const UEBERGAENGE = {
     { nr: "F2", von: ["offen"], nach: "beantwortet", ausloeser: "erste Antwort" },
     { nr: "F3", von: ["beantwortet"], nach: "offen", ausloeser: "rueckgaengig vor wirkt_ab oder Stimmt nicht" },
     { nr: "F4", von: ["offen"], nach: "ersetzt", ausloeser: "neue Frage am Auftrag" },
-    { nr: "F5", von: ["offen"], nach: "zurueckgezogen", ausloeser: "Auftrag endet (erledigt, verworfen) oder Startfrage obsolet" },
+    { nr: "F5", von: ["offen"], nach: "zurueckgezogen", ausloeser: "Auftrag endet (erledigt, verworfen), Startfrage obsolet oder Entscheidung mit Bezug auf die Frage" },
     { nr: "F6", von: ["offen"], nach: "abgelaufen", ausloeser: "Frist vorbei" },
   ],
   todo: [

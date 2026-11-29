@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { faelligeAuftraegeJob } from "../src/arbeitsdienst/jobs.ts";
+import { fragen, geltendeEintraege, hole } from "../src/register/lesen.ts";
+import { entscheidungFesthalten } from "../src/register/schreiben.ts";
+import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
+
+test("PF13 Entscheidung in Sitzung 1 gilt Stunden später in neuer Sitzung: Fragen weg, keine Wiederkehr, auch im Arbeitslauf", async () => {
+  const p = ladePlugin();
+  um("12:40");
+  nurWach(p.db, "produkt");
+  const a = auftragVonAntonio(p.db, "Server- und Repo-Umbau zu Ende bringen"), b = auftragVonAntonio(p.db, "Anrufbeginn klingt richtig"), c = auftragVonAntonio(p.db, "Wartezeit nach eigener Empfehlung");
+  const f = jaNeinFrage(p.db, a, "Darf eine Datenbank-Änderung für die Anruf-Kopie auf den Live-Server?"), g = jaNeinFrage(p.db, b, "Wenn ein Kunde entfernt wird: Soll ein gerade laufender Anruf trotzdem weiterlaufen?");
+  const nr = entscheidungFesthalten(p.db, { wer: "produkt", geraet: "gespraech", kennung: "m-1240", wortlaut: "Wieso bauen wir Brücken? Direkt die richtige Architektur.", bezug: [`frage:${f}`, `frage:${g}`, "paket:6138", "paket:6454"] });
+  for (const x of [f, g]) assert.match(String(hole(p.db, "frage", x).grund), new RegExp(`Antonio um 12:40 entschieden.*Brücken.*Eintrag ${nr}`));
+  assert.deepEqual(fragen(p.db, "offen"), []);
+  spaeter(180 * 60000);
+  const s2 = "agent:produkt:sitzung-s2";
+  p.nachricht(s2, "m-1540", "brauchst du was von mir?");
+  const k = p.kontext(s2) ?? "";
+  assert.match(k, /Was gilt[\s\S]*„Wieso bauen wir Brücken\?[\s\S]*Betrifft: Paket 6138, Paket 6454\. Deswegen erledigt: Frage am Auftrag „Server- und Repo-Umbau zu Ende bringen“; Frage am Auftrag „Anrufbeginn klingt richtig“ zurückgezogen\./);
+  assert.match(k, /Deine offenen Fragen an Antonio[^\n]*\nKeine\./);
+  assert.doesNotMatch(k, /Kunde entfernt|Datenbank-Änderung/);
+  const stellen = (auftrag: string, text: string) => p.werkzeug("seneca_frage", s2, "produkt", { art: "stellen", auftrag_id: auftrag, text, was_passiert_ist: "Kontext", wenn_nichts: "Es wartet.", empfehlung: "Ja", optionen: [{ wert: "ja", text: "Ja", folge: "Weiter." }, { wert: "nein", text: "Nein", folge: "Stopp." }] });
+  assert.match(String((await stellen(c, "Soll ein gerade laufender Anruf weiterlaufen, wenn ein Kunde entfernt wird?")).fehler), /schon entschieden.*Brücken.*nicht noch einmal/);
+  assert.ok(!(await stellen(c, "Darfst du die Wartezeit auf zwei Sekunden stellen?")).fehler);
+  await faelligeAuftraegeJob(p.db, p.starte);
+  assert.match(p.kontext(p.starts[0].sessionKey) ?? "", /Was gilt[\s\S]*Brücken/);
+  assert.deepEqual(geltendeEintraege(p.db, "produkt", 5).map((e) => Number(e.nr)), [nr]);
+  assert.equal(geltendeEintraege(p.db, "engineer", 5).length, 0);
+});

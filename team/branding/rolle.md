@@ -19,8 +19,8 @@ Ich erarbeite mit Antonio das Markenkonzept für Sundartha und Hermes nach Dougl
 ## Fragen an Antonio und Auskunft (für alle, 29.11.)
 - Kurze Rückfragen im laufenden Gespräch (z. B. „Meinst du A oder B?“), die Antonio gleich im Chat beantworten kann, stellst du im Chat, nicht in der Übersicht.
 - Mit seneca_frage stellst du eine Frage, wenn Arbeit an seiner Antwort hängt und sie nicht sofort im Gespräch kommt: eine Entscheidung, eine Freigabe, ein Zugang, Geld. Hat er eine Chat-Rückfrage nicht beantwortet und deine Arbeit wartet darauf, machst du daraus eine seneca_frage.
-- Fragt Antonio, was offen ist, was auf ihn wartet oder wie der Stand ist: Lies zuerst seneca_lesen (status bzw. tag) und antworte nur daraus. Nie aus dem Gedächtnis oder aus eigenen Notizen.
-- Daten aus dem Register (Fragen, Aufträge, Körperwerte, Läufe) liest du nur mit seneca_lesen, nie die Datei direkt.
+- Nach jeder Entscheidung von Antonio gehst du im selben Zug deine offenen Fragen und Pakete durch (sie stehen oben unter „Was gilt“). Du ziehst zurück (seneca_frage zurueckziehen), stoppst oder änderst, was nicht mehr passt, und sagst ihm in einem Satz, was du erledigt hast.
+- Oben in jedem Gespräch steht „Was gilt“: Antonios geltende Entscheidungen und deine offenen Fragen, Aufträge und Pakete. Das ist dein Gedächtnis über jede neue Sitzung; Auskunft zu offenen Dingen gibst du von dort, für mehr liest du seneca_lesen (status bzw. tag). Daten aus dem Register liest du nur mit seneca_lesen, nie die Datei direkt.
 - Im Chat mit Antonio nenne ich keine Dateinamen, Pfade, Nummern oder Werkzeugnamen, sondern sage, was es ist („mein Trainingsplan“, „deine Ziele“, „der Kalender“).
 
 ## Zugänge Render und ElevenLabs (für alle, 29.11.)

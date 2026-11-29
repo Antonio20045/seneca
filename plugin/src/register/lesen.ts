@@ -1,6 +1,6 @@
 import type { SQLInputValue, SQLOutputValue } from "node:sqlite";
 import type { Register } from "./schema.ts";
-import { regelMs, regelUhrzeitNach } from "../regeln.ts";
+import { regelMs, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 
 export type Zeile = Record<string, SQLOutputValue>;
 export type Tabelle = "auftrag" | "lauf" | "frage" | "todo" | "eintrag" | "anzeige";
@@ -161,4 +161,32 @@ export function letztesTraining(db: Register, seit: number): number | undefined 
 
 export function eintraegeSeit(db: Register, seit: number): Zeile[] {
   return alle(db, "SELECT * FROM eintrag WHERE zustand = 'gueltig' AND zeit >= ? ORDER BY zeit", seit);
+}
+
+const GILT = `e.art = 'entscheidung' AND e.daten IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ereignis x WHERE x.art = 'entscheidung' AND x.daten IS NOT NULL AND json_extract(x.daten, '$.ersetzt') = e.nr)`;
+const wann = (t: unknown) => new Date(Number(t)).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+const worte = (t: string): Set<string> => new Set(t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= regelZahl("lernen_wort_ab_zeichen")));
+
+export function geltendeEintraege(db: Register, wer: string, grenze: number): Zeile[] {
+  return alle(db, `SELECT * FROM ereignis e WHERE ${GILT} AND json_extract(e.daten, '$.art') IN ('entscheidung', 'vorliebe', 'korrektur', 'regel') AND e.wer IN (?, 'alle')
+    AND NOT EXISTS (SELECT 1 FROM frage g WHERE g.id = e.frage_id AND g.zustand IN ('offen')) ORDER BY e.nr DESC LIMIT ?`, wer, grenze);
+}
+
+export function widerspricht(db: Register, text: string): Zeile | undefined {
+  const neu = worte(text);
+  return alle(db, `SELECT e.nr, e.zeit, e.satz, f.text FROM ereignis e, json_each(e.daten, '$.bezug') j JOIN frage f ON j.value = 'frage:' || f.id WHERE ${GILT} AND f.zustand IN ('zurueckgezogen')`)
+    .find((z) => { const alt = worte(String(z.text)), n = [...neu].filter((w) => alt.has(w)).length; return n > 0 && n * 100 >= regelZahl("sperre_gleich_prozent") * Math.min(neu.size, alt.size); });
+}
+
+export function wasGilt(db: Register, wer: string): string {
+  const zeigen = (x: string) => /^(paket|thema):/.test(x), liste = (z: Zeile[], f: (x: Zeile) => string) => z.map(f).join("\n") || "Keine.";
+  const eintrag = (e: Zeile) => {
+    const d = JSON.parse(String(e.daten)) as { art: string; bezug?: string[]; kern?: string }, b = d.bezug ?? [];
+    const weg = b.filter((x) => x.startsWith("frage:")).flatMap((x) => alle(db, "SELECT a.titel FROM frage f JOIN auftrag a ON a.id = f.auftrag_id WHERE f.id = ? AND f.zustand IN ('zurueckgezogen')", x.slice(6)).map((z) => `Frage am Auftrag „${z.titel}“`));
+    return `- ${wann(e.zeit)} (${d.art}): „${String(e.satz).slice(0, regelZahl("kontext_eltern_zeichen"))}“${d.kern ? ` ${d.kern}` : ""}${b.some(zeigen) ? ` Betrifft: ${b.filter(zeigen).map((x) => x.replace(/^paket:/, "Paket ").replace(/^thema:/, "")).join(", ")}.` : ""}${weg.length ? ` Deswegen erledigt: ${weg.join("; ")} zurückgezogen.` : ""}`;
+  };
+  const fragen = alle(db, "SELECT f.id, f.text, a.titel FROM frage f JOIN auftrag a ON a.id = f.auftrag_id WHERE f.von = ? AND f.zustand IN ('offen') ORDER BY f.gestellt", wer);
+  const auftraege = alle(db, "SELECT id, titel, zustand FROM auftrag WHERE verantwortlich = ? AND quelle != 'dauerauftrag' AND zustand IN ('bereit', 'laeuft', 'wartet', 'wartet_auf_abnahme', 'geparkt') ORDER BY erstellt", wer).slice(0, regelZahl("kontext_offene"));
+  return [`Was gilt (Antonios Wort, gilt über jede neue Sitzung):\n${liste(geltendeEintraege(db, wer, regelZahl("kontext_gilt")), eintrag)}`, `Deine offenen Fragen an Antonio (nur diese, nichts anderes aus dem Gedächtnis):\n${liste(fragen, (f) => `- ${f.id}: „${f.text}“ (Auftrag „${f.titel}“)`)}`,
+    `Deine offenen Aufträge:\n${liste(auftraege, (a) => `- ${a.id}: „${a.titel}“ (${a.zustand})`)}`].join("\n\n");
 }

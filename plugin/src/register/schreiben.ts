@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { SQLInputValue } from "node:sqlite";
 import { lebensbereich, letzteUhrzeit, inMs, naechsteUhrzeit, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
-import { hole, kinder, offeneFrage, revision, uhr, zurueckgenommen, type Tabelle, type Zeile } from "./lesen.ts";
+import { hole, kinder, offeneFrage, revision, uhr, widerspricht, zurueckgenommen, type Tabelle, type Zeile } from "./lesen.ts";
 import type { Register } from "./schema.ts";
 import { NEBENWIRKUNGEN, NEU, PFLICHT_BEI, UEBERGAENGE } from "./uebergaenge.ts";
 
@@ -179,8 +179,24 @@ export function kurzFrage(f: NeueFrage): NeueFrage {
   return f;
 }
 
+export type Eintrag = { wer: string; geraet: string; kennung: string; wortlaut: string; art?: "entscheidung" | "vorliebe" | "korrektur" | "regel"; bezug?: string[]; ersetzt?: number; kern?: string; auftrag_id?: string; frage_id?: string };
+
+export function entscheidungFesthalten(db: Register, e: Eintrag): number {
+  return schritt(db, () => {
+    const bezug = e.bezug ?? [], nr = ereignis(db, { art: "entscheidung", wer: e.wer, geraet: e.geraet, schluessel: e.kennung, auftrag_id: e.auftrag_id, frage_id: e.frage_id, satz: e.wortlaut, daten: { text: e.wortlaut, art: e.art ?? "entscheidung", bezug, ersetzt: e.ersetzt, kern: e.kern } });
+    const grund = `Erledigt, weil Antonio um ${new Date(uhr.jetzt()).toTimeString().slice(0, 5)} entschieden hat: „${e.wortlaut.slice(0, regelZahl("titel_zeichen"))}“ (Eintrag ${nr}).`;
+    for (const b of bezug) {
+      const id = b.slice(b.indexOf(":") + 1), offen = b.startsWith("frage:") ? db.prepare("SELECT id FROM frage WHERE id = ? AND zustand = 'offen'").get(id) : b.startsWith("auftrag:") ? offeneFrage(db, id) : undefined;
+      if (offen) uebergang(db, "frage", String(offen.id), "zurueckgezogen", "entscheidung", { grund });
+    }
+    return nr;
+  });
+}
+
 export function frageStellen(db: Register, { kurz, zeit_fuer, mehr, ...f }: NeueFrage): string {
   return schritt(db, () => {
+    const gegen = widerspricht(db, f.text);
+    if (gegen) throw new Error(`Das hat Antonio schon entschieden („${String(gegen.satz).slice(0, regelZahl("titel_zeichen"))}“, ${new Date(Number(gegen.zeit)).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}) und die Frage dazu zurückgenommen. Stell sie nicht noch einmal, auch nicht an einem anderen Auftrag.`);
     const fehlt = (["text", "was_passiert_ist", "wenn_nichts", "empfehlung", "art"] as const).filter((k) => !f[k]);
     if (fehlt.length || !f.optionen.length || f.optionen.some((o) => !o.folge)) throw new Error(`Frage unvollständig: ${[...fehlt, "optionen mit folge"].join(", ")}`);
     regel("frage", NEU, "offen");
@@ -226,7 +242,7 @@ export function frageBeantworten(db: Register, a: Antwort): AntwortErgebnis {
     uebergang(db, "frage", a.frage_id, "beantwortet", "antwort", {
       antwort: a.antwort, antwort_geraet: a.geraet, antwort_um: t, antwort_kennung: a.kennung, wirkt_ab: a.lokal ? t : t + regelMs("rueckgaengig_s"),
     });
-    if (a.text) ereignis(db, { art: "entscheidung", frage_id: a.frage_id, auftrag_id: String(f.auftrag_id), geraet: a.geraet, schluessel: a.kennung, satz: a.text, daten: { text: a.text, art: "frage.antwort" } });
+    if (a.text) entscheidungFesthalten(db, { wer: String(f.von), geraet: a.geraet, kennung: a.kennung, wortlaut: a.text, bezug: [`frage:${a.frage_id}`], auftrag_id: String(f.auftrag_id), frage_id: a.frage_id });
     return { ergebnis: "angenommen" };
   });
 }

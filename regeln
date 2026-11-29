@@ -74,6 +74,9 @@ uhr_abfrage_min 5 zu_messen app
 kontext_zeichen 5000
 kontext_eltern_zeichen 300
 kontext_befunde 5
+kontext_gilt 8
+kontext_offene 12
+sperre_gleich_prozent 60
 befund_antwort_zeichen 2000
 titel_zeichen 60
 anzeigen_max_je_projekt 4

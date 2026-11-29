@@ -1,7 +1,7 @@
 import { auftraege, hole, laeufe, laufZurSitzung, revision, spaeterBis, termineAm, uhr, wert } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import {
-  anzeigeEntfernen, anzeigeGesehen, auftragAnlegen, auftragSetzen, ereignis, eintragAendern, eintragSetzen, korrekturZuruecknehmen, frageBeantworten, frageVertagen, frageZuruecknehmen, handlung, todoSetzen, uebergang, wertSetzen,
+  anzeigeEntfernen, anzeigeGesehen, auftragAnlegen, auftragSetzen, entscheidungFesthalten, ereignis, eintragAendern, eintragSetzen, korrekturZuruecknehmen, frageBeantworten, frageVertagen, frageZuruecknehmen, handlung, todoSetzen, uebergang, wertSetzen,
 } from "../register/schreiben.ts";
 import { regelMs, regelText, regelZahl } from "../regeln.ts";
 
@@ -11,7 +11,7 @@ type Wert = Record<string, unknown>;
 const ja = (f: (db: Register, h: Handlung) => unknown) => (db: Register, h: Handlung) => (f(db, h), "angenommen");
 const auftrag = (nach: string, felder: (h: Handlung) => Record<string, number> = () => ({})) => ja((db, h) => {
   uebergang(db, "auftrag", String(h.ziel), nach, h.art, felder(h));
-  if (typeof h.wert === "string" && h.wert) ereignis(db, { art: "entscheidung", auftrag_id: String(h.ziel), geraet: h.geraet, schluessel: h.kennung, satz: h.wert, daten: { text: h.wert, art: h.art } });
+  if (typeof h.wert === "string" && h.wert) entscheidungFesthalten(db, { wer: String(hole(db, "auftrag", String(h.ziel)).verantwortlich), geraet: h.geraet, kennung: h.kennung, wortlaut: h.wert, auftrag_id: String(h.ziel) });
 });
 const todo = (aktion: "anlegen" | "aendern" | "erledigt" | "verschieben" | "loeschen" | "wiederherstellen") => (db: Register, h: Handlung) =>
   todoSetzen(db, { aktion, id: h.ziel, felder: (h.wert ?? {}) as Record<string, string | number | null>, gesehen_revision: h.gesehen_revision, geraet: h.geraet }).ergebnis === "ueberholt" ? "ueberholt" : "angenommen";
