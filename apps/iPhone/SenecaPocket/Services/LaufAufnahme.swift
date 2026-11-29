@@ -47,6 +47,7 @@ struct LaufAufzeichnung: Codable, Equatable {
     var aufstieg = 0.0
     var km: [Double] = []
     var puls: [[Double]] = []
+    var pulsLive: [[Double]]?
     var pausiert: Date?
     var auto = false
     var gerettet = false
@@ -117,6 +118,7 @@ final class LaufAufnahme: NSObject, ObservableObject, CLLocationManagerDelegate,
         super.init()
         ort.delegate = self
         stimme.delegate = self
+        PulsGurt.shared.neu = { [weak self] bpm, t in self?.pulsLive(bpm, t) }
         ort.activityType = .fitness
         ort.desiredAccuracy = kCLLocationAccuracyBest
         ort.distanceFilter = kCLDistanceFilterNone
@@ -133,6 +135,7 @@ final class LaufAufnahme: NSObject, ObservableObject, CLLocationManagerDelegate,
             lauf = l
             phase = .laeuft
             ortStarten(hintergrund: true)
+            PulsGurt.shared.starten()
             log.notice("LAUF gerettet: \(l.meter, privacy: .public) m")
         } else if l.gespeichert == nil {
             lauf = l
@@ -150,8 +153,9 @@ final class LaufAufnahme: NSObject, ObservableObject, CLLocationManagerDelegate,
         if ort.authorizationStatus == .notDetermined { ort.requestWhenInUseAuthorization() }
         standortAus = [.denied, .restricted].contains(ort.authorizationStatus)
         ortStarten(hintergrund: false)
+        PulsGurt.shared.starten()
         Task {
-            try? await health.requestAuthorization(toShare: [.workoutType(), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.activeEnergyBurned), HKSeriesType.workoutRoute()],
+            try? await health.requestAuthorization(toShare: [.workoutType(), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.activeEnergyBurned), HKQuantityType(.heartRate), HKSeriesType.workoutRoute()],
                                                    read: [.workoutType(), HKQuantityType(.heartRate), HKQuantityType(.bodyMass), HKSeriesType.workoutRoute()])
             gewicht = await gewichtLaden()
         }
@@ -172,6 +176,7 @@ final class LaufAufnahme: NSObject, ObservableObject, CLLocationManagerDelegate,
     func abbrechen() {
         guard phase == .bereit else { return }
         ort.stopUpdatingLocation()
+        PulsGurt.shared.beenden()
         phase = .aus
     }
 
@@ -215,6 +220,7 @@ final class LaufAufnahme: NSObject, ObservableObject, CLLocationManagerDelegate,
         ruhigSeit = nil
         if sitzung == nil { ortStarten(hintergrund: true) }
         if pulsAbfrage == nil { pulsStarten(ab: l.start) }
+        PulsGurt.shared.starten()
         log.notice("LAUF weiter m=\(l.meter, privacy: .public)")
         if war { sagen("Weiter.") }
         sichern()
@@ -234,6 +240,7 @@ final class LaufAufnahme: NSObject, ObservableObject, CLLocationManagerDelegate,
         sitzung = nil
         pulsAbfrage.map(health.stop)
         pulsAbfrage = nil
+        PulsGurt.shared.beenden()
         sagen("Lauf beendet. \(Self.km(l.meter)) in \(Self.sprechen(l.aktiv(jetzt))).")
         sichern()
         Task { await LiveAnzeige.shared.lauf(nil) }
@@ -345,7 +352,17 @@ final class LaufAufnahme: NSObject, ObservableObject, CLLocationManagerDelegate,
         pulsAbfrage = q
     }
 
+    private func pulsLive(_ bpm: Int, _ t: Date) {
+        guard phase == .laeuft, var l = lauf, l.pausiert == nil, l.ende == nil else { return }
+        let s = t.timeIntervalSince(l.start)
+        guard s - (l.pulsLive?.last?[0] ?? -10) >= 3 else { return }
+        l.pulsLive = (l.pulsLive ?? []) + [[s, Double(bpm)]]
+        l.puls = (l.puls + [[s, Double(bpm)]]).sorted { $0[0] < $1[0] }
+        lauf = l
+    }
+
     func pulsJetzt(_ jetzt: Date) -> Double? {
+        if let b = PulsGurt.shared.bpm, jetzt.timeIntervalSince(PulsGurt.shared.letzter) < 10 { return Double(b) }
         guard let l = lauf, let p = l.puls.last, jetzt.timeIntervalSince(l.start) - p[0] < 120 else { return nil }
         return p[1]
     }
@@ -385,6 +402,10 @@ final class LaufAufnahme: NSObject, ObservableObject, CLLocationManagerDelegate,
                     proben.append(HKQuantitySample(type: HKQuantityType(.distanceWalkingRunning), quantity: HKQuantity(unit: .meter(), doubleValue: p.m - von!.m), start: von!.t, end: max(p.t, von!.t)))
                     von = p
                 }
+            }
+            let bpm = HKUnit.count().unitDivided(by: .minute())
+            if health.authorizationStatus(for: HKQuantityType(.heartRate)) == .sharingAuthorized {
+                proben += (l.pulsLive ?? []).map { HKQuantitySample(type: HKQuantityType(.heartRate), quantity: HKQuantity(unit: bpm, doubleValue: $0[1]), start: l.start.addingTimeInterval($0[0]), end: l.start.addingTimeInterval($0[0])) }
             }
             if l.kcal >= 1, let e = l.ende { proben.append(HKQuantitySample(type: HKQuantityType(.activeEnergyBurned), quantity: HKQuantity(unit: .kilocalorie(), doubleValue: l.kcal.rounded()), start: l.start, end: e)) }
             if !proben.isEmpty { try await b.addSamples(proben) }

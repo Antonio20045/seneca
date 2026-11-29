@@ -6,16 +6,19 @@ struct LaufenBereich: View {
     var zurueck: () -> Void
     var oeffnen: (String) -> Void
 
-    enum Ansicht { case start, alle }
+    enum Ansicht { case start, alle, meine }
     @State private var ansicht = Ansicht.start
     @State private var offen: String?
 
     var body: some View {
         ZStack {
-            LaufenStart(daten: model.laufDaten, planKm: planKm, zurueck: zurueck, alle: { wechsel { ansicht = .alle } }, oeffnen: oeffne)
+            LaufenStart(daten: model.laufDaten, planKm: planKm, zurueck: zurueck, alle: { wechsel { ansicht = .alle } }, meine: { wechsel { ansicht = .meine } }, oeffnen: oeffne)
             if ansicht == .alle {
                 AlleLaeufe(liste: model.laufDaten?.kennzahlen?.lauf.liste ?? [], zurueck: { wechsel { ansicht = .start } }, oeffnen: oeffne)
                     .background(TafelGrund()).transition(.move(edge: .trailing))
+            }
+            if ansicht == .meine {
+                MeineLaeufe(zurueck: { wechsel { ansicht = .start } }).background(TafelGrund()).transition(.move(edge: .trailing))
             }
             if let id = offen {
                 LaufEinzelTafel(lauf: model.einzel?.lauf.id == id ? model.einzel?.lauf : nil, spur: model.einzel?.lauf.id == id ? model.einzel?.spur : nil,
@@ -27,6 +30,7 @@ struct LaufenBereich: View {
         .task {
             let env = ProcessInfo.processInfo.environment
             if env["SENECA_DEMO_LAUF"] == "alle" { ansicht = .alle }
+            if env["SENECA_DEMO_LAUF"]?.hasPrefix("meine") == true { ansicht = .meine }
             if env["SENECA_DEMO_LAUF"] == "einzel", let id = model.laufDaten?.kennzahlen?.lauf.liste?.first?.id { oeffne(id) }
         }
         #endif
@@ -88,6 +92,7 @@ struct LaufenStart: View {
     var planKm: Double?
     var zurueck: () -> Void
     var alle: () -> Void
+    var meine: () -> Void
     var oeffnen: (String) -> Void
 
     private var k: LaufDaten.Lauf? { daten?.kennzahlen?.lauf }
@@ -109,6 +114,18 @@ struct LaufenStart: View {
                     letzte
                     trends
                 }
+                Button(action: meine) {
+                    HStack {
+                        Text("Meine Läufe").font(Sundartha.grotesk(15, .medium)).foregroundStyle(.white)
+                        Spacer()
+                        Text("aus Apple Health ›").mono(12).foregroundStyle(TafelFarbe.leise)
+                    }
+                    .frame(height: 54).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.09)).frame(height: 1) }
+                .padding(.top, 26)
+                .accessibilityIdentifier("meine-laeufe")
                 Button(action: alle) {
                     HStack {
                         Text("Alle Läufe").font(Sundartha.grotesk(15, .medium)).foregroundStyle(.white)
@@ -119,7 +136,6 @@ struct LaufenStart: View {
                 }
                 .buttonStyle(.plain)
                 .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.09)).frame(height: 1) }
-                .padding(.top, 26)
                 .accessibilityIdentifier("alle-laeufe")
             }
             .padding(.horizontal, 24).padding(.top, 62).padding(.bottom, 60)

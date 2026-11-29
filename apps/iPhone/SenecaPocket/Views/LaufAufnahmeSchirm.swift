@@ -70,6 +70,7 @@ private struct LaufRund: View {
 
 private struct LaufBereit: View {
     @ObservedObject var a: LaufAufnahme
+    @ObservedObject private var gurt = PulsGurt.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -91,6 +92,7 @@ private struct LaufBereit: View {
                 Toggle("Ansage je Kilometer", isOn: $a.ansagen)
             }
             .padding(.top, 22)
+            pulsZeile.padding(.top, 22)
             Spacer()
             Button { a.starten() } label: { LaufRund(text: "Start", farbe: Sundartha.gruen, groesse: 168) }
                 .buttonStyle(.plain).frame(maxWidth: .infinity).padding(.bottom, 40)
@@ -98,6 +100,19 @@ private struct LaufBereit: View {
         }
         .font(Sundartha.grotesk(16)).foregroundStyle(Sundartha.ink).tint(Sundartha.gruen)
         .padding(.horizontal, Stil.rand).padding(.top, 8)
+    }
+
+    private var pulsZeile: some View {
+        let (farbe, text, hinweis): (Color, String, String?) = switch gurt.stand {
+        case .verbunden(let n): (Sundartha.gruen, "PULS VERBUNDEN · \(gurt.bpm.map { "\($0)" } ?? n.uppercased())", nil)
+        case .keinBluetooth: (Sundartha.bernstein, "BLUETOOTH AUS ODER NICHT ERLAUBT", nil)
+        default: (Stil.tinte.leise, "KEIN PULS-SENDER", "Puls von der Garmin: an der Uhr „Herzfrequenz übertragen“ einschalten (Einstellungen › Sensoren & Zubehör › Handgelenk-Herzfrequenz).")
+        }
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) { Circle().fill(farbe).frame(width: 8, height: 8); Text(text).mono(11, abstand: 1.1).foregroundStyle(Stil.tinte.zweit) }
+            if let hinweis { Text(hinweis).font(Sundartha.grotesk(13)).foregroundStyle(Stil.tinte.leise).fixedSize(horizontal: false, vertical: true) }
+        }
+        .accessibilityElement(children: .combine).accessibilityIdentifier("lauf-puls")
     }
 
     private var gps: some View {
@@ -174,7 +189,7 @@ private struct LaufUnterwegs: View {
                         LaufWert(wert: LaufRechnen.pace(l?.paceJetzt(t.date)), name: "PACE")
                         LaufWert(wert: LaufRechnen.pace(m > 50 ? zeit / m * 1000 : nil), name: "Ø PACE")
                     }
-                    if let p = a.pulsJetzt(t.date) { LaufWert(wert: "\(Int(p))", name: "PULS", groesse: 32) }
+                    if let p = a.pulsJetzt(t.date) { LaufWert(wert: "\(Int(p))", name: "PULS", groesse: 56) }
                     if let l, !l.km.isEmpty { liveSplits(l.splits) }
                     if let p = l?.plan { ziel(p, m: m, zeit: zeit) }
                 }
