@@ -1,4 +1,4 @@
-import { aktiveLaeufe, antwortSatz, ereignisse, hole, kinder, kostenSeit, laeufe, laufZurSitzung, uhr, unbestaetigt, wert, type Zeile } from "../register/lesen.ts";
+import { aktiveLaeufe, antwortSatz, ereignisse, hole, kinder, kostenSeit, laeufe, laufZurSitzung, offeneFrage, uhr, unbestaetigt, wert, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { auftragAnlegen, auftragSetzen, befund, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, type NeueFrage } from "../register/schreiben.ts";
 import { naechsteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
@@ -190,10 +190,10 @@ export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: str
 export function werkzeugFrage(db: Register, sitzung: string, f: NeueFrage): string {
   kurzFrage(f);
   const l = f.auftrag_id ? undefined : laufender(db, sitzung);
-  const a = l && hole(db, "auftrag", String(l.auftrag_id));
-  if (!l || !a || a.quelle !== "dauerauftrag") return frageStellen(db, { ...f, auftrag_id: f.auftrag_id ?? String(a?.id) });
+  const a = l && hole(db, "auftrag", String(l.auftrag_id)), ziel = f.auftrag_id ?? String(a?.id), besetzt = offeneFrage(db, ziel);
+  if ((!besetzt || besetzt.text === f.text) && (!l || !a || a.quelle !== "dauerauftrag")) return frageStellen(db, { ...f, auftrag_id: ziel });
   return schritt(db, () => {
-    const { id } = auftragAnlegen(db, { art: "eigener", quelle: "eigene_idee", wortlaut: f.text, wortlaut_quelle: `lauf:${l.id}`, titel: f.kurz ?? f.text.slice(0, regelZahl("titel_zeichen")), ziel: f.empfehlung,
+    const { id } = auftragAnlegen(db, { art: "eigener", quelle: "eigene_idee", wortlaut: f.text, wortlaut_quelle: `lauf:${l?.id ?? sitzung}`, titel: f.kurz ?? f.text.slice(0, regelZahl("titel_zeichen")), ziel: f.empfehlung,
       abnahme: "Antonio hat geantwortet, der nächste Schritt ist getan.", abnahme_durch: "beleg", pruefer_noetig: false, verantwortlich: f.von, auftraggeber: f.von, bereich: mandat(f.von).bereich[0], arbeitsart: "standard" });
     const frage = frageStellen(db, { ...f, auftrag_id: id });
     uebergang(db, "auftrag", id, "wartet", "frage", { wartet_auf: `frage:${frage}`, folge: f.wenn_nichts, naechster_anlass: uhr.jetzt() + regelMs("lange_wartend_h") });
