@@ -25,6 +25,12 @@ export function offeneFrage(db: Register, auftragId: string): Zeile | undefined 
   return alle(db, "SELECT * FROM frage WHERE auftrag_id = ? AND zustand = 'offen'", auftragId)[0];
 }
 
+export const wartetAufAntonio = (text: unknown): boolean => /^(auf\s+)?Antonio/i.test(String(text ?? "").trim());
+
+export function fragtAntonio(db: Register, auftragId: string): boolean {
+  return [auftragId, ...alle(db, "SELECT id FROM auftrag WHERE eltern_id = ?", auftragId).map((k) => String(k.id))].some((id) => !!offeneFrage(db, id));
+}
+
 export function fragen(db: Register, zustand: string): Zeile[] {
   return alle(db, "SELECT * FROM frage WHERE zustand = ? ORDER BY gestellt", zustand);
 }

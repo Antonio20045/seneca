@@ -136,7 +136,7 @@ test("PF06 Pakete auf dem Mac zählen als laufend, Plätze wachsen mit dem Mac u
     writeFileSync(join(ordner, `paket-${n}`, "phase"), JSON.stringify({ phase, seit: 1, pid: 999999 }));
     writeFileSync(join(ordner, `paket-${n}`, "auf-mac.txt"), "");
   };
-  bahn("7", "wartet-platz");
+  bahn("7", "bau");
   bahn("8", "halt");
   writeFileSync(join(mac, "mac-prozesse.txt"), "123 bash paket.sh 7\n");
   bahnenJob(db, ordner, mac, () => "");

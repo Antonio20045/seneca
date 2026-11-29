@@ -3,10 +3,13 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { gespraecheJob } from "../src/arbeitsdienst/jobs.ts";
-import { eintragSetzen } from "../src/register/schreiben.ts";
+import { bahnenJob } from "../src/arbeitsdienst/bahnen.ts";
+import { faelligeAuftraegeJob, gespraecheJob } from "../src/arbeitsdienst/jobs.ts";
+import { abgleichJob } from "../src/pforte/jetzt.ts";
+import { fragen, hole, laeufe } from "../src/register/lesen.ts";
+import { eintragSetzen, uebergang } from "../src/register/schreiben.ts";
 import { regelZahl } from "../src/regeln.ts";
-import { ladePlugin, regelnMit, um } from "./aufbau.ts";
+import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
 
 test("PF11 große Historie: Stand bleibt klein, trägt Schema und Revision, unveränderte Revision liefert nichts", () => {
   const p = ladePlugin(), t = um("06:42");
@@ -58,4 +61,51 @@ test("PF11 Trainer liest Körperdaten: was die App aus Health meldet, steht in s
 test("PF11 Antwortet ein Mitarbeiter im Gespräch oder im Hintergrund, steht er im Stand als arbeitend, bis das Ende kommt", () => {
   const p = ladePlugin(), z = () => (p.methode("seneca.stand", { geraet: "iphone" }) as { team: { id: string; zustand: string }[] }).team.find((t) => t.id === "trainer")?.zustand, s = (k: string) => `agent:trainer:${k}`;
   p.kontext(s("main")); p.kontext(s("subagent:x")); p.ende(s("main")); const mitHintergrund = z(); p.ende(s("subagent:x")); assert.deepEqual([mitHintergrund, z()], ["arbeitet", "frei"]);
+});
+
+type Zeile = { id: string; punkt: string; jetzt: { titel: string; seit: number } | null; haelt: { auftrag_id: string; grund: string; ohne_frage: boolean; satz: string | null }[]; dich: { frage_id: string }[]; pakete: { satz: string } | null };
+type Jetzt = { mitarbeiter: Zeile[]; zahlen: { fragen: number; fertig: number; mitarbeiter: { arbeiten: number } }; heute_erledigt: unknown[]; abweichung: string | null };
+
+test("PF11 Team jetzt: Haltegrund aus wartet_auf, seit ab Arbeitsbeginn, Warten auf Antonio nur mit Frage, veralteter Grund geht zurück, eine Zählung", async () => {
+  const p = ladePlugin(), t = um("09:00"), s = () => p.methode("seneca.stand", { geraet: "mac" }) as Jetzt, zeile = (id: string) => s().mitarbeiter.find((m) => m.id === id) as Zeile;
+  nurWach(p.db, "produkt", "engineer");
+  const bau = auftragVonAntonio(p.db, "Server umbauen");
+  spaeter(6000);
+  await faelligeAuftraegeJob(p.db, p.starte);
+  const sitzung = String(laeufe(p.db, bau)[0].sitzung), gestartet = Number(laeufe(p.db, bau)[0].gestartet);
+  const warte = (titel: string, grund: string, mehr: object = {}) => { const id = auftragVonAntonio(p.db, titel, { verantwortlich: "engineer" }); uebergang(p.db, "auftrag", id, "wartet", "test", { wartet_auf: grund, folge: "weiter", naechster_anlass: t + 86400000, letzter_stand: "Ursache gefunden: ein langer Bericht", ...mehr }); return id; };
+  warte("Abnahme offen", "Abnahme durch den Prüfer");
+  const ohne = warte("Tafel wählen", "Antonios Antwort, welche Tafel Platz macht");
+  assert.deepEqual([zeile("produkt").punkt, zeile("produkt").jetzt?.titel, zeile("produkt").jetzt?.seit], ["arbeitet", "Server umbauen", gestartet]);
+  assert.equal(zeile("engineer").punkt, "haelt");
+  assert.deepEqual(zeile("engineer").haelt.map((h) => h.grund), ["Abnahme durch den Prüfer", "Antonios Antwort, welche Tafel Platz macht"], "der echte Grund, nicht der letzte Bericht");
+  assert.deepEqual([zeile("engineer").haelt[1].ohne_frage, s().zahlen.fragen, zeile("engineer").dich.length], [true, 0, 0], "ohne Frage wartet nichts auf dich");
+  const abgelehnt = await p.werkzeug("seneca_fortschreiben", sitzung, "produkt", { letzter_stand: "Stand", naechster_schritt: "weiter", ergebnis: "wartet", wartet_auf: "Antonio entscheidet", folge: "Es geht weiter.", nachfass_um: t + 86400000 });
+  assert.match(String(abgelehnt.fehler), /nichts gefragt/);
+  spaeter(11 * 60000);
+  abgleichJob(p.db);
+  assert.equal(hole(p.db, "auftrag", ohne).zustand, "bereit", "Warten ohne Frage geht an den Mitarbeiter zurück");
+  const frage = jaNeinFrage(p.db, bau, "Soll der Umbau live gehen?");
+  assert.deepEqual([zeile("produkt").dich.map((d) => d.frage_id), zeile("produkt").punkt, s().zahlen.fragen, fragen(p.db, "offen").length], [[frage], "dich", 1, 1]);
+  assert.equal(s().zahlen.fertig, s().heute_erledigt.length);
+  const alt = warte("Abgleich", "Serverabgleich (ca. 20 Minuten)");
+  spaeter(5 * 3600000);
+  assert.equal(zeile("engineer").haelt.find((h) => h.auftrag_id === alt)?.satz, "hält seit 5 h, keiner schaut");
+  abgleichJob(p.db);
+  assert.equal(hole(p.db, "auftrag", alt).zustand, "bereit", "veralteter Haltegrund wird Wiedervorlage");
+  assert.equal(s().abweichung, null, "Anzeige und Register stimmen");
+});
+
+test("PF11 Bauplätze: nur die Phase bau belegt einen Platz, CI und Merge zählen als Prüfung, Pakete stehen als ein Satz unter Produkt", () => {
+  const p = ladePlugin(), ordner = mkdtempSync(join(tmpdir(), "bahnen-"));
+  um("10:00");
+  nurWach(p.db, "produkt");
+  for (const [n, phase] of [["1", "bau"], ["2", "ci"], ["3", "merge"], ["4", "wartet-pr"], ["5", "fertig"]]) {
+    mkdirSync(join(ordner, `paket-${n}`));
+    writeFileSync(join(ordner, `paket-${n}`, "phase"), JSON.stringify({ phase, seit: 1, pid: process.pid }));
+  }
+  bahnenJob(p.db, ordner, undefined, () => "");
+  const z = p.methode("seneca.stand", { geraet: "mac" }) as { uebersicht: { plaetze: string }; mitarbeiter: { id: string; pakete: { satz: string; plaetze: { bau: number; max: number } } | null }[] };
+  assert.match(z.uebersicht.plaetze, /^baut 1 von 5 · wartet 4 · Mac aus/);
+  assert.deepEqual([z.mitarbeiter.find((m) => m.id === "produkt")?.pakete?.satz, z.mitarbeiter.find((m) => m.id === "produkt")?.pakete?.plaetze], ["1 bauen, 2 in Prüfung, 1 warten", { bau: 1, max: 5, mac_bau: 0, mac_max: 0 }]);
 });

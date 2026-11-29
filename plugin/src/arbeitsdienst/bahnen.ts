@@ -55,8 +55,9 @@ function wecke(db: Register, wer: string, text: string, jetzt: number): boolean 
   return true;
 }
 
-const plaetze = (alle: Bahn[], mac: boolean) => { const l = alle.filter((b) => b.zustand === "laeuft"), baut = l.filter((b) => b.phase !== "wartet-pr"), amMac = baut.filter((b) => b.ort === "Mac").length, max = regelZahl("bahnen_max"), macMax = mac ? regelZahl("bahnen_mac_max") : 0;
-  return { frei: Math.max(0, max + macMax - baut.length), satz: `baut ${baut.length - amMac} von ${max} · wartet ${l.length - baut.length} · ${mac ? `Mac ${amMac} von ${macMax}` : "Mac aus"}` }; };
+const plaetze = (alle: Bahn[], mac: boolean) => { const l = alle.filter((b) => b.zustand === "laeuft"), baut = l.filter((b) => b.phase === "bau"), amMac = baut.filter((b) => b.ort === "Mac").length, max = regelZahl("bahnen_max"), macMax = mac ? regelZahl("bahnen_mac_max") : 0;
+  const zaehl = { bau: baut.length - amMac, mac_bau: amMac, ci: l.filter((b) => b.phase === "ci" || b.phase === "merge").length, wartet: l.filter((b) => b.phase === "wartet-pr" || b.phase === "wartet-platz").length, max, mac_max: macMax };
+  return { frei: Math.max(0, max + macMax - baut.length), zaehl, satz: `baut ${baut.length - amMac} von ${max} · wartet ${l.length - baut.length} · ${mac ? `Mac ${amMac} von ${macMax}` : "Mac aus"}` }; };
 
 export function bahnenJob(db: Register, ordner = regelText("bahnen_ordner"), macOrdner = regelText("bahnen_mac_ordner"), holeTitel = ghTitel): void {
   if (!existsSync(ordner)) return;
@@ -65,7 +66,7 @@ export function bahnenJob(db: Register, ordner = regelText("bahnen_ordner"), mac
   const fehlt = alle.filter((b) => !b.titel).slice(0, 3);
   for (const b of fehlt) { const t = holeTitel(b.issue); if (t) writeFileSync(join(ordner, `paket-${b.issue}`, "titel.txt"), t + "\n"); }
   if (fehlt.length) alle = bahnen(ordner, jetzt, macOrdner, mac);
-  const { frei, satz } = plaetze(alle, !!mac), sicht = JSON.stringify({ mac: !!mac, plaetze: satz, bahnen: alle.map(({ schluessel, ...b }) => b) });
+  const { frei, satz, zaehl } = plaetze(alle, !!mac), sicht = JSON.stringify({ mac: !!mac, plaetze: satz, zaehl, bahnen: alle.map(({ schluessel, ...b }) => b) });
   if (sicht !== wert(db, "bahnen:stand")?.wert) wertSetzen(db, "bahnen:stand", sicht, "arbeitsdienst");
   const laeuft = alle.filter((b) => b.zustand === "laeuft"), offen = alle.filter((b) => b.zustand === "halt" || b.zustand === "vergessen");
   const frueher: string[] = JSON.parse(wert(db, "bahnen:laufend")?.wert ?? "[]"), gemeldet: string[] = JSON.parse(wert(db, "bahnen:gemeldet")?.wert ?? "[]");

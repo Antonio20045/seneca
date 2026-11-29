@@ -6,6 +6,7 @@ import { erinnernUm, istSport, kalender, terminSicht } from "./kalender.ts";
 import { buendelText, heute, koerper, projektVon, restMin, stundeAlsWort, ungefaehr, uhrzeit, ZAHLWORT } from "./heute.ts";
 import { blaetter, projekte } from "./projekte.ts";
 import { weg, wochenplan } from "./wochenplan.ts";
+import { fertigHeute, teamJetzt } from "./jetzt.ts";
 import { verlauf } from "./verlauf.ts";
 import { buendelFortschritt, entscheiden, fensterStart, optionenSicht } from "./entscheiden.ts";
 import type { Register } from "../register/schema.ts";
@@ -218,12 +219,13 @@ export function stand(db: Register, eingabe: { geraet: string; revision?: number
     entscheiden: entscheiden(db, braucht.length + b.fragen.length, b.abnahmen.length > 0, tagBeginn, jetzt),
     team: team(db, jetzt).map((t) => ({ ...t, id: t.name, name: anzeigeName(t.name) })),
     uebersicht: uebersicht(db),
+    ...(({ mitarbeiter, zahlen, abweichung }) => ({ mitarbeiter, zahlen, abweichung }))(teamJetzt(db, jetzt)),
     gelernt: ereignisse(db, { art: "korrektur", seit: tagBeginn }).filter((e) => !zurueckgenommen(db, Number(e.nr))).map((e) => ({ nr: e.nr, zeile: e.satz, zeit: e.zeit })),
     auftraege_neu: auftraege(db, ["bereit", "laeuft", "wartet"]).filter((a) => a.auftraggeber === "antonio" && jetzt - Number(a.erstellt) < regelMs("auftrag_quittung_min"))
       .map((a) => ({ id: a.id, titel: a.titel, ziel: a.ziel, wer: a.verantwortlich, pruefer: !!a.pruefer_noetig, erteilt: a.erstellt,
         bis: a.schaetzung_min ? Number(a.erstellt) + msAusMinuten(Number(a.schaetzung_min)) : null, dauer_min: a.schaetzung_min,
         danach: a.abnahme_durch === "antonio" ? `${a.pruefer_noetig ? "Prüfer schaut drüber, dann kommt es" : "Es kommt"} als Abnahme ins Fenster um ${regelText("fenster").split(" ")[0]}` : "Fertig ohne Abnahme" })),
-    heute_erledigt: auftraege(db, ["erledigt"]).filter((a, _, l) => Number(a.geaendert) >= tagBeginn && !probe(a) && !l.some((b) => b.titel === a.titel && b.verantwortlich === a.verantwortlich && Number(b.geaendert) > Number(a.geaendert))).map((a) => ({ id: a.id, titel: klartext(String(a.titel)), ergebnis: JSON.parse(String(a.ergebnis ?? "null")),
+    heute_erledigt: fertigHeute(db, tagBeginn).map((a) => ({ id: a.id, titel: klartext(String(a.titel)), ergebnis: JSON.parse(String(a.ergebnis ?? "null")),
       wer: anzeigeName(String(a.verantwortlich)), pruefer: !!a.pruefer_noetig, um: a.geaendert, min: Math.round((Number(a.geaendert) - Number(a.erstellt)) / 60000), kosten_cent: kostenSeit(db, 0, { auftrag_id: String(a.id) }) })),
     termine: termineAm(db, jetzt).map((t) => ({ ...terminSicht(db, t), weg: weg(db, t).kurz })),
     wochenplan: wochenplan(db, jetzt),

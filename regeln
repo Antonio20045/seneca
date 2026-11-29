@@ -260,6 +260,11 @@ bahnen_mac_max 8
 bahnen_mac_min 10
 bahnen_mac_ordner /home/ubuntu/Developer/openclaw-mac/cloud
 bahnen_alt_tage 2
+team_abgleich_min 10
+halt_wiedervorlage_min 240
+halt_ohne_frage_min 10
+arbeit_luecke_min 30
+team_luecke_s 180
 nachlese_zeichen 2000
 nachlese_min_zeichen 12
 nachlese_max 3

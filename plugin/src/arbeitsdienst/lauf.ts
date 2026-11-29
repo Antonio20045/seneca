@@ -1,4 +1,4 @@
-import { aktiveLaeufe, antwortSatz, auftraege, ereignisse, hole, kinder, kostenSeit, laeufe, laufZurSitzung, offeneFrage, uhr, unbestaetigt, wasGilt, wert, type Zeile } from "../register/lesen.ts";
+import { aktiveLaeufe, antwortSatz, auftraege, ereignisse, fragtAntonio, hole, kinder, kostenSeit, laeufe, laufZurSitzung, offeneFrage, uhr, unbestaetigt, wartetAufAntonio, wasGilt, wert, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { auftragAnlegen, auftragSetzen, befund, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, type NeueFrage } from "../register/schreiben.ts";
 import { naechsteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
@@ -40,6 +40,7 @@ export function zurueckMitWartezeit(db: Register, a: Zeile, anlass: string): voi
 }
 
 const OFFEN = ["bereit", "laeuft", "wartet", "wartet_auf_abnahme", "geparkt"];
+const OHNE_FRAGE = "Du wartest auf Antonio, hast ihn aber nichts gefragt. Stelle ihm die Frage mit seneca_frage (der Auftrag wartet dann von selbst) oder arbeite ohne ihn weiter.";
 
 function startFehlerAnEngineering(db: Register, a: Zeile, grund: string): void {
   const an = regelText("bausystem"), schluessel = `startfehler:${grund.replace(/\W+/g, " ").trim().slice(0, regelZahl("start_fehler_schluessel_zeichen"))}`;
@@ -144,6 +145,7 @@ export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: str
     if (a.auftraggeber !== ctx.agent && !(p.art === "aendern" && a.verantwortlich === ctx.agent && ["bereit", "geparkt", "wartet"].includes(nach))) throw new Error("Abnehmen, abschließen oder verwerfen kann nur der Auftraggeber, Zustand und Grund ändert nur der Verantwortliche. Aufträge von Antonio setzt nur er selbst im Gespräch.");
     if (a.zustand === "laeuft") throw new Error("Der Auftrag läuft gerade. Schreib ihn mit seneca_fortschreiben fort."); ohneNummern(p.wartet_auf, p.folge); if (a.zustand === "wartet" && nach === "erledigt") uebergang(db, "auftrag", id, "geparkt", "eigene_aenderung");
     if (nach === "wartet" && !(p.wartet_auf && p.folge && Number(p.nachfass_um) > jetzt)) throw new Error("wartet braucht wartet_auf, folge und nachfass_um in der Zukunft (Millisekunden).");
+    if (nach === "wartet" && wartetAufAntonio(p.wartet_auf) && !fragtAntonio(db, id)) throw new Error(OHNE_FRAGE);
     uebergang(db, "auftrag", id, nach, p.art === "aendern" ? "eigene_aenderung" : p.art === "verwerfen" ? "verwerfen" : `abnahme.${p.urteil ?? "passt"}`, nach === "wartet" ? { wartet_auf: String(p.wartet_auf), folge: String(p.folge), naechster_anlass: Number(p.nachfass_um) } : nach === "bereit" ? { naechster_anlass: jetzt } : {});
     if (p.satz) befund(db, { art: "teilergebnis", auftrag_id: id, satz: p.satz });
     return { auftrag_id: id, satz: `Auftrag ist jetzt ${nach}.` };
@@ -239,6 +241,7 @@ export function werkzeugFortschreiben(db: Register, sitzung: string, p: Fortschr
   ohneNummern(p.letzter_stand, p.naechster_schritt, p.folge);
   const l = laufender(db, sitzung);
   if (p.ergebnis === "wartet" && !(p.wartet_auf && p.folge && p.nachfass_um)) throw new Error("wartet braucht wartet_auf, Folge und Nachfasszeit."); if (p.nachfass_um !== undefined && !(p.nachfass_um > uhr.jetzt())) throw new Error("nachfass_um liegt nicht in der Zukunft. Zeit in Millisekunden angeben.");
+  if (p.ergebnis === "wartet" && wartetAufAntonio(p.wartet_auf) && !fragtAntonio(db, String(l.auftrag_id))) throw new Error(OHNE_FRAGE);
   if (p.ergebnis === "fertig" && !p.beleg) throw new Error("fertig braucht einen Beleg.");
   if (hole(db, "auftrag", String(l.auftrag_id)).quelle === "dauerauftrag" && (p.befunde ?? []).some((b) => b.length > 140 || /\b(PR|Issue|Staging|Render|Commit|Beleg)\b|_arbeit|\d{5,}/.test(b))) throw new Error("Berichtszeile für Antonio: höchstens 140 Zeichen in Alltagssprache, ohne PR, Issue, Staging, Pfade oder Nummern; Belege gehören in den Beleg."); for (const satz of p.befunde ?? []) befund(db, { art: "teilergebnis", satz, auftrag_id: String(l.auftrag_id), lauf_id: String(l.id), beleg: p.beleg });
   if (p.stufe === "hoch") auftragSetzen(db, String(l.auftrag_id), { stufe_fest: "opus" }, "Lauf bittet um höhere Stufe.");
