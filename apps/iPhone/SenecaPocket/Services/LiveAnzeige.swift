@@ -36,9 +36,9 @@ final class LiveAnzeige {
         let ruhe = s.ruhe.flatMap { r in (r.bis.map { HeuteTafelLogik.datum($0) > jetzt } ?? true) ? r : nil }
         if ruhe == nil, let f = s.braucht_dich?.first(where: { $0.mitteilung != nil }) {
             let o = TeamLogik.empfohlen(f)
-            let seit = f.seit.map { " · SEIT \(HeuteTafelLogik.datum($0).formatted(uhr))" } ?? ""
-            return .init(art: "frage", titel: f.text, unter: f.mitteilung?.text ?? "", insel: "\(s.braucht_dich?.count ?? 1) \(s.braucht_dich?.count == 1 ? "Frage" : "Fragen")",
-                         kopf: "\((f.von ?? "Seneca").uppercased()) FRAGT\(seit)", frage: f.id, wahl: f.empfehlung ?? o?.wert ?? "ja", knopf: o?.text ?? "Ja")
+            let seit = f.seit.map { " · seit \(TeamLogik.seit($0, s))" } ?? ""
+            return .init(art: "frage", titel: f.kurz ?? f.text, unter: f.mitteilung?.text ?? "", insel: "\(s.braucht_dich?.count ?? 1) \(s.braucht_dich?.count == 1 ? "Frage" : "Fragen")",
+                         kopf: "\(f.von ?? "Seneca") fragt\(seit)", frage: f.id, wahl: f.empfehlung ?? o?.wert ?? "ja", knopf: o?.text ?? "Ja")
         }
         if let m = s.team?.first(where: { $0.zustand == "arbeitet" && ($0.rest_min ?? 0) >= 2 }), let rest = m.rest_min {
             let lief = m.seit.map { jetzt.timeIntervalSince(HeuteTafelLogik.datum($0)) / 60 } ?? 0

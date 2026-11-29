@@ -82,7 +82,7 @@ struct LiveKarte: View {
             default: zeile
             }
         }
-        .padding(.top, 16).padding(.bottom, 16).padding(.leading, 18).padding(.trailing, 16)
+        .padding(.vertical, 14).padding(.leading, 18).padding(.trailing, 16)
         .foregroundStyle(.white)
     }
 
@@ -112,18 +112,22 @@ struct LiveKarte: View {
     }
 
     private var frage: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let knoepfe = s.titel.count <= 84
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Circle().fill(LiveFarbe.bernstein).frame(width: 7, height: 7)
-                Text(s.kopf ?? "").font(LiveFarbe.mono(11)).tracking(1).foregroundStyle(LiveFarbe.bernstein)
+                Text(s.kopf ?? "").font(LiveFarbe.grotesk(13)).foregroundStyle(LiveFarbe.bernstein).lineLimit(1)
             }
-            Text(s.titel).font(LiveFarbe.grotesk(18, true)).lineSpacing(5).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
-            Text(s.unter).font(LiveFarbe.grotesk(13)).foregroundStyle(LiveFarbe.zweit).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                knopf(s.knopf ?? "Ja", wahl: s.wahl ?? "ja", hell: true, klein: false)
-                knopf("Später", wahl: "spaeter", hell: false, klein: false)
+            Text(s.titel).font(LiveFarbe.grotesk(16, true)).lineLimit(2).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+            if knoepfe {
+                HStack(spacing: 8) {
+                    knopf(s.knopf ?? "Ja", wahl: s.wahl ?? "ja", hell: true, klein: false)
+                    knopf("Später", wahl: "spaeter", hell: false, klein: false)
+                }
+                .padding(.top, 10)
+            } else {
+                Text("Antworten in Seneca ›").font(LiveFarbe.grotesk(13)).foregroundStyle(LiveFarbe.zweit).padding(.top, 8)
             }
-            .padding(.top, 12)
         }
     }
 
@@ -142,7 +146,7 @@ struct LiveKarte: View {
     @ViewBuilder
     private func knopf(_ t: String, wahl: String?, hell: Bool, klein: Bool) -> some View {
         let form = Text(t).font(LiveFarbe.grotesk(klein ? 14 : 15, true)).foregroundStyle(hell ? LiveFarbe.aufHimmel : .white)
-            .padding(.horizontal, klein ? 16 : 20).frame(height: 44).background(Capsule().fill(hell ? LiveFarbe.himmel : Color.white.opacity(0.1)))
+            .padding(.horizontal, klein ? 16 : 20).frame(height: klein ? 44 : 40).background(Capsule().fill(hell ? LiveFarbe.himmel : Color.white.opacity(0.1)))
         if let wahl, let f = s.frage {
             Button(intent: SenecaLiveAntwort(frage: f, wahl: wahl)) { form }.buttonStyle(.plain)
         } else {

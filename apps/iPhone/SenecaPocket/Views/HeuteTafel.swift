@@ -25,54 +25,13 @@ extension View {
     }
 }
 
-struct TagesLeiste: View {
-    var stand: SenecaStand
-
-    var body: some View {
-        GeometryReader { g in
-            let w = g.size.width
-            ZStack(alignment: .topLeading) {
-                Rectangle().fill(Color.white.opacity(0.14)).frame(width: w, height: 1).offset(y: 24)
-                ForEach((stand.termine ?? []).filter { $0.ende - $0.start >= 15 * 60_000 }) { t in
-                    let x = HeuteTafelLogik.anteil(t.start) * w, b = max(2, HeuteTafelLogik.anteil(t.ende) * w - x)
-                    block(t.art, t.bereich).frame(width: b, height: 8).offset(x: x, y: 20)
-                }
-                if let f = stand.buendel?.fenster {
-                    let dauer = (stand.regeln?["fenster_dauer_min"] ?? 30) * 60_000
-                    let x = HeuteTafelLogik.anteil(f) * w
-                    RoundedRectangle(cornerRadius: 4).fill(TafelFarbe.bernstein.opacity(0.7))
-                        .frame(width: HeuteTafelLogik.anteil(f + dauer) * w - x, height: 8).offset(x: x, y: 20)
-                }
-                if let m = HeuteTafelLogik.marke(stand) {
-                    Text(m.text).mono(11).foregroundStyle(TafelFarbe.zweit).fixedSize().offset(x: m.ort * w, y: -1)
-                }
-                RoundedRectangle(cornerRadius: 1).fill(TafelFarbe.jetzt).frame(width: 2, height: 20)
-                    .offset(x: HeuteTafelLogik.anteil(stand.jetzt) * w - 1, y: 14)
-            }
-        }
-        .frame(height: 40)
-        .accessibilityElement()
-        .accessibilityLabel("Dein Tag")
-    }
-
-    @ViewBuilder private func block(_ art: String?, _ bereich: String?) -> some View {
-        switch art {
-        case "fokus":
-            RoundedRectangle(cornerRadius: 4).fill(TafelFarbe.himmel.opacity(0.14))
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(TafelFarbe.himmel.opacity(0.6), lineWidth: 1))
-        case "bewegung": RoundedRectangle(cornerRadius: 4).fill(TafelFarbe.gruen.opacity(0.55))
-        default: RoundedRectangle(cornerRadius: 4).fill(TafelFarbe.bereich(bereich).opacity(0.6))
-        }
-    }
-}
-
 private struct GespraecheHinweis: View {
     @ObservedObject var chat: ChatService
     var frage: Bool
     var body: some View {
         HStack(spacing: 6) {
-            if frage || !chat.neu.isEmpty { Circle().fill(frage ? TafelFarbe.bernstein : TafelFarbe.himmel).frame(width: 6, height: 6) }
-            Text("↑ Gespräche").mono(11).foregroundStyle(TafelFarbe.leise)
+            if frage || !chat.neu.isEmpty { Circle().fill(frage ? TafelFarbe.bernstein : TafelFarbe.himmel).frame(width: 7, height: 7) }
+            Text("Gespräche ›").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise).frame(height: 44)
         }
     }
 }
@@ -118,9 +77,10 @@ struct HeuteTafel: View {
 
     var body: some View {
         let frage = offline ? nil : HeuteTafelLogik.frage(stand).flatMap { f in ebenBeantwortet?.id == f.id ? nil : f }
+        let todos = HeuteTafelLogik.todosHeute(stand)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(HeuteTafelLogik.datumZeile(stand.jetzt)).mono(12).foregroundStyle(TafelFarbe.leise)
+                Text(HeuteTafelLogik.datumZeile(stand.jetzt)).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
                     .onLongPressGesture(minimumDuration: 0.6) { oeffne(.einstellungen) }
                     .accessibilityIdentifier("day.date")
                 Spacer()
@@ -128,85 +88,65 @@ struct HeuteTafel: View {
                     .buttonStyle(.plain)
             }
             if let satz = HeuteTafelLogik.satz(stand, folge: true) {
-                (Text(satz.vor + " ").font(Sundartha.serif(40)).foregroundColor(.white)
-                    + Text(satz.akzent).font(Sundartha.serif(40, italic: true)).foregroundColor(TafelFarbe.akzent)).tracking(-0.3).zeilenHoehe(43.2, schrift: 40)
+                (Text(satz.vor + " ").font(Sundartha.serif(34)).foregroundColor(.white)
+                    + Text(satz.akzent).font(Sundartha.serif(34, italic: true)).foregroundColor(TafelFarbe.akzent)).tracking(-0.3).zeilenHoehe(37, schrift: 34)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 18)
+                    .padding(.top, 14)
                     .accessibilityIdentifier("heute.satz")
             }
             if offline {
-                HStack(spacing: 8) {
-                    Circle().strokeBorder(TafelFarbe.zweit, lineWidth: 1.2).frame(width: 7, height: 7)
-                    Text("Stand \(HeuteTafelLogik.uhr(stand.jetzt)) · Der Mac antwortet gerade nicht.").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit)
-                }
-                .padding(.top, 18).frame(height: 100, alignment: .top)
-            } else {
-                TagesLeiste(stand: stand).padding(.top, 26)
+                Text("Stand \(HeuteTafelLogik.uhr(stand.jetzt)). Der Mac antwortet gerade nicht. Fragen beantworten geht erst wieder mit ihm, Abhaken und Eintragen wartet hier.")
+                    .font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(18, schrift: 13).padding(.top, 20)
             }
             if let frage {
-                frageBlock(frage).padding(.top, 24)
+                frageBlock(frage).padding(.top, 36)
             } else if let f = ebenBeantwortet, let a = f.antwort {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(f.text).font(Sundartha.grotesk(20)).foregroundStyle(.white).zeilenHoehe(26, schrift: 20)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(f.text).font(Sundartha.grotesk(17)).foregroundStyle(.white).zeilenHoehe(24, schrift: 17)
                     HStack(spacing: 8) {
-                        Image(systemName: "checkmark.circle.fill").font(.system(size: 17)).foregroundStyle(TafelFarbe.gruen)
-                        Text(HeuteTafelLogik.antwortZeile(f, a)).font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.gruen)
+                        Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(TafelFarbe.gruen)
+                        Text(HeuteTafelLogik.antwortZeile(f, a)).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.gruen)
                     }
-                    .frame(height: 44, alignment: .leading).padding(.top, 14)
                 }
-                .padding(.top, 24).transition(.opacity)
+                .padding(.top, 36).transition(.opacity)
             } else if !offline, let w = HeuteTafelLogik.wartenZeile(stand) {
                 HStack(spacing: 8) {
-                    Circle().fill(TafelFarbe.bernstein).frame(width: 6, height: 6)
-                    Text(w).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise).zeilenHoehe(18, schrift: 13)
+                    Circle().fill(TafelFarbe.bernstein).frame(width: 7, height: 7)
+                    Text(w).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(18, schrift: 13)
                 }
-                .padding(.top, 14)
+                .padding(.top, 28)
             }
-            HStack {
-                Text(nachgereicht.isEmpty ? "HEUTE · \(HeuteTafelLogik.todosHeute(stand).count) TO-DOS" : "HEUTE · \(HeuteTafelLogik.todosHeute(stand).filter { !nachgereicht.contains($0.id) }.count) OFFEN").mono(11, .medium, abstand: 1.1).foregroundStyle(TafelFarbe.leise)
-                Spacer()
-                Button { if allowTap() { oeffne(.aufgaben) } } label: { Text("alle ↓").mono(11).foregroundStyle(TafelFarbe.leise) }
-                    .buttonStyle(.plain)
-            }
-            .padding(.top, frage == nil ? 38 : 26)
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(HeuteTafelLogik.todosHeute(stand)) { t in todoZeile(t) }
+                ForEach(todos.prefix(3)) { t in todoZeile(t) }
+                if todos.count > 3 {
+                    Button { if allowTap() { oeffne(.aufgaben) } } label: {
+                        Text("Alle \(todos.count) To-dos ›").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise).frame(height: 44)
+                    }
+                    .buttonStyle(.plain).padding(.leading, 40)
+                }
             }
-            .padding(.top, 6)
-            if offline {
-                Text("Fragen beantworten geht erst wieder mit dem Mac. Abhaken und Eintragen geht und wartet hier.")
-                    .font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(20, schrift: 14)
-                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.06))).padding(.top, 22)
-            }
+            .padding(.top, frage == nil ? 28 : 20)
             ForEach(offline ? [] : stand.hinweise ?? [], id: \.self) { h in
-                Text(h).font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.leise).zeilenHoehe(20, schrift: 14)
+                Text(h).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise).zeilenHoehe(18, schrift: 13)
                     .padding(.leading, 40).padding(.top, 4)
             }
             Spacer(minLength: 0)
             laufZeile
             if let a = store.abgleich {
                 HStack(spacing: 10) {
-                    Text(a.text).font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.text)
-                    if a.ansehen { Button("Ansehen") { oeffne(.aufgaben) }.font(Sundartha.grotesk(14, .medium)).foregroundStyle(TafelFarbe.himmel).buttonStyle(.plain) }
+                    Text(a.text).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.text)
+                    if a.ansehen { Button("Ansehen") { oeffne(.aufgaben) }.font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.himmel).buttonStyle(.plain) }
                 }
-                .padding(.horizontal, 16).frame(height: 40).background(Capsule().fill(TafelFarbe.hex(0x0A1530, 0.85)))
-                .overlay(Capsule().strokeBorder(.white.opacity(0.1), lineWidth: 1))
-                .frame(maxWidth: .infinity).transition(.opacity)
+                .frame(minHeight: 44).frame(maxWidth: .infinity, alignment: .leading).transition(.opacity)
             } else if !nachgereicht.isEmpty {
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 17)).foregroundStyle(TafelFarbe.gruen)
-                    Text("Wieder verbunden · \(nachgereicht.count) \(nachgereicht.count == 1 ? "Sache" : "Sachen") nachgereicht").font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.text)
-                }
-                .padding(.horizontal, 16).frame(height: 40).background(Capsule().fill(TafelFarbe.hex(0x0A1530, 0.85)))
-                .overlay(Capsule().strokeBorder(.white.opacity(0.1), lineWidth: 1))
-                .frame(maxWidth: .infinity).transition(.opacity)
+                Text("Wieder verbunden · \(nachgereicht.count) \(nachgereicht.count == 1 ? "Sache" : "Sachen") nachgereicht").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.gruen)
+                    .frame(minHeight: 44).frame(maxWidth: .infinity, alignment: .leading).transition(.opacity)
             } else if !offline, let z = HeuteTafelLogik.teamZeile(stand) {
                 Button { if allowTap() { oeffne(.laeuft) } } label: {
                     HStack(spacing: 10) {
                         Circle().fill(TafelFarbe.gruen).frame(width: 7, height: 7)
-                        Text(z).font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.zweit).frame(maxWidth: .infinity, alignment: .leading)
-                        Text("›").font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.leise)
+                        Text(z).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        Text("›").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
                     }
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -244,9 +184,9 @@ struct HeuteTafel: View {
     private var laufZeile: some View {
         Button { if allowTap() { Bewegung.mit(.wechsel) { LaufAufnahme.shared.vorbereiten(plan: nil, liste: []) } } } label: {
             HStack(spacing: 10) {
-                Image(systemName: "figure.run").font(.system(size: 15)).foregroundStyle(TafelFarbe.gruen)
-                Text("Laufen").font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.zweit).frame(maxWidth: .infinity, alignment: .leading)
-                Text("Starten ›").font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.leise)
+                Image(systemName: "figure.run").font(.system(size: 13)).foregroundStyle(TafelFarbe.leise)
+                Text("Laufen starten").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit).frame(maxWidth: .infinity, alignment: .leading)
+                Text("›").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
             }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -267,18 +207,15 @@ struct HeuteTafel: View {
         let haupt = f.optionen?.first { $0.wert == f.empfehlung } ?? f.optionen?.first
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Circle().fill(TafelFarbe.bernstein).frame(width: 6, height: 6)
-                Text("\((f.von ?? "Seneca").uppercased()) FRAGT" + (f.seit.map { " · SEIT \(HeuteTafelLogik.uhr($0))" } ?? ""))
-                    .mono(11, .medium, abstand: 1.1).foregroundStyle(TafelFarbe.bernstein)
+                Circle().fill(TafelFarbe.bernstein).frame(width: 7, height: 7)
+                Text("\(f.von ?? "Seneca") fragt" + (f.seit.map { " · seit \(TeamLogik.seit($0, stand))" } ?? "")).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.bernstein)
             }
-            Text(f.text).font(Sundartha.grotesk(20)).foregroundStyle(.white).zeilenHoehe(26, schrift: 20).padding(.top, 10)
+            Text(f.text).font(Sundartha.grotesk(17)).foregroundStyle(.white).zeilenHoehe(24, schrift: 17).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             if let k = f.kontext?.worum {
-                Text(k).font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(20, schrift: 14).padding(.top, 4)
+                Text(k).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(18, schrift: 13).lineLimit(2).padding(.top, 6)
             }
-            HStack(spacing: 6) {
-                if let h = haupt, let wert = h.wert {
-                    knopf(h.text ?? wert, haupt: true) { antworte(f, wert) }
-                }
+            Fliess(abstand: 4) {
+                if let h = haupt, let wert = h.wert { knopf(h.text ?? wert, haupt: true) { antworte(f, wert) } }
                 knopf("Später", haupt: false) { antworte(f, "spaeter") }
                 knopf("Mehr", haupt: false) { oeffne(.frage) }
             }
@@ -288,9 +225,9 @@ struct HeuteTafel: View {
 
     private func knopf(_ titel: String, haupt: Bool, _ aktion: @escaping () -> Void) -> some View {
         Button { if allowTap() { aktion() } } label: {
-            Text(titel).font(Sundartha.grotesk(15, .medium))
+            Text(titel).font(Sundartha.grotesk(17, .medium)).lineLimit(1)
                 .foregroundStyle(haupt ? TafelFarbe.aufHimmel : TafelFarbe.zweit)
-                .padding(.horizontal, haupt ? 20 : 10).frame(height: 44)
+                .padding(.horizontal, haupt ? 20 : 12).frame(height: 44)
                 .background(Capsule().fill(haupt ? TafelFarbe.himmel : .clear))
         }
         .buttonStyle(.plain)
@@ -300,25 +237,20 @@ struct HeuteTafel: View {
         VStack(alignment: .leading, spacing: 0) {
             todoKnopf(t)
             if HeuteTafelLogik.ueberfaellig(t, stand) {
-                HStack(spacing: 6) {
-                    Button { if allowTap() { oeffne(.aufgaben) } } label: {
-                        Text("Neue Frist").font(Sundartha.grotesk(14, .medium)).foregroundStyle(TafelFarbe.zweit).padding(.horizontal, 5).frame(height: 32)
-                    }
-                    .buttonStyle(.plain)
+                Button { if allowTap() { oeffne(.aufgaben) } } label: {
+                    Text("Neue Frist").font(Sundartha.grotesk(13, .medium)).foregroundStyle(TafelFarbe.himmel).frame(height: 36)
                 }
-                .padding(.leading, 40).padding(.bottom, 8)
+                .buttonStyle(.plain).padding(.leading, 40)
             }
         }
     }
 
-    private func meta(_ t: SenecaStand.Todo, erledigt: Bool, wartet: Bool) -> Text {
-        let teile = HeuteTafelLogik.todoZeile(t).components(separatedBy: " · ")
-        if erledigt { return Text("\(teile[0]) · erledigt \(HeuteTafelLogik.uhr(stand.jetzt))") }
-        if wartet && !offline { return Text("abgehakt, wird übertragen") }
-        let vorn = TafelFarbe.bereichWort(t.bereich).map { Text("\($0) · ").foregroundColor(TafelFarbe.bereich(t.bereich)) } ?? Text("")
-        let dauer = t.dauer_min.map { "\(Int($0)) Min" }
-        if HeuteTafelLogik.ueberfaellig(t, stand), let bis = t.bis_wann { return vorn + Text(HeuteTafelLogik.fristWar(bis, stand)).foregroundColor(.white) }
-        return vorn + Text([t.bis_wann.map { HeuteTafelLogik.frist($0, jetzt: stand.jetzt) }, dauer].compactMap { $0 }.joined(separator: " · "))
+    private func meta(_ t: SenecaStand.Todo, erledigt: Bool, wartet: Bool) -> String {
+        let bereich = TafelFarbe.bereichWort(t.bereich)
+        if erledigt { return [bereich, "erledigt \(HeuteTafelLogik.uhr(stand.jetzt))"].compactMap { $0 }.joined(separator: " · ") }
+        if wartet && !offline { return "abgehakt, wird übertragen" }
+        if HeuteTafelLogik.ueberfaellig(t, stand), let bis = t.bis_wann { return [bereich, HeuteTafelLogik.fristWar(bis, stand)].compactMap { $0 }.joined(separator: " · ") }
+        return [bereich, t.bis_wann.map { HeuteTafelLogik.frist($0, jetzt: stand.jetzt) }, t.dauer_min.map { "\(Int($0)) Min" }].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func todoKnopf(_ t: SenecaStand.Todo) -> some View {
@@ -328,7 +260,7 @@ struct HeuteTafel: View {
                 ZStack {
                     let voll = offline || erledigt
                     if voll && haken { Circle().fill(TafelFarbe.gruen) } else {
-                        Circle().strokeBorder(wartet ? TafelFarbe.gruen : TafelFarbe.bereich(t.bereich).opacity(0.75), style: StrokeStyle(lineWidth: 1.5, dash: wartet ? [3, 2.4] : []))
+                        Circle().strokeBorder(wartet ? TafelFarbe.gruen : TafelFarbe.leise, style: StrokeStyle(lineWidth: 1.5, dash: wartet ? [3, 2.4] : []))
                     }
                     if haken {
                         Path { p in p.move(to: CGPoint(x: 2.5, y: 6.25)); p.addLine(to: CGPoint(x: 4.75, y: 8.5)); p.addLine(to: CGPoint(x: 9.5, y: 3.75)) }
@@ -339,10 +271,11 @@ struct HeuteTafel: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(t.titel).font(Sundartha.grotesk(17)).foregroundStyle(haken ? TafelFarbe.aus : .white).strikethrough(haken)
                         .zeilenHoehe(22, schrift: 17).fixedSize(horizontal: false, vertical: true)
-                    meta(t, erledigt: erledigt, wartet: wartet).font(Sundartha.grotesk(12)).foregroundStyle(TafelFarbe.leise)
-                        .zeilenHoehe(17, schrift: 12)
+                    if case let m = meta(t, erledigt: erledigt, wartet: wartet), !m.isEmpty {
+                        Text(m).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise).zeilenHoehe(18, schrift: 13)
+                    }
                     if wartet && offline {
-                        Text(ohneNetz ? "abgehakt · wartet aufs Netz" : "abgehakt · geht raus, sobald der Mac antwortet").font(Sundartha.grotesk(11)).foregroundStyle(TafelFarbe.leise)
+                        Text(ohneNetz ? "abgehakt · wartet aufs Netz" : "abgehakt · geht raus, sobald der Mac antwortet").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

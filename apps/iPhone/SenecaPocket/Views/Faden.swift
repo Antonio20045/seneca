@@ -33,6 +33,7 @@ struct FadenLayer: View {
     @State var anhangWahl = false
     @State var sucht = ProcessInfo.processInfo.environment["SENECA_DEMO_SUCHE"] != nil
     @State var markiert: String?
+    @State var frageOffen = false
 
     var obenMarke: CGFloat { messung.masse["ende"].map { messung.markeUnten + Self.luftUnten - $0 } ?? .infinity }
     static let luftUnten = Stil.abstand.xl
@@ -58,9 +59,6 @@ struct FadenLayer: View {
         ScrollViewReader { proxy in
             Seite(scrollt: false) {
                 VStack(spacing: 0) {
-                    if let f = offeneFrage {
-                        MehrKarte(f: f, antworte: { store.antworte(frage: f.id, wahl: $0) }, andereZeit: { feld = "Lieber um "; fokus = true }).padding(.top, 8).padding(.bottom, 4)
-                    }
                     zustandsZeile
                     fadenBereich(proxy)
                         .overlay(alignment: .bottom) { neuKnopf(proxy) }
@@ -81,19 +79,11 @@ struct FadenLayer: View {
             .unten {
                 VStack(alignment: .leading, spacing: 18) {
                     if let l = ChatTafelLogik.laeuft(store.stand) { HStack { ChatLaeuftZeile(satz: l); anhaltenKnopf } }
-                    if let r = offeneFrage?.rueckfragen, !r.isEmpty, feldLeer {
-                        ScrollView(.horizontal) {
-                            HStack(spacing: 8) {
-                                ForEach(r, id: \.self) { t in
-                                    Button { _ = model.senden(t, an: partner) } label: {
-                                        Text(t).font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.akzent).padding(.horizontal, 16).frame(height: 44)
-                                            .overlay(Capsule().strokeBorder(TafelFarbe.himmel.opacity(0.45), lineWidth: 1))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                        .scrollIndicators(.hidden).padding(.bottom, -8)
+                    if let f = offeneFrage, let stand = store.stand {
+                        ChatFrageZeile(f: f, stand: stand, rueckfragen: feldLeer ? f.rueckfragen ?? [] : [], offen: $frageOffen,
+                                       antworte: { store.antworte(frage: f.id, wahl: $0) },
+                                       andereZeit: { feld = "Lieber um "; fokus = true },
+                                       rueckfrage: { _ = model.senden($0, an: partner) })
                     }
                     schreibzeile
                 }
@@ -142,6 +132,7 @@ struct FadenLayer: View {
             #if DEBUG
             if let text = ProcessInfo.processInfo.environment["SENECA_DEMO_ENTWURF"] { feld = text }
             demoAnhang(ProcessInfo.processInfo.environment)
+            if ProcessInfo.processInfo.environment["SENECA_DEMO_FRAGEOFFEN"] == "1" { frageOffen = true }
             if ProcessInfo.processInfo.environment["SENECA_DEMO_FOKUS"] == "1" {
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(1.2))
@@ -169,6 +160,7 @@ struct FadenLayer: View {
         }
         .onChange(of: fokus) { _, offen in
             model.tippt = offen
+            if offen { frageOffen = false }
             if offen { model.zuhoerEnde(.getippt); model.stoppeVorlesen() }
         }
         .onChange(of: model.keyboardDismissTick) { _, _ in fokus = false }
@@ -218,7 +210,6 @@ struct FadenLayer: View {
             .coordinateSpace(name: "faden-inhalt")
         }
         .scrollIndicators(.hidden)
-        .environment(\.chatSerif, true)
         .mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 70); Color.black } }
         .defaultScrollAnchor(ankerAktiv ? .top : .bottom)
         .scrollDismissesKeyboard(.interactively)

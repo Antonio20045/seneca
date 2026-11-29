@@ -12,7 +12,14 @@ enum TeamLogik {
 
     static func seit(_ ms: Double?, _ s: SenecaStand) -> String {
         guard let ms else { return "" }
-        return ms < (s.tag_beginn ?? 0) ? "gestern" : HeuteTafelLogik.uhr(ms)
+        let cal = Calendar.current, zeit = HeuteTafelLogik.uhr(ms)
+        let tage = cal.dateComponents([.day], from: cal.startOfDay(for: HeuteTafelLogik.datum(ms)), to: cal.startOfDay(for: HeuteTafelLogik.datum(s.jetzt))).day ?? 0
+        switch tage {
+        case ...0: return zeit
+        case 1: return "gestern \(zeit)"
+        case 2: return "vorgestern \(zeit)"
+        default: return "\(HeuteTafelLogik.wochentag(ms)) \(zeit)"
+        }
     }
 
     static func gross(_ t: String) -> String { t.prefix(1).uppercased() + t.dropFirst() }
@@ -240,47 +247,6 @@ struct TeamDetail: View {
     }
 }
 
-struct MehrKarte: View {
-    var f: SenecaStand.Frage
-    var antworte: (String) -> Void
-    var andereZeit: () -> Void
-
-    var body: some View {
-        let o = TeamLogik.empfohlen(f)
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Circle().fill(TafelFarbe.bernstein).frame(width: 6, height: 6)
-                Text((["FRAGT", f.seit.map { "SEIT \(HeuteTafelLogik.uhr($0))" }, f.projekt?.uppercased()] as [String?]).compactMap { $0 }.joined(separator: " · ")).mono(11, .medium, abstand: 1)
-            }
-            .foregroundStyle(TafelFarbe.bernstein)
-            Text(f.text).font(Sundartha.serif(28)).foregroundStyle(.white).zeilenHoehe(30.2, schrift: 28).fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.bottom, 12)
-            if let o, let folge = o.folge { zeile((o.text ?? "").uppercased(), folge, TafelFarbe.leise) }
-            if let n = f.kontext?.wenn_nicht { zeile("NICHT", n, TafelFarbe.leise) }
-            if let o { zeile("EMPFIEHLT", "\(o.text ?? "").", TafelFarbe.akzent) }
-            HStack(spacing: 6) {
-                if let o, let w = o.wert {
-                    Button { antworte(w) } label: { Text(o.text ?? w).foregroundStyle(TafelFarbe.aufHimmel).padding(.horizontal, 20).frame(height: 44).background(Capsule().fill(TafelFarbe.himmel)) }
-                }
-                Button { antworte("spaeter") } label: { Text("Später").padding(.horizontal, 14).frame(height: 44) }
-                Button(action: andereZeit) { Text("Andere Zeit").padding(.horizontal, 14).frame(height: 44) }
-            }
-            .font(Sundartha.grotesk(15, .medium)).foregroundStyle(TafelFarbe.zweit).buttonStyle(.plain).padding(.top, 12)
-        }
-        .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 16)
-        .background(RoundedRectangle(cornerRadius: 22).fill(Color.white.opacity(0.08)))
-        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(LinearGradient(colors: [Color.white.opacity(0.14), .clear], startPoint: .top, endPoint: .center), lineWidth: 1))
-        .padding(.horizontal, 16)
-    }
-
-    private func zeile(_ titel: String, _ text: String, _ farbe: Color) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text(titel).mono(11, .medium, abstand: 0.8).foregroundStyle(farbe).frame(width: 92, alignment: .leading).padding(.top, 2)
-            Text(text).font(Sundartha.grotesk(14)).foregroundStyle(.white).zeilenHoehe(20, schrift: 14).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
-    }
-}
-
 struct EntscheidenSeite: View {
     var frage: SenecaStand.Frage
     var mehr: () -> Void = {}
@@ -295,7 +261,7 @@ struct EntscheidenSeite: View {
             Button(action: zurueck) { Text("‹ Heute").font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.zweit).frame(height: 44) }.buttonStyle(.plain)
             HStack(spacing: 8) {
                 Circle().fill(TafelFarbe.bernstein).frame(width: 6, height: 6)
-                Text(([("\(frage.von ?? "Seneca") fragt")] + [frage.seit.map { "seit \(HeuteTafelLogik.uhr($0))" }, frage.projekt].compactMap { $0 })
+                Text(([("\(frage.von ?? "Seneca") fragt")] + [frage.seit.flatMap { ms in store.stand.map { "seit \(TeamLogik.seit(ms, $0))" } }, frage.projekt].compactMap { $0 })
                     .joined(separator: " · ").uppercased()).mono(11, .medium, abstand: 1.1).foregroundStyle(TafelFarbe.bernstein)
             }
             .padding(.top, 6)

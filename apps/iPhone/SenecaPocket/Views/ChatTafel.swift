@@ -1,14 +1,5 @@
 import SwiftUI
 
-private struct ChatSerifSchluessel: EnvironmentKey { static let defaultValue = false }
-
-extension EnvironmentValues {
-    var chatSerif: Bool {
-        get { self[ChatSerifSchluessel.self] }
-        set { self[ChatSerifSchluessel.self] = newValue }
-    }
-}
-
 enum ChatTafelLogik {
     enum Punkt: Int { case seneca, arbeitet, fragt, fertig, ruht }
 
@@ -103,8 +94,8 @@ struct ChatMeta: View {
     var ort: String?
 
     var body: some View {
-        Text(([name.uppercased()] + [zeit.map { HeuteTafelLogik.uhr($0.timeIntervalSince1970 * 1000) }, ort].compactMap { $0 }).joined(separator: " · "))
-            .mono(11, abstand: 0.8).foregroundStyle(TafelFarbe.leise)
+        Text(([name] + [zeit.map { HeuteTafelLogik.uhr($0.timeIntervalSince1970 * 1000) }, ort].compactMap { $0 }).joined(separator: " · "))
+            .font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
     }
 }
 
@@ -158,8 +149,67 @@ struct ChatQuittung: View {
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
-            Text(quittung.teile.joined(separator: " · ").uppercased()).mono(11)
+            Text(quittung.teile.joined(separator: " · ")).font(Sundartha.grotesk(13))
         }
         .foregroundStyle(TafelFarbe.gruen)
+    }
+}
+
+struct ChatFrageZeile: View {
+    var f: SenecaStand.Frage
+    var stand: SenecaStand
+    var rueckfragen: [String]
+    @Binding var offen: Bool
+    var antworte: (String) -> Void
+    var andereZeit: () -> Void
+    var rueckfrage: (String) -> Void
+
+    var body: some View {
+        let o = TeamLogik.empfohlen(f)
+        VStack(alignment: .leading, spacing: 8) {
+            Button { Bewegung.mit(.wechsel) { offen.toggle() } } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Circle().fill(TafelFarbe.bernstein).frame(width: 7, height: 7).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+                    Text(f.text).font(Sundartha.grotesk(17)).zeilenHoehe(23, schrift: 17).foregroundStyle(.white)
+                        .lineLimit(offen ? nil : 3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(offen ? "Details zuklappen" : "Details aufklappen")
+            if offen {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("\(f.von ?? "Seneca") fragt" + (f.seit.map { " · seit \(TeamLogik.seit($0, stand))" } ?? "")).foregroundStyle(TafelFarbe.bernstein)
+                    if let w = f.kontext?.worum { Text(w) }
+                    if let o, let folge = o.folge { zeile("Dann", folge) }
+                    if let n = f.kontext?.wenn_nicht { zeile("Sonst", n) }
+                    if let o { zeile("Empfehlung", (o.text ?? "") + ".") }
+                    if !rueckfragen.isEmpty {
+                        Fliess(abstand: 6) {
+                            ForEach(rueckfragen, id: \.self) { t in
+                                Button { rueckfrage(t) } label: { Text(t).foregroundStyle(TafelFarbe.himmel).padding(.horizontal, 12).frame(height: 36).overlay(Capsule().strokeBorder(TafelFarbe.himmel.opacity(0.45), lineWidth: 1)) }
+                            }
+                        }
+                        .padding(.top, 4)
+                    }
+                }
+                .font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(18, schrift: 13).padding(.leading, 17).frame(maxWidth: .infinity, alignment: .leading).transition(.opacity)
+            }
+            Fliess(abstand: 2) {
+                if let o, let w = o.wert {
+                    Button { antworte(w) } label: { Text(o.text ?? w).foregroundStyle(TafelFarbe.aufHimmel).padding(.horizontal, 16).frame(height: 40).background(Capsule().fill(TafelFarbe.himmel)) }
+                }
+                Button { antworte("spaeter") } label: { Text("Später").padding(.horizontal, 12).frame(height: 40) }
+                Button(action: andereZeit) { Text("Andere Zeit").padding(.horizontal, 12).frame(height: 40) }
+            }
+            .font(Sundartha.grotesk(14, .medium)).foregroundStyle(TafelFarbe.zweit).lineLimit(1).padding(.leading, 17)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func zeile(_ titel: String, _ text: String) -> some View {
+        (Text(titel + ": ").foregroundColor(TafelFarbe.leise) + Text(text)).fixedSize(horizontal: false, vertical: true)
     }
 }
