@@ -678,7 +678,7 @@ final class ChatService: ObservableObject {
         let p = p ?? partner
         let key = p.sessionKey(main: mainKey)
         if !demo {
-            guard let store, store.isConnected else { problem = "Der Mac ist gerade nicht erreichbar."; return false }
+            guard let store, store.isConnected else { problem = "Seneca ist gerade nicht erreichbar."; return false }
             store.handle("gespraech.neu", ziel: key.hasPrefix("agent:") ? key : "agent:main:\(key)")
         }
         speicher.leere(key)

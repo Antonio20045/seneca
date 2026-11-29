@@ -74,7 +74,7 @@ struct ErsterStart: View {
                                                      .init(color: TafelFarbe.hex(0x6E9CE0, 0.5), location: 0.56), .init(color: TafelFarbe.hex(0x6E9CE0, 0), location: 0.76)],
                                              center: .center, startRadius: 0, endRadius: 28 * 2.squareRoot()))
                     .frame(width: 56, height: 56)
-                titel("Seneca lebt auf deinem Mac.", "Das iPhone ist sein Fenster.", 44, 1.04).frame(maxWidth: 334, alignment: .leading).padding(.top, 28)
+                titel("Seneca läuft für dich.", "Das iPhone ist sein Fenster.", 44, 1.04).frame(maxWidth: 334, alignment: .leading).padding(.top, 28)
                 Text("Öffne Seneca auf dem Mac. Dort steht ein Code, den du gleich scannst.")
                     .font(Sundartha.grotesk(16)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(23, schrift: 16).padding(.top, 18)
             }
@@ -112,7 +112,7 @@ struct ErsterStart: View {
             }
             .frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 0) {
-                Text(k.name.isEmpty ? "Dein Mac" : k.name).font(Sundartha.grotesk(16, .medium)).foregroundStyle(.white)
+                Text(k.name.isEmpty ? "Seneca" : k.name).font(Sundartha.grotesk(16, .medium)).foregroundStyle(.white)
                 Text(fehler ?? (da ? "Verbunden · über dein privates Netz" : "Verbinde …")).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit)
             }
             Spacer(minLength: 0)

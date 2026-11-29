@@ -482,10 +482,10 @@ struct RootView: View {
     }
 
     private var heroOverride: HeroText? {
-        guard store.today == nil else { return nil }
+        guard store.today == nil, store.stand == nil else { return nil }
         let unreachable = store.connectionStatus == "Mac nicht erreichbar"
         return HeroText(line1: "Einen Moment,", line2Prefix: "ich hole deinen ", emphasis: "Tag", line2Suffix: ".",
-                        sub: unreachable ? "Dein Mac ist gerade nicht erreichbar. Ich versuche es weiter." : "Seneca verbindet sich mit deinem Mac.", mode: .plain)
+                        sub: unreachable ? "Die Verbindung steht gerade nicht. Ich versuche es weiter." : "Ich verbinde mich gerade.", mode: .plain)
     }
 
     private var notice: String? {

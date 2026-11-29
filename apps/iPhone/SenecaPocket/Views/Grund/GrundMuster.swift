@@ -102,7 +102,7 @@ struct GrundMuster: View {
                 .padding(.top, Stil.abstand.s)
             AbschnittKopf("Zustände")
             LadeZeile("Seneca schreibt …")
-            HinweisZeile("Stand von 7:12, der Mac antwortet gerade nicht.", art: .offline)
+            HinweisZeile("Stand von 7:12, Seneca ist gerade nicht erreichbar.", art: .offline)
             HinweisZeile("Nicht gesendet.", art: .fehler, aktion: ("Nochmal senden", {}))
             LeerSatz("Nichts braucht dich gerade.")
 

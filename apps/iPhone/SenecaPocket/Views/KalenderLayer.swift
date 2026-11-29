@@ -61,7 +61,7 @@ struct KalenderLayer: View {
     private func sicht(_ ai: AgendaInput) -> AgendaSicht {
         var s = AgendaLogic.sicht(agendaAnsicht, ai)
         if ohneDaten {
-            s.satz = "Sobald dein Mac erreichbar ist, lade ich deinen Kalender."
+            s.satz = "Sobald die Verbindung steht, lade ich deinen Kalender."
             s.listenTitel = ""
             s.eintraege = []
             s.wochentage = []

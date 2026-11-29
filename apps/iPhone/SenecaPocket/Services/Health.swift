@@ -18,6 +18,21 @@ enum HealthStatistik {
         }
     }
 
+    private static let laufSchreiben: Set<HKSampleType> = [.workoutType(), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.activeEnergyBurned), HKQuantityType(.heartRate), HKSeriesType.workoutRoute()]
+    private static let laufLesen: Set<HKObjectType> = [.workoutType(), HKQuantityType(.heartRate), HKQuantityType(.bodyMass), HKSeriesType.workoutRoute()]
+
+    static func laufErlaubnisFehlt() async -> Bool {
+        guard verfuegbar else { return false }
+        return await withCheckedContinuation { c in
+            store.getRequestStatusForAuthorization(toShare: laufSchreiben, read: laufLesen) { status, _ in c.resume(returning: status == .shouldRequest) }
+        }
+    }
+
+    static func laufErlaubnisFragen() async {
+        guard verfuegbar else { return }
+        try? await store.requestAuthorization(toShare: laufSchreiben, read: laufLesen)
+    }
+
     static func anfragen() async {
         guard verfuegbar else { return }
         try? await store.requestAuthorization(toShare: [], read: typen)

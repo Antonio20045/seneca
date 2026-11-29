@@ -95,7 +95,7 @@ enum Eingang {
 
     static func antwort(_ titel: String, angekommen: Bool) -> String {
         angekommen ? "„\(titel)“ steht jetzt bei deinen Aufgaben für heute."
-                   : "„\(titel)“ steht bei deinen Aufgaben für heute. Dein Mac bekommt sie, sobald er erreichbar ist."
+                   : "„\(titel)“ steht bei deinen Aufgaben für heute. Seneca bekommt sie, sobald die Verbindung steht."
     }
 
     static func wasStehtAn() async -> String {

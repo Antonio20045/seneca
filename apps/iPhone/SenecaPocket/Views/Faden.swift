@@ -176,7 +176,7 @@ struct FadenLayer: View {
     private func wartetHier(_ w: ConversationModel.Wartend) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             FadenFrage(text: w.text, breite: m.size.width, zeit: w.zeit).frame(maxWidth: .infinity, alignment: .trailing)
-            Text("Dein Mac schläft. Ich gebe es weiter, sobald er aufwacht.")
+            Text("Gerade keine Verbindung. Ich gebe es weiter, sobald sie wieder steht.")
                 .font(Sundartha.grotesk(17)).foregroundStyle(TafelFarbe.text).zeilenHoehe(24, schrift: 17).padding(.top, 12)
             HStack(spacing: 14) {
                 Text("wartet hier · Stand \(HeuteTafelLogik.uhr(w.zeit.timeIntervalSince1970 * 1000))").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)

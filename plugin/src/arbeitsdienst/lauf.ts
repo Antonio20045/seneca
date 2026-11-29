@@ -73,7 +73,7 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
     const { runId } = await starte({
       sessionKey: String(lauf.sitzung), message: `Arbeite am Auftrag „${a.titel}“. Der Auftrag steht oben im Kontext.${zusatz}`, model: modell, idempotencyKey: laufId, werkzeuge: ollama ? ["node_inference"] : [], abos,
     });
-    laufSchritt(db, laufId, "angenommen", { run_id: runId });
+    laufSchritt(db, laufId, `arbeitet an ${a.titel}`, { run_id: runId });
   } catch (fehler) {
     const grund = limitMerken(db, abos[0], String(fehler), uhr.jetzt()) ? "Abo am Limit" : `Start abgelehnt: ${String(fehler)}`;
     const wieder = grund !== "Abo am Limit" && laeufe(db, String(a.id)).at(-2)?.grund === grund;

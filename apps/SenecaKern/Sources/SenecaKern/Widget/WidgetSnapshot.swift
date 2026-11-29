@@ -86,7 +86,7 @@ enum WidgetLogik {
         case .ruhig: return [kurzTag(jetzt), naechste(l, jetzt).first.map { "\(uhr($0.von)) \($0.titel)" }].compactMap { $0 }.joined(separator: " · ")
         case .fokus: return "Fokus bis \(kurzUhr(l.fokusBis ?? jetzt))" + (l.fragen.isEmpty ? "" : " · danach \(fragen(l.fragen.count))")
         case .frage: return "\(fragen(l.fragen.count)) · zuerst \(l.fragen[0].kurz.replacingOccurrences(of: "?", with: ""))"
-        case .alt: return "Stand \(uhr(l.stand)) · Mac antwortet nicht"
+        case .alt: return "Stand \(uhr(l.stand)) · Seneca antwortet nicht"
         }
     }
 

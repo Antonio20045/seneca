@@ -226,7 +226,7 @@ final class SenecaStore: ObservableObject {
             let war = isConnected
             isConnected = false
             connectionStatus = "Mac nicht erreichbar"
-            error = daten?.verbindung.letzterFehler?.text ?? (war ? "Die Verbindung zum Mac ist abgebrochen." : nil)
+            error = daten?.verbindung.letzterFehler?.text ?? (war ? "Die Verbindung zu Seneca ist abgebrochen." : nil)
             if war { failPending(SenecaError.offline) }
         case .neuKoppeln(let grund):
             isConnected = false
@@ -662,6 +662,7 @@ final class SenecaStore: ObservableObject {
         lastSync = now
         isConnected = false
         connectionStatus = ProcessInfo.processInfo.environment["SENECA_DEMO_OFFLINE"] == "1" ? "Mac nicht erreichbar" : "Demo"
+        if ProcessInfo.processInfo.environment["SENECA_DEMO_OHNE_TAG"] == "1" { today = nil }
     }
     #endif
 }

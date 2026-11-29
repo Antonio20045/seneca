@@ -534,7 +534,7 @@ final class ChatSpeicher: ObservableObject {
             if key == sitzung {
                 laedt = false
                 if stand(key).isEmpty {
-                    if case SenecaError.offline = error { fehler = "Keine Verbindung zu deinem Mac." } else { fehler = "Der Verlauf konnte nicht geladen werden." }
+                    if case SenecaError.offline = error { fehler = "Keine Verbindung zu Seneca." } else { fehler = "Der Verlauf konnte nicht geladen werden." }
                 }
             }
             guard grund != .hand else { return }

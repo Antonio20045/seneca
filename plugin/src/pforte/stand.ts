@@ -163,13 +163,11 @@ function mitteilung(db: Register, f: Zeile, weitere: number) {
     text: `${o.folge}${weitere ? ` Dazu ${weitere === 1 ? "wartet eine weitere Frage" : `warten ${ANZAHL[weitere]?.toLowerCase() ?? weitere} weitere Fragen`}.` : ""}` };
 }
 
-function wartetSatz(db: Register, offen: Zeile[]): string | null {
-  if (!offen.length) return null;
-  const von = [...new Set(offen.map((f) => anzeigeName(String(f.von))))];
-  const fs = offen;
-  const wo = fs.map((f) => [String(JSON.parse(String(ereignisse(db, { art: "frage.gestellt", frage_id: String(f.id), grenze: 1 })[0]?.daten ?? "{}")).kurz ?? "").replace(/\?$/, ""), f] as const)
-    .filter(([k]) => k).sort(([, a], [, b]) => Number(uhrTauglich(b)) - Number(uhrTauglich(a))).map(([k, f]) => uhrTauglich(f) ? `${k} kommt auf die Uhr, sobald du unterwegs bist` : `${k} ins Fenster um ${regelText("fenster").split(" ")[0]}`);
-  return `${((ZAHLWORT[fs.length] ?? String(fs.length)).replace(/^./, (c) => c.toUpperCase()))} ${fs.length === 1 ? "Frage" : "Fragen"}${von.length === 1 ? ` von ${von[0]}` : ""} ${fs.length === 1 ? "wartet" : "warten"} noch.${wo.length ? ` ${wo.join(", ")}.` : ""}`;
+function wartetSatz(offen: Zeile[], braucht: number): string | null {
+  const n = offen.length, rest = n - braucht, von = [...new Set(offen.map((f) => anzeigeName(String(f.von))))];
+  const zahl = (k: number) => (ZAHLWORT[k] ?? String(k)).replace(/^./, (c) => c.toUpperCase());
+  if (!n) return null;
+  return `${zahl(n)} ${n === 1 ? "Frage" : "Fragen"}${von.length === 1 ? ` von ${von[0]}` : ""} ${n === 1 ? "wartet" : "warten"} auf dich.${rest ? ` ${rest === n ? "Sie" : `${zahl(rest)} davon`} ${rest === 1 ? "kommt" : "kommen"} gesammelt um ${regelText("fenster").split(" ")[0]}.` : ""}`;
 }
 
 const probe = (a: Zeile): boolean => /^probe/.test(String(a.verantwortlich));
@@ -204,7 +202,7 @@ export function stand(db: Register, eingabe: { geraet: string; revision?: number
     schema: SCHEMA, revision: rev, jetzt, erzeugt: jetzt, geraet: eingabe.geraet, tag_beginn: tagBeginn,
     regeln: appRegeln(),
     zaehler: { braucht: braucht.length },
-    wartet: wartetSatz(db, [...braucht, ...fragen(db, "offen").filter((f) => !braucht.some((x) => x.id === f.id))].filter((f) => f.zustand === "offen")),
+    wartet: wartetSatz([...braucht, ...fragen(db, "offen").filter((f) => !braucht.some((x) => x.id === f.id))].filter((f) => f.zustand === "offen"), braucht.filter((f) => f.zustand === "offen").length),
     ruhe: ruhe(db, jetzt) ?? null,
     heute: heute(db, ruhe(db, jetzt), jetzt, tagBeginn, braucht.length + b.fragen.length),
     koerper: koerper(db, tagBeginn, ruhe(db, jetzt)),

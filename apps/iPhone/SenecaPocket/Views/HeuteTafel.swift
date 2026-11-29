@@ -76,7 +76,7 @@ struct HeuteTafel: View {
     }
 
     var body: some View {
-        let frage = offline ? nil : HeuteTafelLogik.frage(stand).flatMap { f in ebenBeantwortet?.id == f.id ? nil : f }
+        let frage = HeuteTafelLogik.frage(stand).flatMap { f in ebenBeantwortet?.id == f.id ? nil : f }
         let todos = HeuteTafelLogik.todosHeute(stand)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -95,11 +95,11 @@ struct HeuteTafel: View {
                     .accessibilityIdentifier("heute.satz")
             }
             if offline {
-                Text("Stand \(HeuteTafelLogik.uhr(stand.jetzt)). Der Mac antwortet gerade nicht. Fragen beantworten geht erst wieder mit ihm, Abhaken und Eintragen wartet hier.")
+                Text("Stand \(HeuteTafelLogik.uhr(stand.jetzt)). Seneca ist gerade nicht erreichbar. Antworten geht erst wieder mit Verbindung, Abhaken und Eintragen wartet hier.")
                     .font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(18, schrift: 13).padding(.top, 20)
             }
             if let frage {
-                frageBlock(frage).padding(.top, 36)
+                frageBlock(frage).padding(.top, 36).disabled(offline).opacity(offline ? 0.45 : 1)
             } else if let f = ebenBeantwortet, let a = f.antwort {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(f.text).font(Sundartha.grotesk(17)).foregroundStyle(.white).zeilenHoehe(24, schrift: 17)
@@ -204,7 +204,8 @@ struct HeuteTafel: View {
     }
 
     private func frageBlock(_ f: SenecaStand.Frage) -> some View {
-        let haupt = f.optionen?.first { $0.wert == f.empfehlung } ?? f.optionen?.first
+        let wahl = (f.optionen ?? []).filter { $0.wert != "spaeter" }.prefix(3)
+        let haupt = wahl.first { $0.wert == f.empfehlung } ?? wahl.first
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Circle().fill(TafelFarbe.bernstein).frame(width: 7, height: 7)
@@ -215,7 +216,9 @@ struct HeuteTafel: View {
                 Text(k).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(18, schrift: 13).lineLimit(2).padding(.top, 6)
             }
             Fliess(abstand: 4) {
-                if let h = haupt, let wert = h.wert { knopf(h.text ?? wert, haupt: true) { antworte(f, wert) } }
+                ForEach(Array(wahl.enumerated()), id: \.offset) { _, o in
+                    if let wert = o.wert { knopf(o.text ?? wert, haupt: o.wert == haupt?.wert) { antworte(f, wert) } }
+                }
                 knopf("Später", haupt: false) { antworte(f, "spaeter") }
                 knopf("Mehr", haupt: false) { oeffne(.frage) }
             }
@@ -275,7 +278,7 @@ struct HeuteTafel: View {
                         Text(m).font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise).zeilenHoehe(18, schrift: 13)
                     }
                     if wartet && offline {
-                        Text(ohneNetz ? "abgehakt · wartet aufs Netz" : "abgehakt · geht raus, sobald der Mac antwortet").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
+                        Text(ohneNetz ? "abgehakt · wartet aufs Netz" : "abgehakt · geht raus, sobald die Verbindung steht").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

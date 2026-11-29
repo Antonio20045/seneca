@@ -102,7 +102,7 @@ struct AufgabenTafel: View {
             if offline {
                 HStack(alignment: .top, spacing: 10) {
                     Circle().strokeBorder(TafelFarbe.leise, style: StrokeStyle(lineWidth: 1.5, dash: [2, 1.6])).frame(width: 9, height: 9).padding(.top, 5)
-                    Text("Gestrichelt heißt: noch nicht beim Mac. Nichts davon geht verloren, auch nicht, wenn du die App schließt.")
+                    Text("Gestrichelt heißt: noch nicht bei Seneca. Nichts davon geht verloren, auch nicht, wenn du die App schließt.")
                         .font(Sundartha.grotesk(13)).zeilenHoehe(19, schrift: 13).foregroundStyle(TafelFarbe.leise)
                 }
                 .padding(.top, 16)
@@ -166,7 +166,7 @@ struct AufgabenTafel: View {
     @ViewBuilder private var neueZeilen: some View {
         ForEach(store.neueTodos) { h in
             if case .objekt(let f)? = h.wert, case .text(let titel)? = f["titel"] {
-                TodoZeile(titel: titel, unter: "wartet auf den Mac · eben angelegt", kreis: .wartet)
+                TodoZeile(titel: titel, unter: "wartet auf Seneca · eben angelegt", kreis: .wartet)
             }
         }
     }

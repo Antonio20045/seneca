@@ -146,7 +146,7 @@ struct WidgetFace: View {
                     Text(WidgetLogik.uhr(n.von)).font(g(30, true)).foregroundStyle(.white.opacity(0.7)).padding(.top, 6)
                     Text(n.titel).font(g(13, true)).foregroundStyle(.white.opacity(0.85)).lineLimit(1).padding(.top, 2)
                 }
-                Text("Mac antwortet nicht. Fragen siehst du erst danach.").font(g(10)).foregroundStyle(WidgetFarbe.leise).padding(.top, 6)
+                Text("Seneca antwortet nicht. Fragen siehst du erst danach.").font(g(10)).foregroundStyle(WidgetFarbe.leise).padding(.top, 6)
                 Spacer(minLength: 0)
             }
         }
@@ -230,7 +230,7 @@ struct WidgetFace: View {
                         }
                         .font(g(11))
                     } else {
-                        Text("Termine stimmen, sie kommen vom iPhone. Fragen und Team zeigt das Widget erst wieder mit dem Mac.").font(g(10.5)).foregroundStyle(WidgetFarbe.zweit)
+                        Text("Termine stimmen, sie kommen vom iPhone. Fragen und Team zeigt das Widget erst wieder, wenn Seneca antwortet.").font(g(10.5)).foregroundStyle(WidgetFarbe.zweit)
                     }
                 case .fokus:
                     Text(l.danach ?? "").font(.custom("InstrumentSerif-Regular", size: 20)).foregroundStyle(.white).lineLimit(3).frame(width: 130, alignment: .leading)

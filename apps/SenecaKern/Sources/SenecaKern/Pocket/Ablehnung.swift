@@ -12,8 +12,8 @@ enum SenecaError: LocalizedError {
         case .message(let value), .rejected(let value): return value
         case .refused(let r): return r.message
         case .stopped: return "Die Antwort wurde gestoppt."
-        case .offline: return "Dein Mac ist gerade nicht erreichbar."
-        case .nichtGesendet: return "Deine Frage ist nicht beim Mac angekommen."
+        case .offline: return "Seneca ist gerade nicht erreichbar."
+        case .nichtGesendet: return "Deine Frage ist nicht bei Seneca angekommen."
         }
     }
 }

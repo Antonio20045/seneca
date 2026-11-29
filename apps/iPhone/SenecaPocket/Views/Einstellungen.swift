@@ -61,12 +61,12 @@ struct EinstellungenSeite: View {
     }
 
     private var stand: (text: String, farbe: Color) {
-        if store.demo || store.isConnected { return ("Verbunden mit deinem Mac", Stil.farbe.gruen) }
-        if !store.isConfigured { return ("Noch nicht mit deinem Mac verbunden", Stil.farbe.bernstein) }
+        if store.demo || store.isConnected { return ("Verbunden mit Seneca", Stil.farbe.gruen) }
+        if !store.isConfigured { return ("Noch nicht mit Seneca verbunden", Stil.farbe.bernstein) }
         if let zuletzt = store.lastSync {
-            return ("Mac antwortet nicht seit \(zuletzt.formatted(date: .omitted, time: .shortened))", Stil.farbe.bernstein)
+            return ("Seneca antwortet nicht seit \(zuletzt.formatted(date: .omitted, time: .shortened))", Stil.farbe.bernstein)
         }
-        return ("Mac antwortet nicht", Stil.farbe.bernstein)
+        return ("Seneca antwortet nicht", Stil.farbe.bernstein)
     }
 
     private var adresseKurz: String? {
@@ -89,7 +89,7 @@ struct EinstellungenSeite: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("einstellungen.schluessel")
-                Text("Die Adresse beginnt mit https:// und endet auf ts.net. Der Mac selbst ist von hier aus nur über sie erreichbar.")
+                Text("Die Adresse beginnt mit https:// und endet auf ts.net. Seneca selbst ist von hier aus nur über sie erreichbar.")
                     .schrift(.klein)
                     .foregroundStyle(Stil.tinte.leise)
                     .fixedSize(horizontal: false, vertical: true)
@@ -127,7 +127,7 @@ struct EinstellungenSeite: View {
             return
         }
         if host == "127.0.0.1" || host == "localhost" {
-            fehler = "Diese Adresse erreicht deinen Mac vom iPhone aus nicht. Nimm die private Adresse mit ts.net."
+            fehler = "Diese Adresse erreicht Seneca vom iPhone aus nicht. Nimm die private Adresse mit ts.net."
             return
         }
         let neuerSchluessel = schluessel.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -143,7 +143,7 @@ struct EinstellungenSeite: View {
             Bewegung.mit(.klein) { bearbeitet = false }
             schluessel = ""
         } else {
-            fehler = store.error ?? "Der Mac antwortet nicht. Stimmen Adresse und Schlüssel?"
+            fehler = store.error ?? "Seneca antwortet nicht. Stimmen Adresse und Schlüssel?"
         }
     }
 
@@ -168,7 +168,7 @@ struct EinstellungenSeite: View {
                     .foregroundStyle(Stil.tinte.leise)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Gespräch").schrift(.zeileWichtig).foregroundStyle(Stil.tinte.voll)
-                Text("Läuft mit \(Namen.mitarbeiter(gespeichertesGespraech)), wie das Hauptgespräch auf deinem Mac.")
+                Text("Läuft mit \(Namen.mitarbeiter(gespeichertesGespraech)), wie dein Hauptgespräch.")
                     .schrift(.klein)
                     .foregroundStyle(Stil.tinte.zweit)
                     .fixedSize(horizontal: false, vertical: true)

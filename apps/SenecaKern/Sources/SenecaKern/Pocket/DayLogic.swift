@@ -65,12 +65,12 @@ enum DayLogic {
     }
 
     static func offlineSatz(stand: Date?, now: Date, wartend: Int = 0, _ cal: Calendar) -> String {
-        let s = "Dein Mac ist gerade nicht erreichbar"
+        let s = "Seneca ist gerade nicht erreichbar"
         if wartend > 0 {
-            return s + (wartend == 1 ? "; eine Änderung wartet, bis er wieder da ist."
-                        : "; \(word(wartend)) Änderungen warten, bis er wieder da ist.")
+            return s + (wartend == 1 ? "; eine Änderung wartet, bis die Verbindung wieder steht."
+                        : "; \(word(wartend)) Änderungen warten, bis die Verbindung wieder steht.")
         }
-        guard let stand, now.timeIntervalSince(stand) >= 5 * 60 else { return s + ", Seneca versucht es weiter." }
+        guard let stand, now.timeIntervalSince(stand) >= 5 * 60 else { return s + ", ich versuche es weiter." }
         let zeit = uhr(stand, cal)
         if cal.isDate(stand, inSameDayAs: now) { return s + "; das hier ist der Stand von \(zeit)." }
         if let gestern = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(stand, inSameDayAs: gestern) {

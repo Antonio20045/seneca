@@ -60,7 +60,7 @@ struct ChatKopf: View {
                 HStack(spacing: 2) {
                     chip(.seneca, "Seneca", .seneca)
                     if let s = stand {
-                        ForEach((s.team ?? []).map { ($0, ChatTafelLogik.punkt($0, s)) }.sorted { $0.1.rawValue < $1.1.rawValue }, id: \.0.name) { m, p in
+                        ForEach((s.team ?? []).filter { $0.id != Hauptagent.id }.map { ($0, ChatTafelLogik.punkt($0, s)) }.sorted { $0.1.rawValue < $1.1.rawValue }, id: \.0.name) { m, p in
                             chip(ChatTafelLogik.partner(m.name), m.name, p)
                         }
                     }

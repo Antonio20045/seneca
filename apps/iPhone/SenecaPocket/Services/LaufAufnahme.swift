@@ -155,8 +155,7 @@ final class LaufAufnahme: NSObject, ObservableObject, CLLocationManagerDelegate,
         ortStarten(hintergrund: false)
         PulsGurt.shared.starten()
         Task {
-            try? await health.requestAuthorization(toShare: [.workoutType(), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.activeEnergyBurned), HKQuantityType(.heartRate), HKSeriesType.workoutRoute()],
-                                                   read: [.workoutType(), HKQuantityType(.heartRate), HKQuantityType(.bodyMass), HKSeriesType.workoutRoute()])
+            await HealthStatistik.laufErlaubnisFragen()
             gewicht = await gewichtLaden()
         }
     }

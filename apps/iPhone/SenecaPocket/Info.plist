@@ -45,21 +45,21 @@
 		<true/>
 	</dict>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Seneca liest die Termine von heute und morgen aus allen Kalendern auf diesem iPhone und schreibt sie in deinen Tageslauf auf deinem Mac. So kennt Seneca deinen Tag auch, wenn der Mac deinen Kalender gerade nicht lesen kann.</string>
+	<string>Seneca liest die Termine von heute und morgen aus allen Kalendern auf diesem iPhone und gibt sie an Seneca weiter. So kennt Seneca deinen Tag auch, wenn er deinen Kalender gerade nicht selbst lesen kann.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>Seneca liest die Termine von heute und morgen aus allen Kalendern auf diesem iPhone und schreibt sie in deinen Tageslauf auf deinem Mac.</string>
+	<string>Seneca liest die Termine von heute und morgen aus allen Kalendern auf diesem iPhone und gibt sie an Seneca weiter.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Seneca zeigt dir auf der Statistik-Seite deine Läufe aus Apple Health (Strecke, Zeit, Kilometer-Zeiten, Höhenmeter und Puls) und dein Gewicht. Von deinen Trainings gehen Beginn, Ende, Art und Dauer in deinen Tageslauf auf deinem Mac. Deine Schlafdauer der letzten Nacht geht an Seneca und steht morgens auf der Uhr.</string>
+	<string>Seneca zeigt dir auf der Statistik-Seite deine Läufe aus Apple Health (Strecke, Zeit, Kilometer-Zeiten, Höhenmeter und Puls) und dein Gewicht. Von deinen Trainings gehen Beginn, Ende, Art und Dauer in deinen Tagesablauf bei Seneca. Deine Schlafdauer der letzten Nacht geht an Seneca und steht morgens auf der Uhr.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Seneca speichert Läufe, die du in Seneca aufzeichnest, als Laufen-Training mit Strecke in Apple Health.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Seneca verbindet sich mit deinem privaten OpenClaw auf deinem Mac.</string>
+	<string>Seneca verbindet sich mit deinem privaten Seneca.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Mit „Immer“ bemerkt Seneca auch bei geschlossener App, wenn du zu Hause, am Vodafone Campus oder in Köln ankommst oder gehst. Dein Standort wird nicht laufend verfolgt: Das iPhone weckt die App nur an diesen Orten, und die Meldung geht nur an deinen Mac. Nur während eines Laufs, den du in Seneca startest, zeichnet Seneca die Strecke auf.</string>
+	<string>Mit „Immer“ bemerkt Seneca auch bei geschlossener App, wenn du zu Hause, am Vodafone Campus oder in Köln ankommst oder gehst. Dein Standort wird nicht laufend verfolgt: Das iPhone weckt die App nur an diesen Orten, und die Meldung geht nur an Seneca. Nur während eines Laufs, den du in Seneca startest, zeichnet Seneca die Strecke auf.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Seneca liest beim Laufen den Puls deiner Garmin-Uhr, wenn sie „Herzfrequenz übertragen“ eingeschaltet hat, und zeigt ihn an. Ohne Bluetooth läuft alles andere normal.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Seneca merkt, wenn du zu Hause, am Vodafone Campus oder in Köln ankommst oder gehst, und schreibt das in deinen Tageslauf auf deinem Mac. Wenn du in Seneca einen Lauf startest, zeichnet Seneca deine Strecke auf, bis du ihn beendest.</string>
+	<string>Seneca merkt, wenn du zu Hause, am Vodafone Campus oder in Köln ankommst oder gehst, und trägt das in deinen Tagesablauf bei Seneca ein. Wenn du in Seneca einen Lauf startest, zeichnet Seneca deine Strecke auf, bis du ihn beendest.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Seneca hört zu, wenn du sprichst oder diktierst.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
