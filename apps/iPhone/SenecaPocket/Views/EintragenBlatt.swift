@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Lesen, Gewicht oder einen Lauf von Hand eintragen. Ein Blatt des Systems, die Tastatur schiebt es hoch, nichts wird verdeckt.
 struct EintragenBlatt: View {
     var eintragen: (String, [String: JSONWert]) -> Void
+
+    @EnvironmentObject private var store: SenecaStore
 
     enum Art: String { case lesen, gewicht, laufen }
 
@@ -28,6 +29,7 @@ struct EintragenBlatt: View {
                 case .gewicht: feld("kg", $zahl1).padding(.top, 24)
                 case .laufen: VStack(spacing: 12) { feld("km", $zahl2); feld("Minuten", $zahl1) }.padding(.top, 24)
                 }
+                EintraegeListe(store: store, geraet: "iphone").padding(.top, 40)
             }
         }
         .unten {

@@ -43,6 +43,7 @@ struct ChatKopf: View {
     var stand: SenecaStand?
     var aktiv: ChatPartner
     var zurueck: () -> Void
+    var zurueckZiel = "Heute"
     var waehle: (ChatPartner) -> Void
     var suchen: () -> Void = {}
 
@@ -50,10 +51,10 @@ struct ChatKopf: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Button(action: zurueck) {
-                    Text("Heute ↓").font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.zweit).frame(height: 32).contentShape(Rectangle())
+                    Text(zurueckZiel == "Heute" ? "Heute ↓" : "‹ \(zurueckZiel)").font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.zweit).frame(height: 32).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Zurück zu Heute")
+                .accessibilityLabel("Zurück zu \(zurueckZiel)")
                 Spacer()
                 Button(action: suchen) { Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(TafelFarbe.zweit).frame(width: 44, height: 32) }
                     .buttonStyle(.plain).accessibilityLabel("In allen Gesprächen suchen")

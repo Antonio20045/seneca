@@ -4,6 +4,7 @@ struct TafelStatistik: View {
     var zahlen: [TafelZahl]
     var reihen: [TafelReihe]
     var jetzt: Double
+    var laeufe: (() -> Void)?
     @State private var gewaehlt = 0
     @Environment(\.tafelSchrift) private var schrift
     @Environment(\.tafelMass) private var mass
@@ -14,15 +15,21 @@ struct TafelStatistik: View {
         VStack(alignment: .leading, spacing: mass.schmal ? 36 : 52) {
             HStack(alignment: .top, spacing: 16) {
                 ForEach(Array(zahlen.enumerated()), id: \.offset) { i, z in
-                    Button { withAnimation(.easeInOut(duration: 0.25)) { gewaehlt = i } } label: { zahl(z, gewaehlt == i) }
+                    Button { if gewaehlt == i, istLauf(z) { laeufe?() } else { withAnimation(.easeInOut(duration: 0.25)) { gewaehlt = i } } } label: { zahl(z, gewaehlt == i) }
                         .buttonStyle(.plain).accessibilityIdentifier("tafel-zahl-\(i)").accessibilityAddTraits(gewaehlt == i ? [.isButton, .isSelected] : .isButton)
                 }
             }
             if let r = reihe {
                 verlauf(r).id(gewaehlt).transition(.opacity).accessibilityIdentifier("tafel-verlauf")
             }
+            if let l = laeufe, zahlen.indices.contains(gewaehlt), istLauf(zahlen[gewaehlt]) {
+                Button(action: l) { Text("Laufen ›").font(schrift(mass.klein)).foregroundStyle(TafelFarbe.himmel).frame(minHeight: 44).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).padding(.top, -20).accessibilityIdentifier("tafel-laufen")
+            }
         }
     }
+
+    private func istLauf(_ z: TafelZahl) -> Bool { laeufe != nil && z.einheit == "km" }
 
     private func zahl(_ z: TafelZahl, _ an: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {

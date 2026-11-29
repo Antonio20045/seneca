@@ -62,6 +62,7 @@ struct TafelZeichner: View {
     var tafel: TafelDaten
     var jetzt: Double
     var hinweis: String?
+    var laeufe: (() -> Void)?
     @Environment(\.tafelSchrift) private var schrift
     @Environment(\.tafelMass) private var mass
 
@@ -72,7 +73,7 @@ struct TafelZeichner: View {
                 Text(TafelLogik.ruhig(f)).font(schrift(mass.mittel)).foregroundStyle(TafelFarbe.zweit).padding(.top, mass.schmal ? 28 : 40)
             } else {
                 if case .reihen(let r)? = tafel.baustein {
-                    TafelStatistik(zahlen: tafel.zahlen, reihen: r, jetzt: jetzt).padding(.top, mass.schmal ? 32 : 44)
+                    TafelStatistik(zahlen: tafel.zahlen, reihen: r, jetzt: jetzt, laeufe: laeufe).padding(.top, mass.schmal ? 32 : 44)
                 } else {
                     if !tafel.zahlen.isEmpty { zahlen.padding(.top, mass.schmal ? 32 : 44) }
                     if let b = tafel.baustein { baustein(b).padding(.top, mass.schmal ? 36 : 52) }

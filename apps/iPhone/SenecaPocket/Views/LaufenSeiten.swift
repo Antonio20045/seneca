@@ -136,7 +136,7 @@ struct LaufenStart: View {
             .padding(.horizontal, 24).padding(.top, 62).padding(.bottom, 60)
         }
         .scrollIndicators(.hidden)
-        .festZurueck("Statistik", zurueck)
+        .festZurueck("Tafeln", zurueck)
     }
 
     private var woche: some View {

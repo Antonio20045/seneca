@@ -60,7 +60,7 @@ enum HeuteBild {
                     case "chat-echt":
                         SnChatBild(stand: s, agent: env["SENECA_AGENT"] ?? Hauptagent.id, frageId: env["SENECA_FRAGE"], strom: env["SENECA_STROM"])
                     case "tafeln":
-                        SnTafelnInhalt(sicht: SnTafelnProbe.sicht(env), verbunden: env["SENECA_TAFEL_GETRENNT"] == nil, getrenntSeit: env["SENECA_TAFEL_GETRENNT"].flatMap(Double.init).map { Date(timeIntervalSince1970: $0) }, angesehen: { _ in })
+                        SnTafelnInhalt(sicht: SnTafelnProbe.sicht(env), verbunden: env["SENECA_TAFEL_GETRENNT"] == nil, getrenntSeit: env["SENECA_TAFEL_GETRENNT"].flatMap(Double.init).map { Date(timeIntervalSince1970: $0) }, angesehen: { _ in }, store: SenecaStore())
                         SnGeruestBild(stand: s, aktiv: .statistik, dock: false)
                     case "buendel":
                         SnBuendelTafel(stand: s, handle: { _, _, _ in }, pause: {})

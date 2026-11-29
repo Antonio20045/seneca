@@ -4,36 +4,6 @@ private func klein(_ t: String, _ farbe: Color = TafelFarbe.leise) -> some View 
     Text(t).font(Schrift.mono(10, .medium)).kerning(1.3).foregroundStyle(farbe)
 }
 
-private func randKnopf(_ t: String, groesse: CGFloat, _ tun: @escaping () -> Void) -> some View {
-    Button(action: tun) {
-        Text(t).font(Schrift.grotesk(groesse, .medium)).foregroundStyle(TafelFarbe.akzent).fixedSize()
-            .padding(.horizontal, groesse > 14 ? 18 : 14).padding(.vertical, groesse > 14 ? 10 : 6)
-            .overlay(Capsule(style: .circular).strokeBorder(TafelFarbe.himmel.opacity(0.5), lineWidth: 1)).contentShape(Capsule())
-    }
-    .buttonStyle(.plain)
-}
-
-struct SnAuswahlZeile: View {
-    var text: String
-    var gewaehlt: Bool
-    var tippe: () -> Void
-    var body: some View {
-        Button(action: tippe) {
-            HStack(alignment: .top, spacing: 12) {
-                Circle().strokeBorder(gewaehlt ? TafelFarbe.himmel : Color.white.opacity(0.3), lineWidth: 1.5).frame(width: 18, height: 18)
-                    .overlay { if gewaehlt { Circle().fill(TafelFarbe.himmel).padding(4) } }.padding(.top, 2)
-                Text(klar: text).font(Schrift.grotesk(15)).lineHeight(.exact(points: 21)).foregroundStyle(gewaehlt ? .white : TafelFarbe.zweit)
-                    .lineLimit(3).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(gewaehlt ? 0.09 : 0.04) as Color))
-            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(gewaehlt ? TafelFarbe.himmel.opacity(0.55) as Color : Color.white.opacity(0.06), lineWidth: 1) }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 extension SenecaStand.Frage {
     var adresse: URL? { LinkLogik.ersteAdresse(in: [text, kontext?.worum, kontext?.wenn_nicht, lage, grund].compactMap { $0 }.joined(separator: " ")) }
 }

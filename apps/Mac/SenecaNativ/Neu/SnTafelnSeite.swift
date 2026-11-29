@@ -7,7 +7,7 @@ struct SnTafelnSeite: View {
     private struct Anlass: Equatable { var revision: Int?; var verbunden: Bool }
 
     var body: some View {
-        SnTafelnInhalt(sicht: sicht, verbunden: store.isConnected, getrenntSeit: store.getrenntSeit, angesehen: { store.handle("anzeige.angesehen", ziel: $0) })
+        SnTafelnInhalt(sicht: sicht, verbunden: store.isConnected, getrenntSeit: store.getrenntSeit, angesehen: { store.handle("anzeige.angesehen", ziel: $0) }, store: store)
             .task(id: Anlass(revision: store.stand?.revision, verbunden: store.isConnected)) { await lade() }
     }
 
@@ -22,6 +22,8 @@ struct SnTafelnInhalt: View {
     var verbunden: Bool
     var getrenntSeit: Date?
     var angesehen: (String) -> Void
+    var store: SenecaStore?
+    @State private var eintraege = ProcessInfo.processInfo.environment["SENECA_TAFEL_EINTRAEGE"] == "1"
     @State private var gewaehlt: String?
     @State private var gemeldet: Set<String> = []
     @FocusState private var fokus: Bool
@@ -64,7 +66,14 @@ struct SnTafelnInhalt: View {
     private func tafel(_ t: TafelDaten) -> some View {
         let j = sicht?.jetzt ?? 0
         return ScrollView(.vertical, showsIndicators: false) {
-            TafelZeichner(tafel: t, jetzt: j, hinweis: TafelLogik.hinweis(t, jetzt: j, verbunden: verbunden, getrenntSeit: getrenntSeit, grenzeS: TafelLogik.grenzeS()))
+            VStack(alignment: .leading, spacing: 0) {
+                TafelZeichner(tafel: t, jetzt: j, hinweis: TafelLogik.hinweis(t, jetzt: j, verbunden: verbunden, getrenntSeit: getrenntSeit, grenzeS: TafelLogik.grenzeS()))
+                if let store, case .reihen? = t.baustein {
+                    Button { eintraege.toggle() } label: { Text(eintraege ? "Einträge schließen" : "Einträge ändern ›").font(Schrift.grotesk(TafelGroesse.klein)).foregroundStyle(TafelFarbe.leise).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).padding(.vertical, 28)
+                    if eintraege { EintraegeListe(store: store, geraet: "mac") }
+                }
+            }
                 .frame(maxWidth: 960, alignment: .leading)
                 .padding(.horizontal, 96).padding(.top, tafeln.count > 1 ? 56 : 120).padding(.bottom, 140)
                 .frame(maxWidth: .infinity)

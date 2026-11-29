@@ -1,7 +1,5 @@
 import Foundation
 
-/// Die Stand-Übersicht in der Form einer Tafel (Baustein „liste“, Quelle „stand“), damit das iPhone sie mit demselben Zeichner zeigt.
-/// Gerechnet hat sie der Server (`uebersicht` im Stand); hier wird nur sortiert und benannt.
 enum TafelStand {
     static let kennung = "stand"
     static let grenze = 12

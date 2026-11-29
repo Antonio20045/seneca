@@ -72,7 +72,7 @@ struct FadenLayer: View {
                     guard allowTap() else { return }
                     model.dismissKeyboard()
                     zurueck()
-                }, waehle: { p in guard allowTap() else { return }; gewaehlt(p, proxy) }, suchen: { model.dismissKeyboard(); sucht = true })
+                }, zurueckZiel: zurueckZiel, waehle: { p in guard allowTap() else { return }; gewaehlt(p, proxy) }, suchen: { model.dismissKeyboard(); sucht = true })
                 .fullScreenCover(isPresented: $sucht) {
                     SucheSicht(speicher: chat.speicher, springe: { t in sucht = false; springe(t, proxy) }, fertig: { sucht = false })
                 }

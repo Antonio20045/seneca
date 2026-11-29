@@ -22,7 +22,6 @@ final class TafelnModel: ObservableObject {
     }
 }
 
-/// Die Seite der Tafeln: oben nur die Titel, darunter eine Tafel, gewechselt wird durch Wischen oder Tippen auf den Titel.
 struct TafelnLayer: View {
     var m: Metrics
     var back: () -> Void
@@ -33,6 +32,8 @@ struct TafelnLayer: View {
     @Environment(\.wege) private var wege
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var model = TafelnModel()
+    @StateObject private var stat = StatistikModel()
+    @State private var laeufe = false
     @State private var gewaehlt: String?
     @State private var ziehen: CGFloat = 0
     @State private var waagrecht = false
@@ -67,6 +68,10 @@ struct TafelnLayer: View {
                 titelzeile.padding(.top, 62)
                 if tafeln.isEmpty { leer } else { seiten }
             }
+            if laeufe {
+                LaufenBereich(model: stat, zurueck: { wechsle(laeufe: false) }) { id in Task { await stat.lauf(id: id, store: store) } }
+                    .transition(.move(edge: .trailing))
+            }
         }
         .environment(\.tafelSchrift) { Sundartha.grotesk($0) }
         .environment(\.tafelMass, .telefon)
@@ -75,10 +80,11 @@ struct TafelnLayer: View {
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape) { back() }
         .accessibilityIdentifier("seite-tafeln")
-        .onAppear { gesturesChanged(PageGestures(holdsBack: index > 0)) }
+        .onAppear { gesturesChanged(PageGestures(holdsBack: index > 0 || laeufe)) }
+        .onChange(of: laeufe) { _, offen in gesturesChanged(PageGestures(holdsBack: offen || index > 0)) }
         .onChange(of: store.stand?.revision, initial: true) { _, _ in standTafel = store.stand.flatMap(TafelStand.tafel) }
         .onChange(of: index) { _, neu in
-            gesturesChanged(PageGestures(holdsBack: neu > 0))
+            gesturesChanged(PageGestures(holdsBack: neu > 0 || laeufe))
             if neu < tafeln.count { melde(tafeln[neu].id) }
         }
         .onChange(of: tafeln.map(\.id), initial: true) { _, ids in if !ids.isEmpty { melde(ids[min(index, ids.count - 1)]) } }
@@ -88,9 +94,12 @@ struct TafelnLayer: View {
             }
         }
         .task(id: Anlass(revision: store.stand?.revision, verbunden: store.isConnected)) { await model.laden(store: store) }
+        .task(id: laeufe) { if laeufe || stat.daten == nil { await stat.laden(store: store) } }
         .task {
             if !store.demo { await StatHealthSync.shared.abgleichen(grund: .statistikOffen, fragen: true) }
             #if DEBUG
+            if ProcessInfo.processInfo.environment["SENECA_TAFEL_LAEUFE"] == "1" { laeufe = true }
+            if ProcessInfo.processInfo.environment["SENECA_TAFEL_EINTRAGEN"] == "1" { eintragen = true }
             if let n = ProcessInfo.processInfo.environment["SENECA_TAFEL_SEITE"].flatMap(Int.init), n >= 0, n < tafeln.count { gewaehlt = tafeln[n].id }
             #endif
         }
@@ -102,12 +111,12 @@ struct TafelnLayer: View {
         store.handle("anzeige.angesehen", ziel: id)
     }
 
+    private func wechsle(laeufe offen: Bool) { Bewegung.mit(.wechsel) { laeufe = offen } }
+
     private func wechsle(_ id: String) {
         guard allowTap() else { return }
         Bewegung.mit(.seite) { gewaehlt = id; ziehen = 0 }
     }
-
-    // MARK: Titelzeile
 
     private var titelzeile: some View {
         HStack(spacing: 0) {
@@ -142,8 +151,6 @@ struct TafelnLayer: View {
         .frame(height: 44)
     }
 
-    // MARK: Seiten
-
     private var seiten: some View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(Array(tafeln.enumerated()), id: \.element.id) { i, t in
@@ -162,7 +169,8 @@ struct TafelnLayer: View {
     private func seite(_ t: TafelDaten) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
-                TafelZeichner(tafel: t, jetzt: jetzt, hinweis: TafelLogik.hinweis(t, jetzt: jetzt, verbunden: verbunden, getrenntSeit: getrenntSeit, grenzeS: TafelLogik.grenzeS()))
+                TafelZeichner(tafel: t, jetzt: jetzt, hinweis: TafelLogik.hinweis(t, jetzt: jetzt, verbunden: verbunden, getrenntSeit: getrenntSeit, grenzeS: TafelLogik.grenzeS()),
+                              laeufe: { if allowTap() { wechsle(laeufe: true) } })
                 Button { if allowTap() { eintragen = true } } label: {
                     Text("Lesen, Gewicht oder Lauf eintragen ›").font(Sundartha.grotesk(TafelMass.telefon.klein)).foregroundStyle(TafelFarbe.leise)
                         .frame(minHeight: 44).contentShape(Rectangle())
@@ -193,8 +201,6 @@ struct TafelnLayer: View {
         let ziel = min(max(index + schritt, 0), tafeln.count - 1)
         if ziel != index { gewaehlt = tafeln[ziel].id }
     }
-
-    // MARK: ohne Tafeln
 
     private var leer: some View {
         VStack(alignment: .leading, spacing: 10) {
