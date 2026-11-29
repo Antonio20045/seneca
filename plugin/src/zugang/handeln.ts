@@ -71,6 +71,18 @@ function terminVerschieben(db: Register, kennung: string, uid: string, w: Wert):
   return "angenommen";
 }
 
+const seiteMelden = (art: string) => (db: Register, h: Handlung): string => {
+  const w = (h.wert ?? {}) as Wert, s = hole(db, "anzeige", String(h.ziel)), quelle = `seite:${h.ziel}:${w.fassung}`, meldung = String(w.meldung ?? "").slice(0, regelZahl("befund_antwort_zeichen"));
+  if (s.art !== "seite") return "abgelehnt:keine_seite";
+  ereignis(db, { art, wer: h.geraet, schluessel: String(h.ziel), daten: { fassung: w.fassung, meldung } });
+  if (!auftraege(db, ["geparkt", "bereit", "laeuft", "wartet", "wartet_auf_abnahme", "erledigt"]).some((a) => a.wortlaut_quelle === quelle)) {
+    auftragAnlegen(db, { art: "system", wortlaut: `Die Seite „${s.titel}“ (Fassung ${w.fassung}) lädt im Gerät nicht sauber: ${meldung}. Ändere sie mit seneca_seite so, dass sie fehlerfrei lädt.`, wortlaut_quelle: quelle,
+      titel: `Seite „${s.titel}“ nachbessern`.slice(0, regelZahl("titel_zeichen")), ziel: "Die Seite lädt im Gerät fehlerfrei", abnahme: "Neue Fassung angelegt", abnahme_durch: "beleg", pruefer_noetig: false,
+      verantwortlich: String(s.besitzer), auftraggeber: "antonio", quelle: "du", bereich: "Seneca", arbeitsart: "bauen" });
+  }
+  return "angenommen";
+};
+
 const ARTEN: Record<string, (db: Register, h: Handlung) => string> = {
   "frage.antwort": antwort,
   "frage.gesehen": ja((db, h) => ereignis(db, { art: "zustellung", frage_id: h.ziel, geraet: h.geraet, daten: { was: "gesehen" } })),
@@ -144,6 +156,8 @@ const ARTEN: Record<string, (db: Register, h: Handlung) => string> = {
   "lernen.zuruecknehmen": (db, h) => korrekturZuruecknehmen(db, Number(h.ziel)),
   "gespraech.neu": (db, h) => /^agent:[a-z0-9_-]+:[^\s]+$/.test(String(h.ziel)) ? ja((d, x) => wertSetzen(d, `gespraech:neu:${x.kennung}`, String(x.ziel), x.geraet))(db, h) : "abgelehnt:sitzung_unbekannt",
   "anzeige.weg": ja((db, h) => anzeigeEntfernen(db, String(h.ziel), h.geraet)),
+  "seite.fehler": seiteMelden("seite.fehler"),
+  "seite.sperre": seiteMelden("seite.sperre"),
   "anzeige.angesehen": ja((db, h) => anzeigeGesehen(db, String(h.ziel))),
 };
 

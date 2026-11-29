@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { SQLInputValue } from "node:sqlite";
 import { lebensbereich, letzteUhrzeit, inMs, naechsteUhrzeit, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { hole, kinder, offeneFrage, revision, uhr, zurueckgenommen, type Tabelle, type Zeile } from "./lesen.ts";
@@ -400,6 +400,17 @@ export function anzeigeSetzen(db: Register, a: { id?: string; projekt: string; a
       .run(id, a.projekt, a.art, a.titel, JSON.stringify(a.werte), a.beantwortet ?? null, a.besitzer, uhr.jetzt(), zustand);
     ereignis(db, { art: "anzeige.geaendert", schluessel: id, wer: a.besitzer, daten: { anzeige_id: id, was: zustand, ...(a.art === "tafel" && { werte: a.werte }) } });
     return id;
+  });
+}
+
+export function seiteSetzen(db: Register, s: { id?: string; titel: string; besitzer: string; html: string; frage: string; ort: string; bereich: string; was: string; zustand?: string }): { id: string; fassung: string } {
+  return schritt(db, () => {
+    const id = s.id ?? neueId(), hash = createHash("sha256").update(s.html).digest("hex").slice(0, regelZahl("seite_hash_zeichen"));
+    db.prepare("INSERT OR IGNORE INTO seite_fassung (seite, hash, html, von, zeit, probe) VALUES (?, ?, ?, ?, ?, ?)").run(id, hash, s.html, s.besitzer, uhr.jetzt(), JSON.stringify({ fest: "ok" }));
+    db.prepare("DELETE FROM seite_fassung WHERE seite = ? AND hash != ? AND nr NOT IN (SELECT nr FROM seite_fassung WHERE seite = ? ORDER BY nr DESC LIMIT ?)").run(id, hash, id, regelZahl("seite_fassungen_max"));
+    anzeigeSetzen(db, { id, projekt: `seite:${id}`, art: "seite", titel: s.titel, werte: { frage: s.frage, ort: s.ort, bereich: s.bereich, fassung: hash }, besitzer: s.besitzer, zustand: s.zustand });
+    ereignis(db, { art: "seite.fassung", wer: s.besitzer, schluessel: id, daten: { seite: id, fassung: hash, was: s.was } });
+    return { id, fassung: hash };
   });
 }
 

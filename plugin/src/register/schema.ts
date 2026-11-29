@@ -49,6 +49,10 @@ CREATE TABLE IF NOT EXISTS anzeige (
   id TEXT PRIMARY KEY, projekt TEXT NOT NULL, art TEXT NOT NULL, titel TEXT NOT NULL, werte TEXT NOT NULL,
   beantwortet TEXT, besitzer TEXT NOT NULL, stand INTEGER NOT NULL, zuletzt_angesehen INTEGER, zustand TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS seite_fassung (
+  nr INTEGER PRIMARY KEY AUTOINCREMENT, seite TEXT NOT NULL, hash TEXT NOT NULL, html TEXT NOT NULL, von TEXT NOT NULL, zeit INTEGER NOT NULL, probe TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS seite_fassung_hash ON seite_fassung(seite, hash);
 CREATE TABLE IF NOT EXISTS ereignis (
   nr INTEGER PRIMARY KEY AUTOINCREMENT, zeit INTEGER NOT NULL, art TEXT NOT NULL, wer TEXT, geraet TEXT,
   auftrag_id TEXT, frage_id TEXT, lauf_id TEXT, schluessel TEXT, daten TEXT, satz TEXT, beleg TEXT

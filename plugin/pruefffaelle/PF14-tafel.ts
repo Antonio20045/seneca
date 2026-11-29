@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { hole } from "../src/register/lesen.ts";
+import { auftraege, ereignisse, hole } from "../src/register/lesen.ts";
 import { eintragSetzen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { faelligeAuftraegeJob } from "../src/arbeitsdienst/jobs.ts";
 import { auftragVonAntonio, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
@@ -166,4 +166,76 @@ test("PF14 eine Wahrheit: Plan-Anteil aus den Einheiten, Zahl gleich letzter Woc
   const kid = (await p.werkzeug("seneca_anzeige", S, "trainer", { anzeigenart: "tafel", titel: "Diese Woche", werte: km })).anzeige_id;
   assert.equal((sicht(kid) as unknown as { zahlen: { ziel: number }[] }).zahlen[0].ziel, 15, "ein Laufziel: der Aufbauplan, nicht die Zahl der Tafel");
   assert.match((await p.werkzeug("seneca_anzeige", S, "trainer", { anzeigenart: "tafel", titel: "Noch eine", werte: { zahlen: [{ titel: "Km", quelle: "eintraege", metrik: "lauf.km" }], baustein: { art: "verlauf", quelle: "eintraege" } } })).fehler, /zeigt diese Zahl schon/);
+});
+
+type Seiten = { jetzt: number; seiten: { id: string; titel: string; besitzer: string; von: string; ort: string; fassung: string; html?: string; neu: boolean }[] };
+const seite = (weg = "team", mehr = "") => `<h1 id="t"></h1><script>seneca.abo("${weg}", {}, (a) => { document.getElementById("t").textContent = a.daten ? "ok" : "leer"; });${mehr}</script>`;
+const neueSeite = (html: string, mehr: object = {}) => ({ aktion: "setzen", titel: "Hermes-Umbau", frage: "Wie weit ist der Umbau?", ort: "uebersichten", html, ...mehr });
+
+test("PF14 Seite: Prüfung beim Anlegen, seneca.stand liefert sie, seneca.lesen liest Team jetzt, bei Fehler bleibt die alte Fassung", async () => {
+  const p = ladePlugin();
+  const jetzt = um("09:00");
+  nurWach(p.db, "produkt");
+  const gut = await p.werkzeug("seneca_seite", "agent:produkt:x", "produkt", neueSeite(seite()));
+  assert.ok(gut.seite_id);
+  let s = p.methode("seneca.stand", { sicht: "seiten", bekannt: {} }) as Seiten;
+  assert.deepEqual([s.seiten.length, s.seiten[0].titel, s.seiten[0].besitzer, s.seiten[0].von, s.seiten[0].ort, s.seiten[0].neu, s.seiten[0].html?.includes("seneca.abo")], [1, "Hermes-Umbau", "produkt", "Produkt", "uebersichten", true, true]);
+  s = p.methode("seneca.stand", { sicht: "seiten", bekannt: { [gut.seite_id]: gut.fassung } }) as Seiten;
+  assert.equal(s.seiten[0].html, undefined);
+  p.methode("seneca.handeln", { kennung: "a1", geraet: "mac", art: "anzeige.angesehen", ziel: gut.seite_id });
+  assert.equal((p.methode("seneca.stand", { sicht: "seiten" }) as Seiten).seiten[0].neu, false);
+  const l = p.methode("seneca.lesen", { geraet: "mac", weg: "team", filter: {} }) as { daten: { mitarbeiter: { id: string }[] }; frisch: number; alt_s: number };
+  assert.ok(l.daten.mitarbeiter.some((m) => m.id === "produkt"));
+  assert.deepEqual([l.frisch, l.alt_s], [jetzt, 0]);
+  assert.throws(() => p.methode("seneca.lesen", { geraet: "mac", weg: "gibtsnicht" }), /gibt es nicht/);
+  assert.throws(() => p.methode("seneca.lesen", { geraet: "mac", weg: "auftraege", filter: { farbe: "rot" } }), /farbe gibt es nicht/);
+  const vorher = hole(p.db, "anzeige", gut.seite_id).werte;
+  const falsche: [string, RegExp][] = [
+    ['<script>fetch("https://boese.de/x"); seneca.lesen("team");</script>', /fremde Adresse/],
+    ['<script src="https://cdn.boese.de/x.js"></script><script>seneca.lesen("team");</script>', /fremde Adresse/],
+    ['<iframe src="#"></iframe><script>seneca.lesen("team");</script>', /iframe/],
+    ['<script>fetch("/x"); seneca.lesen("team");</script>', /Netz/],
+    ['<img src="bild.png"><script>seneca.lesen("team");</script>', /lädt eine Datei/],
+    ["<p>Nur Text</p>", /eingefroren/],
+    [seite("gibtsnicht"), /Leseweg gibtsnicht/],
+    [seite("team", 'seneca.tun("geraet.sperren", "uhr");'), /geraet\.sperren/],
+    [seite("team", "seneca.stand();"), /seneca\.stand nicht/],
+    [seite("eintraege"), /Produkt darf eintraege nicht lesen/],
+    [`${seite()}${"x".repeat(301 * 1024)}`, /größer als 300 KB/],
+  ];
+  for (const [html, satz] of falsche) {
+    const r = await p.werkzeug("seneca_seite", "agent:produkt:x", "produkt", neueSeite(html, { id: gut.seite_id, titel: undefined }));
+    assert.match(r.fehler, satz);
+    assert.match(r.fehler, /bisherige Fassung bleibt/);
+  }
+  assert.equal(hole(p.db, "anzeige", gut.seite_id).werte, vorher);
+  assert.match((await p.werkzeug("seneca_seite", "agent:produkt:x", "produkt", neueSeite("<p>x</p>"))).fehler, /eingefroren/);
+  assert.equal((p.methode("seneca.stand", { sicht: "seiten" }) as Seiten).seiten.length, 1);
+});
+
+test("PF14 Seite: nur der Besitzer ändert, zurueck, Grenzen, Garmin-Wege nur mit Zugang, seite.fehler gibt genau einen Nachbesserungsauftrag", async () => {
+  const p = ladePlugin();
+  um("09:00");
+  const S = "agent:produkt:x";
+  const a = await p.werkzeug("seneca_seite", S, "produkt", neueSeite(seite("auftraege")));
+  const b = await p.werkzeug("seneca_seite", S, "produkt", neueSeite(seite("projekte"), { id: a.seite_id }));
+  assert.notEqual(a.fassung, b.fassung);
+  assert.match((await p.werkzeug("seneca_seite", "agent:trainer:x", "trainer", { aktion: "zurueck", id: a.seite_id })).fehler, /gehört Produkt/);
+  const z = await p.werkzeug("seneca_seite", S, "produkt", { aktion: "zurueck", id: a.seite_id });
+  assert.equal(z.fassung, a.fassung);
+  assert.equal((p.methode("seneca.stand", { sicht: "seiten" }) as Seiten).seiten[0].fassung, a.fassung);
+  assert.deepEqual(ereignisse(p.db, { art: "seite.fassung", schluessel: a.seite_id }).map((e) => JSON.parse(String(e.daten)).was).reverse(), ["setzen", "setzen", "zurueck"]);
+  const t = await p.werkzeug("seneca_seite", "agent:trainer:x", "trainer", neueSeite(seite("eintraege"), { titel: "Training", frage: "Wie läuft das Training?" }));
+  assert.ok(t.seite_id);
+  assert.equal((p.methode("seneca.lesen", { geraet: "mac", weg: "eintraege", filter: { tage: "7" }, seite: t.seite_id }) as { daten: { mehr: number } }).daten.mehr, 0);
+  assert.throws(() => p.methode("seneca.lesen", { geraet: "mac", weg: "eintraege", filter: { tage: "7" }, seite: a.seite_id }), /Produkt darf eintraege nicht lesen/);
+  for (const n of [2, 3, 4]) assert.ok((await p.werkzeug("seneca_seite", S, "produkt", neueSeite(seite("fragen"), { titel: `Seite ${n}` }))).seite_id);
+  assert.match((await p.werkzeug("seneca_seite", S, "produkt", neueSeite(seite("fragen"), { titel: "Fünfte" }))).fehler, /schon 4 Seiten/);
+  assert.equal((await p.werkzeug("seneca_seite", S, "produkt", { aktion: "archivieren", id: a.seite_id })).seite_id, a.seite_id);
+  assert.equal((p.methode("seneca.stand", { sicht: "seiten" }) as Seiten).seiten.some((x) => x.id === a.seite_id), false);
+  const fehler = { kennung: "f1", geraet: "mac", art: "seite.fehler", ziel: t.seite_id, wert: { fassung: t.fassung, meldung: "ReferenceError: x is not defined" } };
+  assert.equal((p.methode("seneca.handeln", fehler) as { ergebnis: string }).ergebnis, "angenommen");
+  p.methode("seneca.handeln", { ...fehler, kennung: "f2", art: "seite.sperre" });
+  const auftrag = auftraege(p.db, ["bereit", "laeuft", "wartet", "geparkt"]).filter((x) => /nachbessern/.test(String(x.titel)));
+  assert.deepEqual([auftrag.length, auftrag[0].verantwortlich], [1, "trainer"]);
 });

@@ -60,8 +60,12 @@ export function laeufeSeit(db: Register, mitarbeiter: string, seit: number): Zei
 }
 
 export function anzeigen(db: Register, besitzer?: string, projekt?: string): Zeile[] {
-  return alle(db, `SELECT * FROM anzeige WHERE ${projekt ? "projekt = ?" : besitzer ? "besitzer = ? AND projekt NOT LIKE 'gespraech:%'" : "art = 'statistik'"} AND zustand != 'entfernt'`, ...[projekt ?? besitzer].filter((x) => x !== undefined));
+  return alle(db, `SELECT * FROM anzeige WHERE ${projekt ? "projekt = ?" : besitzer ? "besitzer = ? AND projekt NOT LIKE 'gespraech:%' AND art != 'seite'" : "art = 'statistik'"} AND zustand != 'entfernt'`, ...[projekt ?? besitzer].filter((x) => x !== undefined));
 }
+
+export const seiten = (db: Register): Zeile[] => alle(db, "SELECT * FROM anzeige WHERE art = 'seite' AND zustand != 'entfernt' ORDER BY stand DESC");
+export const fassungen = (db: Register, seite: string): Zeile[] => alle(db, "SELECT hash, von, zeit, probe FROM seite_fassung WHERE seite = ? ORDER BY nr DESC", seite);
+export const fassungHtml = (db: Register, seite: string, hash: string): string | undefined => db.prepare("SELECT html FROM seite_fassung WHERE seite = ? AND hash = ?").get(seite, hash)?.html as string | undefined;
 
 export const tafeln = (db: Register): Zeile[] => alle(db, "SELECT * FROM anzeige WHERE art = 'tafel' AND zustand != 'entfernt' ORDER BY id");
 
