@@ -103,7 +103,12 @@ enum HeuteTafelLogik {
 
     static func teamZeile(_ s: SenecaStand) -> String? {
         guard let m = s.team?.first(where: { $0.zustand == "arbeitet" && $0.satz != nil }), let satz = m.satz else { return nil }
-        return "\(m.name) \(satz == "angenommen" ? "hat einen neuen Auftrag angenommen" : satz)"
+        return "\(m.name) \(satz == "angenommen" ? "hat einen neuen Auftrag angenommen" : lesbar(satz, titel: m.titel))"
+    }
+
+    static func lesbar(_ satz: String, titel: String?) -> String {
+        guard let t = titel, !t.isEmpty, satz.hasSuffix(" " + t), !satz.hasSuffix("„\(t)“") else { return satz }
+        return String(satz.dropLast(t.count)) + "„\(t)“"
     }
 
     static func todosHeute(_ s: SenecaStand) -> [SenecaStand.Todo] {

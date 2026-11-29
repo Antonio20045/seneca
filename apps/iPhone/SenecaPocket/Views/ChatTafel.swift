@@ -19,7 +19,7 @@ enum ChatTafelLogik {
 
     static func laeuft(_ s: SenecaStand?, bei partner: ChatPartner) -> String? {
         guard let m = s?.team?.first(where: { $0.zustand == "arbeitet" && (partner.id == Hauptagent.id || kennung($0.name) == partner.id) }), let roh = m.satz else { return nil }
-        let satz = roh == "angenommen" ? "hat einen neuen Auftrag angenommen" : roh
+        let satz = roh == "angenommen" ? "hat einen neuen Auftrag angenommen" : HeuteTafelLogik.lesbar(roh, titel: m.titel)
         guard let erst = satz.first else { return nil }
         return "\(m.name) \(erst.lowercased())\(satz.dropFirst())" + (m.rest_min.map { " · noch etwa \(Int($0)) Min" } ?? "")
     }
@@ -58,19 +58,23 @@ struct ChatKopf: View {
                 Button(action: suchen) { Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(TafelFarbe.zweit).frame(width: 44, height: 32) }
                     .buttonStyle(.plain).accessibilityLabel("In allen Gesprächen suchen")
             }
-            ScrollView(.horizontal) {
-                HStack(spacing: 2) {
-                    chip(.seneca, "Seneca", .seneca)
-                    if let s = stand {
-                        ForEach((s.team ?? []).filter { $0.id != Hauptagent.id }.map { ($0, ChatTafelLogik.punkt($0, s)) }.sorted { $0.1.rawValue < $1.1.rawValue }, id: \.0.name) { m, p in
-                            chip(ChatTafelLogik.partner(m.name), m.name, p)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 2) {
+                        chip(.seneca, "Seneca", .seneca)
+                        if let s = stand {
+                            ForEach((s.team ?? []).filter { $0.id != Hauptagent.id }.map { ($0, ChatTafelLogik.punkt($0, s)) }.sorted { $0.1.rawValue < $1.1.rawValue }, id: \.0.name) { m, p in
+                                chip(ChatTafelLogik.partner(m.name), m.name, p)
+                            }
                         }
                     }
+                    .padding(.horizontal, 18)
                 }
-                .padding(.horizontal, 18)
+                .scrollIndicators(.hidden)
+                .padding(.horizontal, -24)
+                .onAppear { proxy.scrollTo(aktiv.id, anchor: .center) }
+                .onChange(of: aktiv.id) { _, id in Bewegung.mit(.wechsel) { proxy.scrollTo(id, anchor: .center) } }
             }
-            .scrollIndicators(.hidden)
-            .padding(.horizontal, -24)
         }
     }
 
@@ -87,6 +91,7 @@ struct ChatKopf: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(an ? .isSelected : [])
+        .id(p.id)
     }
 }
 
@@ -157,6 +162,30 @@ struct ChatQuittung: View {
     }
 }
 
+struct ChatFragenStapel<Inhalt: View>: View {
+    var anzahl: Int
+    var eng = false
+    @ViewBuilder var inhalt: Inhalt
+    @State private var hoehe: CGFloat = 0
+
+    var body: some View {
+        if anzahl == 1 {
+            VStack(alignment: .leading, spacing: 18) { inhalt }
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("\(anzahl) offene Fragen").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise).padding(.leading, 17)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) { inhalt }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hoehe = $0 }
+                }
+                .scrollIndicators(.visible)
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: min(max(hoehe, 1), eng ? 150 : 330))
+            }
+        }
+    }
+}
+
 struct ChatFrageZeile: View {
     var f: SenecaStand.Frage
     var stand: SenecaStand
@@ -204,7 +233,7 @@ struct ChatFrageZeile: View {
                         Button { antworte(w) } label: { Text(a.text ?? w).foregroundStyle(i == 0 ? TafelFarbe.aufHimmel : TafelFarbe.himmel).padding(.horizontal, 16).frame(height: 40).background(Capsule().fill(i == 0 ? TafelFarbe.himmel : Color.clear)).overlay(Capsule().strokeBorder(TafelFarbe.himmel.opacity(i == 0 ? 0 : 0.45), lineWidth: 1)) }
                     }
                 }
-                Button { antworte("spaeter") } label: { Text("Später").padding(.horizontal, 12).frame(height: 40) }
+                if !TeamLogik.eigenesSpaeter(f) { Button { antworte("spaeter") } label: { Text("Später").padding(.horizontal, 12).frame(height: 40) } }
                 Button(action: andereZeit) { Text("Andere Zeit").padding(.horizontal, 12).frame(height: 40) }
             }
             .font(Sundartha.grotesk(14, .medium)).foregroundStyle(TafelFarbe.zweit).lineLimit(1).padding(.leading, 17)

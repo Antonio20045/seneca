@@ -41,9 +41,16 @@ enum TeamLogik {
 
     static func waehlbar(_ f: SenecaStand.Frage) -> [SenecaStand.Option] {
         let o = (f.optionen ?? []).filter { $0.wert != "spaeter" && $0.wert != nil }.prefix(3)
-        return o.filter { $0.wert == f.empfehlung } + o.filter { $0.wert != f.empfehlung }
+        return o.filter { istEmpfehlung($0, f) } + o.filter { !istEmpfehlung($0, f) }
     }
-    static func empfohlen(_ f: SenecaStand.Frage) -> SenecaStand.Option? { f.optionen?.first { $0.wert == f.empfehlung } ?? f.optionen?.first }
+    static func istEmpfehlung(_ o: SenecaStand.Option, _ f: SenecaStand.Frage) -> Bool {
+        guard let e = f.empfehlung else { return false }
+        return o.wert == e || o.text == e
+    }
+    static func empfohlen(_ f: SenecaStand.Frage) -> SenecaStand.Option? { f.optionen?.first { istEmpfehlung($0, f) } ?? f.optionen?.first { $0.wert != "spaeter" } ?? f.optionen?.first }
+    static func eigenesSpaeter(_ f: SenecaStand.Frage) -> Bool {
+        waehlbar(f).contains { ($0.text ?? "").localizedCaseInsensitiveContains("später") }
+    }
 }
 
 struct TeamZeile<Mehr: View>: View {
@@ -275,11 +282,11 @@ struct EntscheidenSeite: View {
                 VStack(alignment: .leading, spacing: 0) {
                     abschnitt("Was passiert ist", frage.kontext?.worum)
                     abschnitt(TeamLogik.wennDu(frage), o?.folge)
-                    abschnitt("Warum jetzt", frage.kontext?.wenn_nicht)
+                    abschnitt("Wenn du nichts tust", frage.kontext?.wenn_nicht)
                     if let o, let t = o.text {
                         HStack(alignment: .top, spacing: 10) {
                             SenecaPunkt().padding(.top, 6)
-                            Text((["Seneca empfiehlt: \(t.lowercased())."] + [frage.zeit].compactMap { $0 }).joined(separator: " ")).font(Sundartha.grotesk(15)).zeilenHoehe(22, schrift: 15).foregroundStyle(TafelFarbe.akzent).fixedSize(horizontal: false, vertical: true)
+                            Text((["Seneca empfiehlt „\(t)“."] + [frage.zeit].compactMap { $0 }).joined(separator: " ")).font(Sundartha.grotesk(15)).zeilenHoehe(22, schrift: 15).foregroundStyle(TafelFarbe.akzent).fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(.top, 20)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -294,20 +301,26 @@ struct EntscheidenSeite: View {
                            dauer: 5) { store.rueckgaengig(frage.id); beantwortet = false }
                     .padding(.horizontal, -16).padding(.bottom, 6)
             } else {
+                let wahl = TeamLogik.waehlbar(frage)
                 VStack(spacing: 6) {
-                    if let o, let w = o.wert {
-                        Button { store.antworte(frage: frage.id, wahl: w); Bewegung.mit(.wechsel) { beantwortet = true } } label: {
-                            Text(o.text ?? w).font(Sundartha.grotesk(16, .medium)).foregroundStyle(TafelFarbe.aufHimmel)
-                                .frame(maxWidth: .infinity).frame(height: 52).background(Capsule().fill(TafelFarbe.himmel))
+                    ForEach(Array(wahl.enumerated()), id: \.offset) { i, a in
+                        if let w = a.wert {
+                            Button { store.antworte(frage: frage.id, wahl: w); Bewegung.mit(.wechsel) { beantwortet = true } } label: {
+                                Text(a.text ?? w).font(Sundartha.grotesk(16, .medium)).foregroundStyle(i == 0 ? TafelFarbe.aufHimmel : TafelFarbe.himmel)
+                                    .frame(maxWidth: .infinity).frame(height: i == 0 ? 52 : 46)
+                                    .background(Capsule().fill(i == 0 ? TafelFarbe.himmel : .clear))
+                                    .overlay(Capsule().strokeBorder(TafelFarbe.himmel.opacity(i == 0 ? 0 : 0.45), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                     HStack(spacing: 30) {
-                        Button("Später") { store.antworte(frage: frage.id, wahl: "spaeter"); zurueck() }
+                        if !TeamLogik.eigenesSpaeter(frage) { Button("Später") { store.antworte(frage: frage.id, wahl: "spaeter"); zurueck() } }
                         Button("Mehr", action: mehr)
                     }
                     .font(Sundartha.grotesk(15, .medium)).foregroundStyle(TafelFarbe.zweit).frame(height: 44).buttonStyle(.plain)
                 }
+                .disabled(store.macUnerreichbar).opacity(store.macUnerreichbar ? 0.45 : 1)
             }
         }
         .padding(.horizontal, 24).padding(.top, 62).padding(.bottom, 34)

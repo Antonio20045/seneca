@@ -34,6 +34,7 @@ struct FadenLayer: View {
     @State var sucht = ProcessInfo.processInfo.environment["SENECA_DEMO_SUCHE"] != nil
     @State var markiert: String?
     @State var frageOffen = false
+    @State private var offenId: String?
 
     var obenMarke: CGFloat { messung.masse["ende"].map { messung.markeUnten + Self.luftUnten - $0 } ?? .infinity }
     static let luftUnten = Stil.abstand.xl
@@ -50,9 +51,9 @@ struct FadenLayer: View {
         return h.finalize()
     }
 
-    private var offeneFrage: SenecaStand.Frage? {
-        guard partner.id != ChatPartner.seneca.id, let s = store.stand else { return nil }
-        return TeamLogik.offeneFragen(s).first { $0.von == partner.kopfName }
+    private var offeneFragen: [SenecaStand.Frage] {
+        guard let s = store.stand else { return [] }
+        return TeamLogik.offeneFragen(s).filter { $0.von == partner.kopfName }
     }
 
     var body: some View {
@@ -79,11 +80,17 @@ struct FadenLayer: View {
             .unten {
                 VStack(alignment: .leading, spacing: 18) {
                     if let l = ChatTafelLogik.laeuft(store.stand, bei: partner) { HStack { ChatLaeuftZeile(satz: l); anhaltenKnopf } }
-                    if let f = offeneFrage, let stand = store.stand {
-                        ChatFrageZeile(f: f, stand: stand, rueckfragen: feldLeer ? f.rueckfragen ?? [] : [], offen: $frageOffen,
-                                       antworte: { store.antworte(frage: f.id, wahl: $0) },
-                                       andereZeit: { feld = "Lieber um "; fokus = true },
-                                       rueckfrage: { _ = model.senden($0, an: partner) })
+                    if let stand = store.stand, !offeneFragen.isEmpty {
+                        let fragen = offeneFragen
+                        ChatFragenStapel(anzahl: fragen.count, eng: keyboardHeight > 0) {
+                            ForEach(fragen) { f in
+                                ChatFrageZeile(f: f, stand: stand, rueckfragen: feldLeer && f.id == fragen.first?.id ? f.rueckfragen ?? [] : [],
+                                               offen: Binding(get: { frageOffen && offenId == f.id }, set: { frageOffen = $0; offenId = f.id }),
+                                               antworte: { store.antworte(frage: f.id, wahl: $0) },
+                                               andereZeit: { feld = "Lieber um "; fokus = true },
+                                               rueckfrage: { _ = model.senden($0, an: partner) })
+                            }
+                        }
                     }
                     schreibzeile
                 }
@@ -132,7 +139,7 @@ struct FadenLayer: View {
             #if DEBUG
             if let text = ProcessInfo.processInfo.environment["SENECA_DEMO_ENTWURF"] { feld = text }
             demoAnhang(ProcessInfo.processInfo.environment)
-            if ProcessInfo.processInfo.environment["SENECA_DEMO_FRAGEOFFEN"] == "1" { frageOffen = true }
+            if ProcessInfo.processInfo.environment["SENECA_DEMO_FRAGEOFFEN"] == "1" { frageOffen = true; offenId = offeneFragen.first?.id }
             if ProcessInfo.processInfo.environment["SENECA_DEMO_FOKUS"] == "1" {
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(1.2))

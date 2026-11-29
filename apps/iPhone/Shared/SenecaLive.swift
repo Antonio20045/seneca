@@ -106,8 +106,8 @@ struct LiveKarte: View {
             if s.art == "quittung", let bis = s.bis {
                 ProgressView(timerInterval: min(Date(), bis)...bis, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
                     .progressViewStyle(.linear).tint(LiveFarbe.himmel).padding(.top, 12).padding(.leading, 36)
-                (Text("NOCH ") + Text(timerInterval: min(Date(), bis)...bis, countsDown: true) + Text(" · ERST DANN GEHT ES RAUS"))
-                    .font(LiveFarbe.mono(11)).foregroundStyle(LiveFarbe.leise).padding(.top, 6).padding(.leading, 36)
+                (Text("Geht in ") + Text(timerInterval: min(Date(), bis)...bis, countsDown: true) + Text(" raus"))
+                    .font(LiveFarbe.grotesk(13)).foregroundStyle(LiveFarbe.leise).padding(.top, 6).padding(.leading, 36)
             }
         }
     }

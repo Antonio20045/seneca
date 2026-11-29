@@ -29,6 +29,6 @@ extension WidgetLogik {
                           bodyBattery: s.koerper?.body_battery.map { Int($0) },
                           satz: s.heute?.satz?.joined(separator: " "),
                           teamZeile: s.team.map { t in "Team: \(t.filter { $0.zustand == "arbeitet" }.count) von \(t.count) arbeitet" },
-                          teamSatz: m.map { [$0.name, $0.satz].compactMap { $0 }.joined(separator: " ") + ($0.rest_min.map { " · \(Int($0)) Min" } ?? "") })
+                          teamSatz: m.map { [$0.name, $0.satz.map { HeuteTafelLogik.lesbar($0, titel: m?.titel) }].compactMap { $0 }.joined(separator: " ") + ($0.rest_min.map { " · \(Int($0)) Min" } ?? "") })
     }
 }

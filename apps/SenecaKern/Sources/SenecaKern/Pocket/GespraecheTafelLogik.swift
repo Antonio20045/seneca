@@ -30,7 +30,7 @@ enum GespraecheTafelLogik {
         let n = fragen(s, von: m.name).count
         switch m.zustand {
         case "arbeitet", "hängt":
-            return (.arbeitet, [Zeile(text: (m.satz ?? "arbeitet") + (n > 0 ? " · " : ""))] + (n > 0 ? [Zeile(text: anzahl(n), hervor: true)] : []))
+            return (.arbeitet, [Zeile(text: (m.satz.map { HeuteTafelLogik.lesbar($0, titel: m.titel) } ?? "arbeitet") + (n > 0 ? " · " : ""))] + (n > 0 ? [Zeile(text: anzahl(n), hervor: true)] : []))
         case "ruht": return (.ruht, [Zeile(text: m.ruht_seit.map { VerlaufLogik.ruhtSeit($0, jetzt: s.jetzt) } ?? "ruht")])
         default:
             if n > 0 { return (.wartet, [Zeile(text: "wartet auf dich · \(anzahl(n))", hervor: true)]) }
