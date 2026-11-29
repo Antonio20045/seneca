@@ -1,4 +1,4 @@
-import { aktiveLaeufe, auftraege, eintraegeSeit, fragen, hole, kalenderTag, tafeln, uhr, wert } from "../register/lesen.ts";
+import { aktiveLaeufe, auftraege, eintraegeSeit, fragen, fragesteller, hole, kalenderTag, laufZielWoche, tafeln, uhr, wert } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { anzeigeEntfernen, anzeigeSetzen, neueId } from "../register/schreiben.ts";
 import { regelMs, regelZahl } from "../regeln.ts";
@@ -20,14 +20,22 @@ const EINHEIT: Record<string, [string, string, string]> = { "lauf.km": ["ein", "
 type Reihe12 = { wert: number | null; n?: number; reihe?: [string, number][]; fehler?: string } | null;
 const NIE: Record<string, string[]> = { stand: ["fertig"] };
 const grundVon = (db: Register, id: unknown, zeichen: string, wartet: unknown, stand: unknown) => (zeichen === "haelt" ? (/^(frage|auftrag):/.test(String(wartet)) ? stand : wartet || stand) : zeichen === "laeuft" ? aktiveLaeufe(db).find((l) => l.auftrag_id === id)?.letzter_schritt : null);
+function kurzSatz(text: string, max: number): string {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const ganz = t.match(/^.*?[.!?](?=\s|$)/)?.[0];
+  if (ganz && ganz.length <= max) return ganz;
+  const ab = t.slice(0, max - 1), wort = ab.lastIndexOf(" ");
+  return `${(wort > max / 2 ? ab.slice(0, wort) : ab).replace(/[\s,;:(–-]+$/, "")}…`;
+}
 const reihe = (zeichen: string, id: unknown, titel: unknown, wer: unknown, projekt: unknown, seit: unknown, grund?: unknown): Reihe =>
-  ({ id: String(id), titel: String(titel), wer: wer ? String(wer) : null, projekt: projekt ? String(projekt) : null, zeichen, seit: Number(seit) || null, grund: grund ? String(grund).slice(0, regelZahl("titel_zeichen")) : null });
+  ({ id: String(id), titel: String(titel), wer: wer ? String(wer) : null, projekt: projekt ? String(projekt) : null, zeichen, seit: Number(seit) || null, grund: grund ? kurzSatz(String(grund), regelZahl("titel_zeichen")) : null });
 
 const QUELLEN: Record<string, Quelle> = {
   eintraege: { filter: [], zeilen: () => { throw new Error("Die Quelle eintraege liefert Zahlen und Verläufe, keine Zeilen."); } },
   stand: { filter: ["projekt", "wer", "zeichen"], zeilen: (db) => {
     const a = new Map(auftraege(db, OFFEN).map((x) => [String(x.id), x])), u = uebersicht(db), pj = (id: unknown) => a.get(String(id))?.projekt ?? a.get(String(id))?.bereich;
-    return [...fragen(db, "offen").map((f) => reihe("dich", f.id, f.text, f.von, pj(f.auftrag_id), f.gestellt)),
+    return [...fragen(db, "offen").map((f) => reihe("dich", f.id, f.text, fragesteller(db, f), pj(f.auftrag_id), f.gestellt)),
       ...u.haelt.map((x: Stand) => reihe("haelt", x.id, x.titel, x.wer, pj(x.id), x.seit, x.grund)),
       ...aktiveLaeufe(db).filter((l) => l.zustand === "laeuft").map((l) => reihe("laeuft", l.auftrag_id, a.get(String(l.auftrag_id))?.titel, l.mitarbeiter, pj(l.auftrag_id), l.gestartet, l.letzter_schritt)),
       ...u.naechstes.map((x: Stand) => reihe("naechstes", x.id, x.titel, x.wer, pj(x.id), x.seit))];
@@ -35,8 +43,10 @@ const QUELLEN: Record<string, Quelle> = {
   auftraege: { filter: ["projekt", "wer", "zustand", "zeichen"], zeilen: (db, f) => auftraege(db, f.zustand ?? (f.zeichen?.includes("fertig") ? [...OFFEN, "erledigt"] : OFFEN)).filter((a) => a.quelle !== "dauerauftrag" && !/^probe/.test(String(a.verantwortlich)))
     .map((a) => ((z) => reihe(z, a.id, a.titel, a.verantwortlich, a.projekt ?? a.bereich, a.geaendert, grundVon(db, a.id, z, a.wartet_auf, a.letzter_stand)))(a.zustand === "wartet_auf_abnahme" && a.abnahme_durch === "antonio" ? "dich" : ZUSTAND[String(a.zustand)])) },
   projekt: { filter: ["name", "wer", "zeichen"], zeilen: (db, f, jetzt) => {
-    const bl = blaetter(db, jetzt);
-    if (!projekte(db, false, bl).liste.some((x) => x.name === f.name[0])) throw new Error(`Das Projekt ${f.name[0]} gibt es nicht.`);
+    const bl = blaetter(db, jetzt), p = projekte(db, false, bl).liste.find((x) => x.name === f.name[0]);
+    if (!p) throw new Error(`Das Projekt ${f.name[0]} gibt es nicht.`);
+    const einheiten = p.phasen.flatMap((ph) => ph.eintraege ?? []);
+    if (einheiten.length) return einheiten.map((e) => reihe(e.erledigt ? "fertig" : "naechstes", e.id, e.titel, null, p.name, e.wann));
     return bl.filter((a) => a.projekt === f.name[0]).map((a) => ((z) => reihe(z, a.id, a.titel, a.wer_id, a.projekt, a.geaendert, grundVon(db, a.id, z, a.wartet, a.stand)))(a.auf_dich ? "dich" : ZUSTAND[String(a.zustand)]));
   } },
 };
@@ -71,7 +81,7 @@ const zielWert = (db: Register, z: unknown): number | null => {
   if (z === undefined) return null;
   if (typeof z === "number") return z;
   if (typeof z !== "string" || !ZIELE.includes(z)) throw new Error(`ziel ist eine Zahl oder ${ZIELE.join(", ")} (das Ziel, das Antonio in der App gesetzt hat).`);
-  return Number(wert(db, `ziel:${z}`)?.wert) || null;
+  return z === "laufen_km" ? laufZielWoche(db, uhr.jetzt()) || null : Number(wert(db, `ziel:${z}`)?.wert) || null;
 };
 
 function eintrag(db: Register, o: Record<string, unknown>, id: string | undefined, i: number, jetzt: number) {
@@ -87,8 +97,8 @@ function eintrag(db: Register, o: Record<string, unknown>, id: string | undefine
   if (r?.fehler) throw new Error(`Die Messgröße ${String(o.metrik)} ließ sich nicht rechnen.`);
   const frisch = r && k?.stand ? k.stand : null, w = r?.wert ?? null, n = rechnung === "tage" ? w : r?.n ?? null;
   const text = w === null ? null : o.format === "stunden" ? stunden(w) : null, einheit = EINHEIT[String(o.metrik)];
-  const satz = n === null && w === null ? "" : einheit && n !== null ? (n ? `${n === 1 ? einheit[0] : ZAHLWORT[n] ?? n} ${n === 1 ? einheit[1] : einheit[2]}` : "") : w === null ? "" : `${o.titel}${rechnung === "schnitt" ? " im Schnitt" : ""} ${text ?? w}`;
-  return { titel: o.titel, wert: w, anzeige: text, einheit: o.einheit ?? null, ziel: zielWert(db, o.ziel), quelle: "eintraege", frisch, alt_s: frisch ? Math.max(0, Math.round((jetzt - frisch) / 1000)) : null, satz, reihe: (r?.reihe ?? []).map(([t, v]) => [t, v]), menge: !["schnitt", "letzter", "min", "max"].includes(rechnung) };
+  const satz = n === null && w === null ? "" : einheit && n !== null ? (n ? `${n === 1 ? einheit[0] : ZAHLWORT[n] ?? n} ${n === 1 ? einheit[1] : einheit[2]}` : "") : w === null ? "" : `${o.titel}${rechnung === "schnitt" && !/schnitt/i.test(String(o.titel)) ? " im Schnitt" : ""} ${text ?? w}`;
+  return { titel: o.titel, wert: w, anzeige: text, einheit: o.einheit ?? null, ziel: ((z) => (String(o.metrik) === "lauf.km" && rechnung === "summe" && laufZielWoche(db, jetzt)) || z)(zielWert(db, o.ziel)), quelle: "eintraege", frisch, alt_s: frisch ? Math.max(0, Math.round((jetzt - frisch) / 1000)) : null, satz, reihe: (r?.reihe ?? []).map(([t, v]) => [t, v]), menge: !["schnitt", "letzter", "min", "max"].includes(rechnung) };
 }
 
 function statistik(zs: ReturnType<typeof eintrag>[], wochen: number, jetzt: number) {
@@ -105,16 +115,21 @@ function rechnen(db: Register, w: unknown, jetzt: number, id?: string) {
   if (zs.length > regelZahl("tafel_zahlen_max")) throw new Error(`Eine Tafel hat höchstens ${regelZahl("tafel_zahlen_max")} Zahlen.`);
   if (bs.length !== 1) throw new Error("Eine Tafel hat genau einen Hauptbaustein.");
   const zahlen = zs.map((x, i) => {
-    const o = nur(x, ["titel", "quelle", "filter", "ziel", "einheit", "metrik", "rechnung", "format"], "Eine Zahl"), q = quelle(o.quelle);
+    const o = nur(x, ["titel", "quelle", "filter", "ziel", "einheit", "metrik", "rechnung", "format", "tage"], "Eine Zahl"), q = quelle(o.quelle);
     if (typeof o.titel !== "string" || (o.einheit !== undefined && typeof o.einheit !== "string")) throw new Error("Eine Zahl braucht einen Titel; einheit ist ein Text.");
     if (q === "eintraege") return eintrag(db, o, id, i, jetzt);
     if (o.ziel !== undefined && typeof o.ziel !== "number") throw new Error("ziel ist eine Zahl.");
     if (o.metrik !== undefined || o.rechnung !== undefined || o.format !== undefined) throw new Error(`metrik, rechnung und format gibt es nur bei der Quelle eintraege, nicht bei ${q}.`);
-    return { titel: o.titel, wert: zeilen(db, q, filterVon(db, q, o.filter), jetzt).length, einheit: o.einheit ?? null, ziel: o.ziel ?? null, quelle: q, ...alter(jetzt) };
+    const fz = filterVon(db, q, o.filter), tage = o.tage === undefined ? null : Number(o.tage);
+    if (tage !== null && !(tage >= 1 && tage <= regelZahl("tafel_tage_max"))) throw new Error(`tage liegt zwischen 1 und ${regelZahl("tafel_tage_max")}.`);
+    const treffer = zeilen(db, q, fz, jetzt).filter((r) => tage === null || Number(r.seit) >= jetzt - tage * regelMs("ein_tag_tage"));
+    const alle = o.einheit === "%" ? zeilen(db, q, { ...fz, zeichen: undefined as never }, jetzt).length : 0;
+    return { titel: o.titel, wert: o.einheit === "%" ? (alle ? Math.round((treffer.length / alle) * 100) : 0) : treffer.length, einheit: o.einheit ?? null, ziel: o.ziel ?? null, quelle: q, ...alter(jetzt) };
   });
-  const b = nur(bs[0], ["art", "quelle", "filter", "gruppe", "tage", "wochen"], "Der Hauptbaustein"), q = quelle(b.quelle), art = String(b.art), gruppe = String(b.gruppe ?? "zeichen"), tage = Number(b.tage ?? regelZahl("tafel_tage_standard"));
+  const b = nur(bs[0], ["art", "quelle", "filter", "gruppe", "tage", "wochen", "je"], "Der Hauptbaustein"), q = quelle(b.quelle), art = String(b.art), gruppe = String(b.gruppe ?? "zeichen"), tage = Number(b.tage ?? regelZahl("tafel_tage_standard"));
   if (!Object.hasOwn(BAUSTEINE, art)) throw new Error(`Den Baustein ${art} gibt es nicht; es gibt ${Object.keys(BAUSTEINE).join(", ")}.`);
   if (!BAUSTEINE[art].includes(q)) throw new Error(`Der Baustein ${art} nimmt die Quelle ${q} nicht.`);
+  if (b.je !== undefined && (art !== "verlauf" || b.je !== "woche")) throw new Error("je ist woche und gibt es nur beim Verlauf.");
   if (!["wer", "zeichen", "projekt"].includes(gruppe) || !(tage >= 1 && tage <= regelZahl("tafel_tage_max"))) throw new Error(`gruppe ist wer, zeichen oder projekt; tage liegt zwischen 1 und ${regelZahl("tafel_tage_max")}.`);
   if (q === "eintraege") return statistik(zahlen as ReturnType<typeof eintrag>[], Number(b.wochen ?? regelZahl("tafel_wochen_standard")), jetzt);
   const f = filterVon(db, q, b.filter), tag = regelMs("ein_tag_tage"), max = regelZahl("tafel_zeilen_max");
@@ -122,7 +137,9 @@ function rechnen(db: Register, w: unknown, jetzt: number, id?: string) {
   const inhalt: Record<string, () => object> = {
     liste: () => ({ zeilen: rows.slice(0, max).map((r) => ({ ...r, wer: r.wer && anzeigeName(r.wer) })), mehr: Math.max(0, rows.length - max) }),
     vergleich: () => ({ gruppe, balken: [...Map.groupBy(rows, (r) => String(r[gruppe as "wer" | "zeichen" | "projekt"] ?? "-"))].map(([k, l]) => ({ name: gruppe === "wer" ? anzeigeName(k) : gruppe === "zeichen" ? ZEICHEN[k][1] : k, wert: l.length })).sort((x, y) => y.wert - x.wert).slice(0, max) }),
-    verlauf: () => ({ form: "menge", punkte: Array.from({ length: tage }, (_, i) => kalenderTag(jetzt - (tage - 1 - i) * tag)).map((d) => [d.slice("kalender:".length), rows.filter((r) => kalenderTag(Number(r.seit)) === d).length]) }),
+    verlauf: () => b.je === "woche"
+      ? { form: "menge", punkte: Array.from({ length: Math.max(1, Math.floor(tage / 7)) }, (_, i, n = Math.max(1, Math.floor(tage / 7))) => ((bis) => [kalenderTag(bis).slice("kalender:".length), rows.filter((r) => Number(r.seit) > bis - 7 * tag && Number(r.seit) <= bis).length])(jetzt - (n - 1 - i) * 7 * tag)) }
+      : { form: "menge", punkte: Array.from({ length: tage }, (_, i) => kalenderTag(jetzt - (tage - 1 - i) * tag)).map((d) => [d.slice("kalender:".length), rows.filter((r) => kalenderTag(Number(r.seit)) === d).length]) },
     fortschritt: () => ({ fertig: rows.filter((r) => r.zeichen === "fertig").length, gesamt: rows.length, schritte: rows.map((r) => ({ name: r.titel, zeichen: r.zeichen, bis: r.seit })) }),
   };
   const satz = Object.entries(ZEICHEN).map(([z, [eins, viele]]) => ((n) => (n ? `${n} ${n === 1 ? eins : viele}` : ""))(rows.filter((r) => r.zeichen === z).length)).filter(Boolean).join(", ");
@@ -137,6 +154,10 @@ export function tafelSetzen(db: Register, k: { agent: string }, p: { id?: string
   if (!alt && tafeln(db).length >= regelZahl("tafeln_max")) throw new Error(`Es gibt schon ${regelZahl("tafeln_max")} Tafeln, das ist die Grenze; nimm erst eine weg.`);
   rechnen(db, p.werte, uhr.jetzt());
   const id = p.id ?? neueId();
+  const messgroessen = (w: unknown): string[] => [(w as { zahlen?: unknown })?.zahlen ?? []].flat().filter((z) => (z as { quelle?: string })?.quelle === "eintraege").map((z) => `${(z as { metrik: string }).metrik}|${(z as { rechnung?: string }).rechnung ?? "summe"}`);
+  const neu = messgroessen(p.werte), vorhanden = tafeln(db).filter((t) => t.id !== id).map((t) => ({ titel: String(t.titel), m: messgroessen(JSON.parse(String(t.werte))) }));
+  const doppelt = neu.length ? vorhanden.find((t) => neu.every((m) => t.m.includes(m))) : undefined;
+  if (doppelt) throw new Error(`Die Tafel „${doppelt.titel}“ zeigt diese Zahl schon. Zeig nichts doppelt, ändere die vorhandene Tafel.`);
   return anzeigeSetzen(db, { id, projekt: String(alt?.projekt ?? `tafel:${id}`), art: "tafel", titel: p.titel, werte: p.werte as object, besitzer: k.agent });
 }
 

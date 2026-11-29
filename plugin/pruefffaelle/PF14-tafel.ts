@@ -134,3 +134,35 @@ test("PF14 Statistik aus eintraege: Zahlen und Verlauf rechnet garmin.py aus den
   for (const [zahlen, baustein, muster] of falsch) assert.match((await p.werkzeug("seneca_anzeige", "agent:trainer:x", "trainer", { ...stat(zahlen, { art: "verlauf", quelle: "eintraege", ...baustein }), id: gut.anzeige_id })).fehler, muster);
   assert.equal(sicht().tafeln[0].zahlen.length, 3, "die alte Fassung bleibt");
 });
+
+test("PF14 eine Wahrheit: Plan-Anteil aus den Einheiten, Zahl gleich letzter Woche, nichts doppelt, Laufziel aus dem Aufbauplan, Projekt ohne Namen und ohne Zählung", async () => {
+  const p = ladePlugin(), S = "agent:trainer:x";
+  um("09:00");
+  nurWach(p.db, "trainer", "produkt");
+  const projekt = (mehr: object) => p.werkzeug("seneca_projekt", S, "trainer", mehr);
+  assert.match((await projekt({ worum: "x" })).fehler, /braucht einen Namen/);
+  assert.match((await projekt({ name: "undefined" })).fehler, /braucht einen Namen/);
+  assert.match((await projekt({ name: "Hermes", satz: "Vier Umbau-Pakete sind eingespielt." })).fehler, /zählt Aufträge/);
+  await projekt({ name: "Plan", phasen: [{ name: "Aufbau", zustand: "jetzt", eintraege: [{ titel: "Lauf locker 25 min", wann: um("07:30", "2026-11-28"), dauer_min: 35, art: "lauf" }, { titel: "Gym", wann: um("18:00", "2026-11-28"), art: "kraft" }] }] });
+  um("09:00");
+  const fort = { zahlen: [{ titel: "Einheiten erledigt", quelle: "projekt", filter: { name: "Plan", zeichen: "fertig" }, ziel: 80, einheit: "%" }], baustein: { art: "fortschritt", quelle: "projekt", filter: { name: "Plan" } } };
+  const tafelId = (await p.werkzeug("seneca_anzeige", S, "trainer", { anzeigenart: "tafel", titel: "Plan geschafft?", werte: fort })).anzeige_id;
+  type T = { id: string; zahlen: { wert: number }[]; baustein: { gesamt: number; fertig: number; punkte: [string, number][]; schritte: { name: string }[] } };
+  const sicht = (id: string) => (p.methode("seneca.stand", { sicht: "tafel" }) as { tafeln: T[] }).tafeln.find((t) => t.id === id) as T;
+  assert.deepEqual([sicht(tafelId).baustein.gesamt, sicht(tafelId).baustein.fertig, sicht(tafelId).zahlen[0].wert, sicht(tafelId).baustein.schritte[0].name], [2, 0, 0, "Lauf locker"]);
+  const plan = (p.methode("seneca.stand", { geraet: "mac" }) as { projekte: { liste: { name: string; phasen: { eintraege: { dauer_min: number }[] }[] }[] } }).projekte.liste.find((x) => x.name === "Plan");
+  assert.equal(plan?.phasen[0].eintraege[0].dauer_min, 35);
+  auftragVonAntonio(p.db, "Wartender Auftrag", { projekt: "Bausystem" });
+  assert.equal((p.methode("seneca.stand", { geraet: "mac" }) as { projekte: { liste: { name: string; phasen: unknown[] }[] } }).projekte.liste.find((x) => x.name === "Bausystem")?.phasen.length, 1, "ohne Meilensteine zeigt das Projekt seine Aufträge");
+  const pakete = (tage: number) => ({ zahlen: [{ titel: "Fertige Pakete", quelle: "auftraege", filter: { wer: "produkt", zeichen: "fertig" }, tage }], baustein: { art: "verlauf", quelle: "auftraege", filter: { wer: "produkt", zeichen: "fertig" }, tage: 28, je: "woche" } });
+  for (const t of ["eins", "zwei"]) uebergang(p.db, "auftrag", auftragVonAntonio(p.db, t), "erledigt", "abnahme.passt");
+  const pid = (await p.werkzeug("seneca_anzeige", "agent:produkt:x", "produkt", { anzeigenart: "tafel", titel: "Pakete je Woche", werte: pakete(7) })).anzeige_id;
+  assert.deepEqual([sicht(pid).zahlen[0].wert, sicht(pid).baustein.punkte.at(-1)?.[1], sicht(pid).baustein.punkte.length], [2, 2, 4], "die Zahl ist die letzte Woche des Verlaufs");
+  eintragSetzen(p.db, { art: "lauf", werte: { km: 5 }, zeit: um("07:00"), quelle: "garmin" });
+  eintragSetzen(p.db, { art: "nacht", werte: { gesamt_h: 7 }, zeit: um("07:00"), quelle: "garmin" });
+  wertSetzen(p.db, "statistik:kennzahlen", JSON.stringify({ stand: um("09:00"), lauf: { aufbau: [["2026-11-23", 8, 15]] } }), "garmin");
+  const km = { zahlen: [{ titel: "Lauf-km", quelle: "eintraege", metrik: "lauf.km", ziel: 30 }, { titel: "Schlaf im Schnitt", quelle: "eintraege", metrik: "nacht.gesamt_h", rechnung: "schnitt" }], baustein: { art: "verlauf", quelle: "eintraege" } };
+  const kid = (await p.werkzeug("seneca_anzeige", S, "trainer", { anzeigenart: "tafel", titel: "Diese Woche", werte: km })).anzeige_id;
+  assert.equal((sicht(kid) as unknown as { zahlen: { ziel: number }[] }).zahlen[0].ziel, 15, "ein Laufziel: der Aufbauplan, nicht die Zahl der Tafel");
+  assert.match((await p.werkzeug("seneca_anzeige", S, "trainer", { anzeigenart: "tafel", titel: "Noch eine", werte: { zahlen: [{ titel: "Km", quelle: "eintraege", metrik: "lauf.km" }], baustein: { art: "verlauf", quelle: "eintraege" } } })).fehler, /zeigt diese Zahl schon/);
+});

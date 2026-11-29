@@ -1,4 +1,4 @@
-import { aktiveLaeufe, auftraege, eintraegeSeit, kostenSeit, ereignisse, faelligeWirkungen, fragen, hole, vorschlagDaten, kinder, beendeteLaeufe, revision, spaeterBis, termineAm, todos, uhr, wert, werte, wiederholungenSeit, zurueckgenommen, type Zeile } from "../register/lesen.ts";
+import { aktiveLaeufe, auftraege, eintraegeSeit, kostenSeit, ereignisse, faelligeWirkungen, fragen, fragesteller, hole, vorschlagDaten, kinder, beendeteLaeufe, revision, spaeterBis, termineAm, todos, uhr, wert, werte, wiederholungenSeit, zurueckgenommen, type Zeile } from "../register/lesen.ts";
 import { istFokus } from "./planen.ts";
 import { aufgaben } from "./aufgaben.ts";
 import { berichte, rueckblick, tagesZahlen } from "./berichte.ts";
@@ -61,7 +61,7 @@ function frageSicht(db: Register, f: Zeile, jetzt: number) {
   const zst = ereignisse(db, { art: "zustellung", frage_id: String(f.id) }).map((e) => ({ geraet: e.geraet, zeit: Number(e.zeit), ...JSON.parse(String(e.daten)) }));
   const halt = zst.find((z) => z.was === "zurueckgehalten"), frei = halt && zst.findLast((z) => z.zeit > halt.zeit && z.was !== "zurueckgehalten");
   return {
-    id: f.id, text: f.text, kurz: g.kurz ?? null, zeit: bis ? `Bis ${new Date(bis).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} hast du Zeit für ${g.zeit_fuer}.` : null, von: anzeigeName(String(f.von)), projekt: projektVon(db, f.auftrag_id), seit: f.gestellt, art: f.art, wirkung_aussen: f.wirkung_aussen, ...optionenSicht(f),
+    id: f.id, text: f.text, kurz: g.kurz ?? null, zeit: bis ? `Bis ${new Date(bis).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} hast du Zeit für ${g.zeit_fuer}.` : null, von: anzeigeName(fragesteller(db, f)), projekt: projektVon(db, f.auftrag_id), seit: f.gestellt, art: f.art, wirkung_aussen: f.wirkung_aussen, ...optionenSicht(f, anzeigeName(fragesteller(db, f))),
     empfehlung: f.empfehlung, kontext: { worum: f.was_passiert_ist, wenn_nicht: f.wenn_nichts }, frist: f.frist, wirkt_ab: f.wirkt_ab, spaeter_bis: spaeterBis(db, String(f.id), jetzt),
     zustellung: zst, rueckfragen: g.rueckfragen ?? [], zurueckgehalten: frei ? `Bis ${stundeAlsWort(frei.zeit)} zurückgehalten${halt.grund === "fokus" ? ", weil du im Fokus warst" : ""}.` : null,
     antwort: f.antwort ? { wahl: f.antwort, geraet: f.antwort_geraet, zeit: f.antwort_um } : null, ...bericht(db, String(f.auftrag_id)),
@@ -163,8 +163,8 @@ function mitteilung(db: Register, f: Zeile, weitere: number) {
     text: `${o.folge}${weitere ? ` Dazu ${weitere === 1 ? "wartet eine weitere Frage" : `warten ${ANZAHL[weitere]?.toLowerCase() ?? weitere} weitere Fragen`}.` : ""}` };
 }
 
-function wartetSatz(offen: Zeile[], braucht: number): string | null {
-  const n = offen.length, rest = n - braucht, von = [...new Set(offen.map((f) => anzeigeName(String(f.von))))];
+function wartetSatz(db: Register, offen: Zeile[], braucht: number): string | null {
+  const n = offen.length, rest = n - braucht, von = [...new Set(offen.map((f) => anzeigeName(fragesteller(db, f))))];
   const zahl = (k: number) => (ZAHLWORT[k] ?? String(k)).replace(/^./, (c) => c.toUpperCase());
   if (!n) return null;
   return `${zahl(n)} ${n === 1 ? "Frage" : "Fragen"}${von.length === 1 ? ` von ${von[0]}` : ""} ${n === 1 ? "wartet" : "warten"} auf dich.${rest ? ` ${rest === n ? "Sie" : `${zahl(rest)} davon`} ${rest === 1 ? "kommt" : "kommen"} gesammelt um ${regelText("fenster").split(" ")[0]}.` : ""}`;
@@ -202,7 +202,7 @@ export function stand(db: Register, eingabe: { geraet: string; revision?: number
     schema: SCHEMA, revision: rev, jetzt, erzeugt: jetzt, geraet: eingabe.geraet, tag_beginn: tagBeginn,
     regeln: appRegeln(),
     zaehler: { braucht: braucht.length },
-    wartet: wartetSatz([...braucht, ...fragen(db, "offen").filter((f) => !braucht.some((x) => x.id === f.id))].filter((f) => f.zustand === "offen"), braucht.filter((f) => f.zustand === "offen").length),
+    wartet: wartetSatz(db, [...braucht, ...fragen(db, "offen").filter((f) => !braucht.some((x) => x.id === f.id))].filter((f) => f.zustand === "offen"), braucht.filter((f) => f.zustand === "offen").length),
     ruhe: ruhe(db, jetzt) ?? null,
     heute: heute(db, ruhe(db, jetzt), jetzt, tagBeginn, braucht.length + b.fragen.length, b.fragen.length ? Number(b.fenster) + regelMs("fenster_dauer_min") : undefined),
     koerper: koerper(db, tagBeginn, ruhe(db, jetzt)),
@@ -262,7 +262,7 @@ function uhrTeam(db: Register, jetzt: number) {
     const heute = beendeteLaeufe(db, t.name, tagBeginn);
     const verlauf = heute.slice(0, regelZahl("uhr_verlauf")).map((x) => [x.titel, sekundenAusMs(Number(x.beendet_um))]);
     if (l) return [t.name, t.zustand, t.satz, a?.projekt ?? a?.bereich ?? null, ende === null ? null : sekundenAusMs(ende), verlauf];
-    if (offen.some((f) => f.von === t.name)) return [t.name, "wartet", null, null, null, verlauf];
+    if (offen.some((f) => fragesteller(db, f) === t.name)) return [t.name, "wartet", null, null, null, verlauf];
     if (t.zustand === "frei" && heute.length) return [t.name, "fertig", null, null, sekundenAusMs(Number(heute[0].beendet_um)), verlauf];
     return [t.name, t.zustand, null, null, null, verlauf];
   });
@@ -307,7 +307,7 @@ function koerperSicht(db: Register, jetzt: number): string {
 
 function statusSicht(db: Register, jetzt: number): string {
   const dringend = brauchtDich(db, jetzt).filter((f) => f.zustand === "offen"), offen = [...dringend, ...fragen(db, "offen").filter((f) => !dringend.some((d) => d.id === f.id))], wer = (a: Zeile) => anzeigeName(String(a.verantwortlich)), geparkt = auftraege(db, ["geparkt"]), zeit = (t: unknown) => new Date(Number(t)).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" });
-  const fragenText = offen.map((f) => `- ${f.id} von ${anzeigeName(String(f.von))}: ${f.text} (${dringend.includes(f) ? "dringend" : `kommt im Entscheidungsfenster ${uhrzeit(fensterStart(jetzt))}`})`).join("\n"), jeWer = [...Map.groupBy(geparkt, wer)].map(([w, l]) => `${w} ${l.length}`).join(", "), karten = fragen(db, "offen").map((f) => ({ f, ids: ((vorschlagDaten(db, String(f.auftrag_id)).wirkung?.fortsetzen ?? []) as string[]) })).filter((k) => k.ids.length), liste = (l: Zeile[]) => [...Map.groupBy(l, wer)].map(([w, x]) => `  ${w}: ${x.map((a, i) => `Nr. ${i + 1} ${a.id} „${a.titel}“ (${a.zustand})`).join("; ")}`).join("\n"), rest = geparkt.filter((a) => !karten.some((k) => k.ids.includes(String(a.id)))), karteText = karten.map((k) => `\nFrage ${k.f.id} „${k.f.text}“, Nummern wie in Antonios Karte, Ja nimmt alle wieder auf:\n${liste(k.ids.map((i) => hole(db, "auftrag", i)))}`).join("") + (rest.length ? `\nWeitere geparkte:\n${liste(rest)}` : "");
+  const fragenText = offen.map((f) => `- ${f.id} von ${anzeigeName(fragesteller(db, f))}: ${f.text} (${dringend.includes(f) ? "dringend" : `kommt im Entscheidungsfenster ${uhrzeit(fensterStart(jetzt))}`})`).join("\n"), jeWer = [...Map.groupBy(geparkt, wer)].map(([w, l]) => `${w} ${l.length}`).join(", "), karten = fragen(db, "offen").map((f) => ({ f, ids: ((vorschlagDaten(db, String(f.auftrag_id)).wirkung?.fortsetzen ?? []) as string[]) })).filter((k) => k.ids.length), liste = (l: Zeile[]) => [...Map.groupBy(l, wer)].map(([w, x]) => `  ${w}: ${x.map((a, i) => `Nr. ${i + 1} ${a.id} „${a.titel}“ (${a.zustand})`).join("; ")}`).join("\n"), rest = geparkt.filter((a) => !karten.some((k) => k.ids.includes(String(a.id)))), karteText = karten.map((k) => `\nFrage ${k.f.id} „${k.f.text}“, Nummern wie in Antonios Karte, Ja nimmt alle wieder auf:\n${liste(k.ids.map((i) => hole(db, "auftrag", i)))}`).join("") + (rest.length ? `\nWeitere geparkte:\n${liste(rest)}` : "");
   return [`Offene Fragen an Antonio: ${offen.length}${fragenText ? `\n${fragenText}` : ""}`, `Geparkt: ${geparkt.length} Aufträge${geparkt.length ? ` (${jeWer}), sie warten auf Antonios Entscheidung` : ""}.${karteText}`, `In Arbeit: ${auftraege(db, ["laeuft", "wartet", "wartet_auf_abnahme"]).map((a) => `${a.titel} (${wer(a)}, ${a.zustand})`).join("; ") || "nichts"}.`, `Nächste Läufe: ${auftraege(db, ["bereit"]).filter((a) => a.naechster_anlass).sort((a, b) => Number(a.naechster_anlass) - Number(b.naechster_anlass)).slice(0, regelZahl("status_laeufe")).map((a) => `${zeit(a.naechster_anlass)} ${a.titel} (${wer(a)})`).join("; ") || "keine geplant"}.`, `Team: ${team(db, jetzt).map((t) => `${anzeigeName(t.name)} ${t.zustand}`).join(", ")}.`].join("\n");
 }
 

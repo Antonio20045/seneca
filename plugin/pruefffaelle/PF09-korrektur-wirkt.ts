@@ -61,10 +61,10 @@ test("PF09 Statistik von selbst: zweite Standfrage, neue Datenart und neues Proj
   eintragSetzen(p.db, { art: "satz", werte: { u: "Kniebeuge", kg: 80, w: 5 }, zeit: um("08:00"), quelle: "garmin" });
   eintragSetzen(p.db, { art: "lauf", werte: { km: 6 }, zeit: um("09:00"), quelle: "iphone" });
   anlaesseJob(p.db);
-  assert.deepEqual(statistikAuftraege().map((a) => a.titel).sort(), ["Tafel: daten satz:garmin", "Tafel: kniebeuge"]);
+  assert.deepEqual(statistikAuftraege().map((a) => a.titel).sort(), ["Tafel: Und, wie weit bin ich bei der Kniebeuge?", "Tafel: neue Daten satz aus garmin"]);
   await p.werkzeug("seneca_projekt", S, "seneca", { name: "Ultra", worum: "100 km am Stück bis Juni", phasen: [{ name: "Basis", zustand: "jetzt", eintraege: [{ titel: "Lauf", wann: um("07:30"), art: "lauf" }, { titel: "Gym", wann: um("18:00"), art: "kraft" }, { titel: "Dehnen", wann: um("20:00"), art: "mobilitaet" }] }] }); await p.werkzeug("seneca_projekt", S, "seneca", { name: "Ultra", satz: "läuft" });
   p.methode("seneca.handeln", { kennung: "pa1", geraet: "mac", art: "projekt.abhaken", ziel: `Ultra|${um("18:00")}|Gym` }); assert.deepEqual((p.methode("seneca.stand", { geraet: "mac" }) as { projekte: { liste: { name: string; phasen: { eintraege: { erledigt: boolean }[] }[] }[] } }).projekte.liste.find((x) => x.name === "Ultra")?.phasen[0].eintraege.map((e) => e.erledigt), [true, true, false]); assert.match(String(await p.werkzeug("seneca_lesen", S, "seneca", { was: "projekt", id: "Ultra" })), /Ultra: 100 km am Stück bis Juni\. Stand: läuft\n.*Meilenstein „Basis“ \(jetzt\)[\s\S]*Gym · \? min · kraft · erledigt[\s\S]*Dehnen · \? min · mobilitaet · offen/);
-  assert.equal(statistikAuftraege().filter((a) => a.titel === "Tafel: projekt ultra").length, 1);
+  assert.equal(statistikAuftraege().filter((a) => a.titel === "Tafel: 100 km am Stück bis Juni").length, 1);
   const id = anzeigeSetzen(p.db, { projekt: "Training", art: "statistik", titel: "Wochen-km", werte: { metrik: "lauf.km", grund: "Weg zu 100 km" }, besitzer: "trainer" });
   assert.match(String((await p.werkzeug("seneca_statistik", S, "seneca", { art: "sicht" })).satz), /Wochen-km“ \(Training, von trainer, aktiv\): Weg zu 100 km; angesehen nie/);
   rundgangVorbereiten(p.db, { verantwortlich: "seneca" }, spaeter(15 * 86400000));

@@ -3,7 +3,7 @@ import { antwortSatz, auftraege, ereignisse, fragen, hole, laufZurSitzung, ruht,
 import type { Register } from "../register/schema.ts";
 import { auftragAnlegen, befund, ereignis, frageBeantworten, frageStellen } from "../register/schreiben.ts";
 import { regelListe, regelText } from "../regeln.ts";
-import { mandat } from "../team.ts";
+import { anzeigeName, mandat } from "../team.ts";
 import { normalisiere, stufe } from "./kontakte.ts";
 
 type Aufruf = { werkzeug: string; params: Record<string, unknown>; sitzung: string; agent: string; aufrufId?: string; ruhe: () => { grund: string; durchbruch: boolean } | undefined };
@@ -134,13 +134,20 @@ function freigeben(db: Register, a: Aufruf, auftragId: string, daten: Daten, n?:
   if (freigabe === "ja") return starten(db, a, schluessel, daten);
   if (freigabe === "wartet") return { block: true, blockReason: "Freigabe ist angefragt. Schreibe fort; nach der Freigabe startet dich der Arbeitsdienst neu." };
   const ausfuehrlich = daten.stufe === "ausfuehrlich";
-  const ziel = daten.empfaenger.length ? `an ${daten.empfaenger.join(", ")}` : `über ${a.werkzeug}`;
+  const auftrag = hole(db, "auftrag", auftragId);
+  const eigene = wert(db, "profil:telefon")?.wert;
+  const anAntonio = daten.empfaenger.length > 0 && !!eigene && daten.empfaenger.every((e) => e === normalisiere(String(eigene)));
+  const wen = anAntonio ? "dich" : String(a.params.recipient_name ?? "") || (daten.empfaenger.length ? daten.empfaenger.join(", ") : "");
+  const wer = anzeigeName(a.agent);
+  const was = [a.params.briefing, a.params.objective, a.params.subject].find((x) => typeof x === "string" && x.trim());
   const frage = frageStellen(db, {
     auftrag_id: auftragId, von: "ausgang", art: ausfuehrlich ? "ausfuehrliches_ja" : "freigabe", wirkung_aussen: daten.kanal, ausgang_schluessel: schluessel,
     inhalt_hash: ausfuehrlich ? createHash("sha256").update(inhalt).digest("hex") : undefined, roh: inhalt,
-    text: `${WORT[daten.kanal] ?? "Nachricht"} ${ziel} freigeben?`, was_passiert_ist: String(hole(db, "auftrag", auftragId).letzter_stand || hole(db, "auftrag", auftragId).titel),
-    wenn_nichts: "Es geht nichts hinaus.", empfehlung: "Freigeben, wenn der Inhalt stimmt.",
-    optionen: [{ wert: "ja", text: "Freigeben", folge: "Geht nach 5 Sekunden hinaus." }, { wert: "nein", text: "Nicht senden", folge: "Es geht nichts hinaus." }],
+    text: `${WORT[daten.kanal] ?? "Nachricht"}${wen ? ` an ${wen}` : ` über ${a.werkzeug}`} freigeben?`,
+    was_passiert_ist: `${wer} möchte ${wen ? `${wen} ` : ""}${daten.kanal === "anruf" ? "anrufen" : "etwas nach außen schicken"}. Anlass: ${String(auftrag.titel)}.${was ? ` Inhalt: ${String(was).trim()}` : ""}`,
+    wenn_nichts: `Es geht nichts hinaus. „${String(auftrag.titel)}“ wartet weiter.`,
+    empfehlung: anAntonio ? "Freigeben, wenn du gerade angerufen werden kannst." : "Freigeben, wenn der Inhalt stimmt.",
+    optionen: [{ wert: "ja", text: "Freigeben", folge: anAntonio ? "Dein Telefon klingelt nach 5 Sekunden." : "Geht nach 5 Sekunden hinaus." }, { wert: "nein", text: "Nicht senden", folge: "Es geht nichts hinaus." }],
   });
   ereignis(db, { art: "ausgang.vorgemerkt", auftrag_id: auftragId, frage_id: frage, schluessel, daten });
   const eigenerBefehl = n?.vonAntonio && !ausfuehrlich && daten.empfaenger.some((e) => n.text.toLowerCase().includes(e)) && Object.values(a.params).some((v) => typeof v === "string" && v.length > 3 && n.text.includes(v));

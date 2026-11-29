@@ -1,6 +1,6 @@
 import type { SQLInputValue, SQLOutputValue } from "node:sqlite";
 import type { Register } from "./schema.ts";
-import { regelMs, regelUhrzeitNach, regelZahl } from "../regeln.ts";
+import { letzteUhrzeit, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 
 export type Zeile = Record<string, SQLOutputValue>;
 export type Tabelle = "auftrag" | "lauf" | "frage" | "todo" | "eintrag" | "anzeige";
@@ -70,6 +70,14 @@ export function laufZurSitzung(db: Register, sitzung: string): Zeile | undefined
 export function wert(db: Register, schluessel: string): { wert: string; gueltig_bis?: number } | undefined {
   const z = db.prepare("SELECT daten FROM ereignis WHERE art = 'wert.gesetzt' AND schluessel = ? ORDER BY nr DESC LIMIT 1").get(schluessel);
   return z ? JSON.parse(String(z.daten)) : undefined;
+}
+
+export const fragesteller = (db: Register, f: Zeile): string => (f.von === "ausgang" ? String(hole(db, "auftrag", String(f.auftrag_id)).verantwortlich) : String(f.von));
+
+export function laufZielWoche(db: Register, jetzt: number): number {
+  const tag = letzteUhrzeit(regelText("tag_grenze"), jetzt), m = new Date(tag - ((new Date(tag).getDay() + 6) % 7) * regelMs("ein_tag_tage")), iso = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}-${String(m.getDate()).padStart(2, "0")}`;
+  const k = JSON.parse(wert(db, "statistik:kennzahlen")?.wert ?? "null") as { lauf?: { aufbau?: [string, number, number][] } } | null;
+  return Number(wert(db, "ziel:laufen_km")?.wert) || Math.round(k?.lauf?.aufbau?.find((r) => r[0] === iso)?.[2] ?? 0);
 }
 
 export const ruht = (db: Register, wer: string, jetzt: number): boolean => ((r) => r?.wert === "ja" && (r.gueltig_bis ?? Infinity) > jetzt)(wert(db, `ruht:${wer}`));

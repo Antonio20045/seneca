@@ -1,4 +1,4 @@
-import { auftraege, ereignisse, fragen, hole, kinder, uhr, vorschlaege, vorschlagDaten, wert, type Zeile } from "../register/lesen.ts";
+import { auftraege, ereignisse, fragen, fragesteller, hole, kinder, uhr, vorschlaege, vorschlagDaten, wert, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { auftragAnlegen, ereignis, fristNachtragen, uebergang } from "../register/schreiben.ts";
 import { naechsteUhrzeit, regelMs, regelUhrzeitNach, regelZahl } from "../regeln.ts";
@@ -84,7 +84,7 @@ export async function zustellenJob(db: Register, senden?: Sender, poste?: Poster
     const f = roh.frist === null && roh.art !== "vorschlag" ? fristNachtragen(db, roh, jetzt) : roh;
     const a = hole(db, "auftrag", String(f.auftrag_id));
     if (f.frist !== null && Number(f.frist) < jetzt) {
-      uebergang(db, "frage", String(f.id), "abgelaufen", "frist", { grund: `${anzeigeName(String(f.von))}: ${f.wenn_nichts}` });
+      uebergang(db, "frage", String(f.id), "abgelaufen", "frist", { grund: `${anzeigeName(fragesteller(db, f))}: ${f.wenn_nichts}` });
       if (a.zustand === "wartet") uebergang(db, "auftrag", String(a.id), "bereit", "frist", { naechster_anlass: jetzt });
       if (a.zustand === "vorgeschlagen") uebergang(db, "auftrag", String(a.id), "verworfen", "abgelaufen");
       continue;

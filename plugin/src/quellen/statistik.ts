@@ -1,4 +1,4 @@
-import { eintraegeSeit, ereignisse, termineAm, type Zeile } from "../register/lesen.ts";
+import { eintraegeSeit, ereignisse, laufZielWoche, termineAm, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { lebensbereich, letzteUhrzeit, regelListe, regelMs, regelText, regelZahl } from "../regeln.ts";
 
@@ -41,7 +41,7 @@ export function woche(db: Register, jetzt: number) {
   const montag = wochenBeginn(jetzt), heute = letzteUhrzeit(regelText("tag_grenze"), jetzt), sonntag = montag + 6 * regelMs("ein_tag_tage");
   const e = eintraegeSeit(db, montag).map(lesen);
   const heuteE = e.filter((x) => x.zeit >= heute);
-  const lauf = km(e), lauZiel = ziel(db, "laufen_km"), lesMin = e.filter((x) => x.art === "lesen").reduce((s, x) => s + Number(x.w.m ?? 0), 0);
+  const lauf = km(e), lauZiel = laufZielWoche(db, jetzt), lesMin = e.filter((x) => x.art === "lesen").reduce((s, x) => s + Number(x.w.m ?? 0), 0);
   const lesHeute = heuteE.filter((x) => x.art === "lesen").reduce((s, x) => s + Number(x.w.m ?? 0), 0), lesZiel = ziel(db, "lesen_min");
   const kraftTage = karte(e, ["satz", "training"], montag, heute).filter((t) => t.zustand === "da").length, kraftZiel = ziel(db, "kraft_mal");
   const gewicht = e.filter((x) => x.art === "gewicht");

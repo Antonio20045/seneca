@@ -17,17 +17,24 @@ export function blaetter(db: Register, jetzt: number) {
       return { id: a.id, titel: a.titel, ziel: a.ziel, zustand: a.zustand, wer: anzeigeName(String(a.verantwortlich)), wer_id: a.verantwortlich, projekt: a.projekt ?? null,
         erstellt: a.erstellt, geaendert: a.geaendert, frist: a.frist ?? null, nr: a.schritt_nr ?? null, von: a.schritt_gesamt ?? null, wartet: f ? String(f.text) : a.wartet_auf || null,
         auf_dich: !!f, stand: a.letzter_stand || null, naechster: a.naechster_schritt || null, pruefer: !!a.pruefer_noetig, frage: f?.id ?? null,
-        lauf: l ? { zustand: l.zustand, seit: l.gestartet, schritt_um: l.letzter_schritt_um, schritt: l.letzter_schritt ?? null } : null };
+        lauf: l && a.zustand === "laeuft" ? { zustand: l.zustand, seit: l.gestartet, schritt_um: l.letzter_schritt_um, schritt: l.letzter_schritt ?? null } : null };
     });
 }
 
+const projektNameOk = (n: unknown): n is string => typeof n === "string" && n.trim().length > 0 && !/^(undefined|null)$/i.test(n.trim());
+
+function ausAuftraegen(mine: ReturnType<typeof blaetter>): Phase[] {
+  return mine.map((a) => ({ name: String(a.titel), zustand: a.zustand === "erledigt" ? "fertig" as const : ["laeuft", "wartet", "wartet_auf_abnahme"].includes(String(a.zustand)) ? "jetzt" as const : "offen" as const,
+    ziel: a.zustand === "erledigt" ? undefined : String(a.wartet ?? a.stand ?? "") || undefined, bis: a.frist ? Number(a.frist) : undefined }));
+}
+
 export function projekte(db: Register, fokus: boolean, bl: ReturnType<typeof blaetter>) {
-  const reg = new Map([...werte(db, "projekt:")].map(([k, v]) => [k.slice("projekt:".length), JSON.parse(v) as Projekt] as const));
+  const reg = new Map([...werte(db, "projekt:")].map(([k, v]) => [k.slice("projekt:".length), JSON.parse(v) as Projekt] as const).filter(([n]) => projektNameOk(n)));
   const ruhen = [...reg].filter(([, p]) => p.ruht).map(([n, p]) => (typeof p.ruht === "string" ? `${n} (${p.ruht})` : n));
-  const liste = [...new Set([...reg.keys(), ...bl.map((a) => a.projekt).filter((p): p is string => !!p)])].filter((n) => !reg.get(n)?.ruht).map((name) => {
+  const liste = [...new Set([...reg.keys(), ...bl.map((a) => a.projekt).filter(projektNameOk)])].filter((n) => !reg.get(n)?.ruht).map((name) => {
     const p = reg.get(name) ?? {}, mine = bl.filter((a) => a.projekt === name);
-    const zustand = mine.some((a) => a.auf_dich) ? "braucht" : mine.some((a) => a.lauf) ? "laeuft" : "wartet";
-    return { name, bereich: lebensbereich(`${name} ${p.untertitel ?? ""} ${p.worum ?? ""}`, p.bereich), untertitel: p.untertitel ?? null, worum: p.worum ?? null, satz: p.satz ?? null, phasen: mitErledigt(db, name, p.phasen ?? []), zustand, start: p.start ?? null };
+    const zustand = mine.some((a) => a.auf_dich) ? "braucht" : mine.some((a) => a.zustand === "laeuft") ? "laeuft" : "wartet";
+    return { name, bereich: lebensbereich(`${name} ${p.untertitel ?? ""} ${p.worum ?? ""}`, p.bereich), untertitel: p.untertitel ?? null, worum: p.worum ?? null, satz: p.satz ?? null, phasen: p.phasen?.length ? mitErledigt(db, name, p.phasen) : ausAuftraegen(mine), zustand, start: p.start ?? null };
   }).sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity) || a.name.localeCompare(b.name, "de"));
   const n = liste.filter((p) => p.zustand === "braucht").length;
   const wort = n === 1 ? "Eins braucht" : `${(ZAHLWORT[n] ?? String(n)).replace(/^./, (c) => c.toUpperCase())} brauchen`, laeuft = liste.filter((p) => p.zustand === "laeuft").length, wartet = liste.length - n - laeuft, zw = (k: number) => (k === 1 ? "eins" : (ZAHLWORT[k] ?? String(k))), rest = !wartet ? (n && liste.length === n ? "" : n ? "Der Rest läuft ohne dich." : "Alles läuft ohne dich.") : !laeuft ? (wartet === 1 ? "Eins wartet." : n ? "Der Rest wartet." : "Alle warten.") : `${laeuft === 1 ? "Eins läuft" : `${zw(laeuft).replace(/^./, (c) => c.toUpperCase())} laufen`}, ${zw(wartet)} ${wartet === 1 ? "wartet" : "warten"}.`;
@@ -36,4 +43,18 @@ export function projekte(db: Register, fokus: boolean, bl: ReturnType<typeof bla
     satz: [n ? `${wort} dich${fokus ? " nach dem Fokus" : ""}.` : "Keins braucht dich.", rest],
     liste, ruhen: ruhen.length ? `Ruhen: ${ruhen.join(" · ")}` : null,
   };
+}
+
+const ZAEHLT = /\b(\d+|ein|eine|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf)\s+(\p{L}+-)?(Pakete?|Aufträge?|Teile?|Schritte?)\b|\b\d+\s+von\s+\d+\b/iu;
+const FELDER = ["name", "untertitel", "worum", "satz", "phasen", "start", "nach", "ruht"];
+
+export function projektPruefen<T extends Record<string, unknown>>(p: T): T & { name: string } {
+  if (!projektNameOk(p.name)) throw new Error("Ein Projekt braucht einen Namen (name).");
+  const fremd = Object.keys(p).find((k) => !FELDER.includes(k));
+  if (fremd) throw new Error(`Das Feld ${fremd} gibt es beim Projekt nicht. Es gibt: ${FELDER.join(", ")}.`);
+  const phasen = (p.phasen as Phase[] | undefined)?.map((ph) => ({ ...ph, eintraege: ph.eintraege?.map((e) => ({ ...e, titel: e.dauer_min ? e.titel.replace(/\s+\d+\s*min\.?$/i, "") : e.titel })) }));
+  const texte = [p.satz, p.worum, ...(phasen ?? []).flatMap((ph) => [ph.name, ph.ziel])].filter((t): t is string => typeof t === "string");
+  const zahl = texte.map((t) => t.match(ZAEHLT)?.[0]).find(Boolean);
+  if (zahl) throw new Error(`„${zahl}“ zählt Aufträge im Text. Das Register zählt sie selbst und die Zahl veraltet im Text. Schreib, worum es geht und was gerade hält, ohne Anzahl.`);
+  return { ...p, ...(phasen ? { phasen } : {}), name: p.name };
 }

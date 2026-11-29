@@ -184,7 +184,7 @@ garmin_abgleich_min 20
 statistik_anlass_tage 14
 statistik_datenarten lauf:trainer,satz:trainer,training:trainer,aktivitaet:trainer,nacht:trainer,tag:trainer,gewicht:trainer,lesen:seneca
 garmin_haengt_s 240
-garmin_tage 3
+garmin_tage 30
 garmin_python /home/ubuntu/.garmin-venv/bin/python
 garmin_skript /home/ubuntu/seneca/garmin/garmin.py
 stat_gute_woche_mal 3

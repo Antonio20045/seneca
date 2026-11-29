@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { faelligeAuftraegeJob, faelligeWirkungenJob } from "../src/arbeitsdienst/jobs.ts";
 import { unklarePruefen } from "../src/ausgang/ausgang.ts";
 import { ereignisse, fragen, kinder, laeufe } from "../src/register/lesen.ts";
-import { frageBeantworten, frageZuruecknehmen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
+import { auftragSetzen, frageBeantworten, frageZuruecknehmen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { zustellenJob } from "../src/pforte/zustellen.ts";
 import { auftragVonAntonio, jaNeinFrage, ladePlugin, spaeter, um } from "./aufbau.ts";
 
@@ -186,4 +186,17 @@ test("PF05 j) Live nur mit ausführlichem Ja; Gateway-Neustart nur im Bauablauf 
   assert.equal(freigabe(p, "ausfuehrliches_ja"), undefined);
   assert.ok(p.aufruf(sitzung, "exec", { command: "openclaw gateway restart" }, "g1", "engineer")?.block);
   assert.ok(freigabe(p, "ausfuehrliches_ja"));
+});
+
+test("PF05 k) Die Frage zum Anruf trägt ihren eigenen Grund (wer, wen, wozu), nicht den Stand des Auftrags, und steht unter dem Namen des Mitarbeiters", async () => {
+  const p = ladePlugin();
+  const { a, sitzung } = await imLauf(p);
+  auftragSetzen(p.db, a, { letzter_stand: "Der Besitzername ist in der Staging-Datenbank geändert." });
+  wertSetzen(p.db, "kontakt:+491701111111", "kurz_fragen", "antonio");
+  assert.ok(p.aufruf(sitzung, ANRUF, { to: "+49 170 1111111", recipient_name: "Frau Meier", briefing: "Tisch für zwei bestellen." })?.block);
+  const f = freigabe(p);
+  assert.equal(f?.text, "Anruf an Frau Meier freigeben?");
+  assert.match(String(f?.was_passiert_ist), /möchte Frau Meier anrufen\. Anlass: Testanruf auf meine Nummer\. Inhalt: Tisch für zwei bestellen\./);
+  assert.doesNotMatch(String(f?.was_passiert_ist), /Staging/);
+  assert.match(String((p.methode("seneca.stand", { geraet: "mac" }) as { braucht_dich: { von: string }[] }).braucht_dich[0].von), /Produkt/);
 });

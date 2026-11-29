@@ -24,14 +24,14 @@ function zahl(n: number, [artikel, eins, viele]: [string, string, string]): stri
 
 const gross = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function optionenSicht(f: Zeile): { optionen: Option[]; folge: string | null } {
+export function optionenSicht(f: Zeile, von: string): { optionen: Option[]; folge: string | null } {
   const optionen = (JSON.parse(String(f.optionen)) as Option[]).map((o) => {
     const verb = SENDET[String(f.wirkung_aussen)]?.[2];
     return { ...o, knopf: o.titel && verb ? `${o.titel.split(" · ")[0]} ${verb}` : o.text, quittung: o.titel?.split(" · ")[0] ?? gross(PARTIZIP[o.text] ?? o.text) };
   });
   const sendet = SENDET[String(f.wirkung_aussen)];
   const s = regelZahl("rueckgaengig_s");
-  return { optionen, folge: sendet ? `${anzeigeName(String(f.von))} ${sendet[0]} nach ${ZAHLWORT[s] ?? s} Sekunden${sendet[1]}, in deinem Namen.` : null };
+  return { optionen, folge: sendet ? `${von} ${sendet[0]} nach ${ZAHLWORT[s] ?? s} Sekunden${sendet[1]}, in deinem Namen.` : null };
 }
 
 function entschiedenSicht(db: Register, f: Zeile) {
