@@ -32,6 +32,13 @@ enum HeuteBild {
                     case "projekte":
                         SnProjekteTafel(stand: s, zuDenFragen: {}, lauf: HeuteTafelLogik.beispielStatistik(env["SENECA_STATISTIK"])?.kennzahlen)
                         SnGeruestBild(stand: s, aktiv: .projekte)
+                    case "projekt-detail":
+                        if let pr = s.projekte?.liste?.first(where: { $0.name == (env["SENECA_PROJEKT"] ?? "Training 100 km") }) {
+                            let mitDetails = (pr.phasen ?? []).flatMap { $0.eintraege ?? [] }.filter { !($0.details ?? "").isEmpty }.prefix(Int(env["SENECA_PROJEKT_DETAILS"] ?? "") ?? 0).map(\.id)
+                            SnProjektDetail(p: pr, jetzt: s.jetzt, zurueck: {}, haken: { _, _ in }, zumTermin: { _ in },
+                                            umgeschaltet: Set((env["SENECA_PROJEKT_OFFEN"] ?? "").split(separator: ",").compactMap { Int($0) }), aufgeklappt: Set(mitDetails))
+                        }
+                        SnGeruestBild(stand: s, aktiv: .projekte)
                     case "kalender", "kalender-detail", "kalender-neu", "kalender-vorschlag":
                         SnKalenderTafel(stand: s, handeln: { _, _, _ in }, antworte: { _, _ in }, zumChat: { _ in }, rechneWeg: { _ in nil })
                             .onAppear { SnKalenderBild.zeige(env["SENECA_SEITE"] ?? "", s) }

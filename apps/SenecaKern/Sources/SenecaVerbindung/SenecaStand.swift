@@ -53,7 +53,10 @@ public struct SenecaStand: Codable, Equatable, Sendable {
         public var fenster: Double?; public var abnahmen: [Abnahme]?; public var fragen: [Frage]?
         public var dauer_min: Double?; public var satz: String?; public var kurz: String?; public var fortschritt: Fortschritt?
     }
-    public struct Phase: Codable, Equatable, Sendable { public var name: String; public var zustand: String }
+    public struct Einheit: Codable, Equatable, Sendable, Identifiable {
+        public var id: String; public var titel: String; public var wann: Double; public var dauer_min: Double?; public var art: String?; public var details: String?; public var termin_id: String?; public var erledigt: Bool
+    }
+    public struct Phase: Codable, Equatable, Sendable { public var name: String; public var zustand: String; public var ziel: String?; public var bis: Double?; public var eintraege: [Einheit]? }
     public struct ProjektZeile: Codable, Equatable, Sendable { public var art: String; public var id: String; public var text: String; public var wer: String?; public var rechts: String? }
     public struct Projekt: Codable, Equatable, Sendable, Identifiable {
         public var name: String; public var bereich: String?; public var untertitel: String?; public var worum: String?; public var satz: String?; public var phasen: [Phase]?

@@ -8,6 +8,7 @@ struct SnProjekteTafel: View {
     var stand: SenecaStand
     var zuDenFragen: () -> Void
     var lauf: SenecaStatistik.Kennzahlen? = nil
+    var oeffne: (String) -> Void = { _ in }
 
     private let linie = Color.white.opacity(0.10)
 
@@ -74,6 +75,8 @@ struct SnProjekteTafel: View {
         }
         .padding(.top, offen ? 24 : 22).padding(.bottom, offen ? 20 : 22)
         .overlay(alignment: .bottom) { linie.frame(height: 1) }
+        .contentShape(Rectangle()).onTapGesture { oeffne(p.name) }
+        .accessibilityIdentifier("projekt-\(p.name)")
     }
 
     private func etappen(_ p: SenecaStand.Projekt, _ m: [SenecaStand.Blatt]) -> some View {
@@ -138,21 +141,33 @@ struct SnProjekteTafel: View {
 }
 
 struct SnProjekteEcht: View {
-    let modell: AppModell
+    @ObservedObject var modell: AppModell
     @ObservedObject var store: SenecaStore
     @State private var statistik: SenecaStatistik?
 
     var body: some View {
         if let s = store.stand {
-            SnProjekteTafel(stand: s, zuDenFragen: { modell.gehe(Route(.entscheidungen)) }, lauf: statistik?.kennzahlen)
-                .task(id: s.revision) {
-                    guard let j = try? await store.rufe("seneca.stand", params: ["geraet": "mac", "sicht": "statistik"]),
-                          let roh = try? JSONSerialization.data(withJSONObject: j) else { return }
-                    statistik = try? JSONDecoder().decode(SenecaStatistik.self, from: roh)
-                }
+            if let id = modell.route.id, let p = s.projekte?.liste?.first(where: { $0.name == id }) {
+                SnProjektDetail(p: p, jetzt: s.jetzt, zurueck: { modell.gehe(Route(.projekte)) },
+                                haken: { e, ja in store.handle("projekt.abhaken", ziel: e.id, wert: ["wert": .text(ja ? "ja" : "nein")]) },
+                                zumTermin: { springe($0, s) })
+            } else {
+                SnProjekteTafel(stand: s, zuDenFragen: { modell.gehe(Route(.entscheidungen)) }, lauf: statistik?.kennzahlen, oeffne: { modell.gehe(Route(.projekte, id: $0)) })
+                    .task(id: s.revision) {
+                        guard let j = try? await store.rufe("seneca.stand", params: ["geraet": "mac", "sicht": "statistik"]),
+                              let roh = try? JSONSerialization.data(withJSONObject: j) else { return }
+                        statistik = try? JSONDecoder().decode(SenecaStatistik.self, from: roh)
+                    }
+            }
         } else {
             SnHeuteSkelett()
         }
+    }
+
+    private func springe(_ e: SenecaStand.Einheit, _ s: SenecaStand) {
+        let z = SnKalZustand.gemeinsam, block = s.wochenplan?.tage.lazy.flatMap(\.bloecke).first { $0.uid != nil && $0.uid == e.termin_id }
+        z.ansicht = .tag; z.woche = nil; z.tag = block?.start ?? e.wann; z.auswahl = block?.id
+        modell.gehe(Route(.kalender))
     }
 }
 
