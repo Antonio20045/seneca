@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { SQLInputValue } from "node:sqlite";
-import { lebensbereich, letzteUhrzeit, naechsteUhrzeit, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
+import { lebensbereich, letzteUhrzeit, inMs, naechsteUhrzeit, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { hole, kinder, offeneFrage, revision, uhr, zurueckgenommen, type Tabelle, type Zeile } from "./lesen.ts";
 import type { Register } from "./schema.ts";
 import { NEBENWIRKUNGEN, NEU, PFLICHT_BEI, UEBERGAENGE } from "./uebergaenge.ts";
@@ -122,7 +122,7 @@ export function auftragAnlegen(db: Register, a: NeuerAuftrag, zusatz: object = {
     const t = uhr.jetzt();
     const { art, nachricht, pruefer_noetig, ...rest } = a;
     einfuegen(db, "auftrag", {
-      ...rest, eltern_id: a.eltern_id ?? null, projekt: a.projekt ?? null, schaetzung_min: a.schaetzung_min ?? null, frist: a.frist ?? null,
+      ...rest, eltern_id: a.eltern_id ?? null, projekt: a.projekt ?? null, schaetzung_min: a.schaetzung_min ?? null, frist: inMs(a.frist),
       id, zustand, pruefer_noetig: pruefer_noetig ? 1 : 0, kostenrahmen_cent: 0, anlass: "neu", erstellt: t, geaendert: t,
       naechster_anlass: a.naechster_anlass ?? (zustand === "bereit" ? t + regelMs("rueckgaengig_s") : null),
     });
@@ -191,7 +191,7 @@ export function frageStellen(db: Register, { kurz, zeit_fuer, mehr, ...f }: Neue
     const optionen = f.optionen.some((o) => o.wert === "spaeter") ? f.optionen : [...f.optionen, { wert: "spaeter", text: "Später", folge: f.wenn_nichts }];
     einfuegen(db, "frage", {
       ...f, roh: f.roh ?? null, wirkung_aussen: f.wirkung_aussen ?? "keine", ausgang_schluessel: f.ausgang_schluessel ?? null,
-      inhalt_hash: f.inhalt_hash ?? null, frist: f.frist ?? null, id, optionen: JSON.stringify(optionen), zustand: "offen", gestellt: uhr.jetzt(),
+      inhalt_hash: f.inhalt_hash ?? null, frist: inMs(f.frist), id, optionen: JSON.stringify(optionen), zustand: "offen", gestellt: uhr.jetzt(),
     });
     ereignis(db, { art: "frage.gestellt", wer: f.von, auftrag_id: f.auftrag_id, frage_id: id, satz: f.text, daten: { art: f.art, wirkung_aussen: f.wirkung_aussen ?? "keine", kurz, zeit_fuer, ...mehr } });
     return id;

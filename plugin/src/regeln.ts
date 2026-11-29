@@ -57,6 +57,8 @@ export function msAusSekunden(sekunden: number): number {
   return sekunden * EINHEIT_MS.s;
 }
 
+export const inMs = (zeit?: number): number | null => (zeit == null ? null : zeit < 1e12 ? msAusSekunden(zeit) : zeit);
+
 export function msAusMinuten(minuten: number): number {
   return minuten * EINHEIT_MS.min;
 }
