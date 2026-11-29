@@ -125,7 +125,7 @@ function wann(t: number): string {
 
 export async function kalenderWerkzeug(db: Register, z: Zugang, agent: string, p: Eingabe, sitzung = ""): Promise<object> {
   if (!z.benutzer || !z.passwort) throw new Error("Kalender ist noch nicht verbunden (App-Passwort fehlt).");
-  if (p.aktion === "lesen") return { termine: termineAm(db, p.start ?? uhr.jetzt()) };
+  if (p.aktion === "lesen") { const start = p.start ?? uhr.jetzt(), alle = []; for (const d = new Date(start); d.getTime() < Math.max(p.ende ?? 0, start + 1); d.setDate(d.getDate() + 1)) alle.push(...termineAm(db, d.getTime())); return { termine: [...new Map(alle.map((t) => [`${t.uid}|${t.start}`, t])).values()] }; }
   if (!regelListe("kalender_schreiber").includes(agent)) throw new Error("Nur Seneca und der Trainer schreiben in den Kalender.");
   const r = await schreiben(db, z, { ...p, kalender: p.kalender ?? regelText("kalender_seneca") }) as { ok?: boolean; uid?: string; titel?: string; vorher?: Termin };
   if (r.ok && p.aktion !== "loeschen") ereignis(db, { art: "quittung", schluessel: sitzung, daten: { teil: "Kalender", ergebnis: `${r.titel} · ${wann(Number(p.start))}`,

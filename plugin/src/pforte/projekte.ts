@@ -4,7 +4,7 @@ import { lebensbereich, regelMs } from "../regeln.ts";
 import { anzeigeName } from "../team.ts";
 import { ZAHLWORT } from "./heute.ts";
 
-type Phase = { name: string; zustand: "fertig" | "jetzt" | "offen"; eintraege?: { titel: string; wann: number; art?: string }[] };
+type Phase = { name: string; zustand: "fertig" | "jetzt" | "offen"; ziel?: string; bis?: number; eintraege?: { titel: string; wann: number; art?: string; dauer_min?: number; details?: string; id?: string; erledigt?: boolean }[] };
 const mitErledigt = (db: Register, name: string, phasen: Phase[]): Phase[] => ((getan) => phasen.map((ph) => ({ ...ph, eintraege: ph.eintraege?.map((e) => ((id) => ({ ...e, id, erledigt: wert(db, `haken:${id}`)?.wert === "ja" || (e.art === "lauf" ? ["lauf"] : e.art === "kraft" ? ["satz", "training"] : ["aktivitaet"]).some((a) => getan.has(`${a}|${kalenderTag(e.wann)}`)) }))(`${name}|${e.wann}|${e.titel}`)) })))(new Set(eintraegeSeit(db, Math.min(...phasen.flatMap((ph) => (ph.eintraege ?? []).map((e) => e.wann))) - regelMs("ein_tag_tage")).map((x) => `${x.art}|${kalenderTag(Number(x.zeit))}`)));
 type Projekt = { untertitel?: string; worum?: string; satz?: string; phasen?: Phase[]; start?: number; ruht?: string | boolean; nach?: string; bereich?: string };
 

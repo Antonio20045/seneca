@@ -39,7 +39,7 @@ test("PF10 „Verschieb den Zahnarzt“ wirkt ohne Mac; Konflikt wird gemeldet, 
   um("20:00");
   await kalenderAbgleich(p.db, zugang);
   assert.deepEqual(termineAm(p.db, morgen("00:00")).map((t) => t.titel), ["Zahnarzt", "Call Nora"]);
-  assert.deepEqual(["2026-11-29", "2026-11-30", "2026-12-01"].map((d) => termineAm(p.db, new Date(`${d}T12:00:00`).getTime()).map((t) => t.titel)), [["Airbnb, Milano"], ["Airbnb, Milano"], []]);
+  assert.deepEqual(["2026-11-29", "2026-11-30", "2026-12-01"].map((d) => termineAm(p.db, new Date(`${d}T12:00:00`).getTime()).map((t) => t.titel)), [["Airbnb, Milano"], ["Airbnb, Milano"], []]); assert.deepEqual(((await p.werkzeug("seneca_kalender", "agent:seneca:main", "seneca", { aktion: "lesen", start: morgen("00:00"), ende: new Date("2026-12-01T12:00:00").getTime() })) as unknown as { termine: { titel: string }[] }).termine.map((t) => t.titel), ["Zahnarzt", "Call Nora", "Airbnb, Milano"]);
   const konflikt = await p.werkzeug("seneca_kalender", "agent:seneca:main", "seneca", { aktion: "verschieben", uid: "zahn", start: morgen("14:00"), ende: morgen("15:00") });
   assert.deepEqual(konflikt.konflikte, ["Call Nora"]);
   assert.ok(!attrappe.aufrufe.some((a) => a.startsWith("PUT")));
