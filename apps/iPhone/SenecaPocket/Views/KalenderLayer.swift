@@ -88,7 +88,7 @@ struct KalenderLayer: View {
             .accessibilityIdentifier("kalender")
             .accessibilityAction(.escape) { escape() }
             .onAppear { gesturesChanged(PageGestures(holdsBack: false)) }
-            .onChange(of: kalenderTag, initial: true) { _, tag in if tag != nil { teil = .tag } }
+            .onChange(of: kalenderTag, initial: true) { _, tag in if let tag { teil = .tag; tagWahl = cal.isDate(tag, inSameDayAs: now) ? nil : tag } }
         } else {
             HeuteSkelett()
         }

@@ -9,7 +9,7 @@ struct ProjekteTafel: View {
     @EnvironmentObject private var store: SenecaStore
     @StateObject private var model = StatistikModel()
 
-    @State private var aufgeklappt: String?
+    var oeffne: (String) -> Void = { _ in }
     @Environment(\.wege) private var wege
 
     static func zustandWort(_ z: String) -> String { z == "braucht" ? "braucht dich" : z == "wartet" ? "wartet" : "läuft" }
@@ -23,11 +23,10 @@ struct ProjekteTafel: View {
                     TafelSatz(vor: k + ".", akzent: (stand.projekte?.satz ?? []).joined(separator: " ")).padding(.bottom, 12)
                 }
                 ForEach(liste) { p in
-                    let offen = aufgeklappt == p.name
                     let fragen = stand.offeneFragen.filter { $0.projekt == p.name }.sorted { ($0.seit ?? 0) < ($1.seit ?? 0) }
                     let hatPhasen = !(p.phasen ?? []).isEmpty
                     Button {
-                        if hatPhasen { Bewegung.mit(.wechsel) { aufgeklappt = offen ? nil : p.name } } else if let f = fragen.first { wege.oeffne(.arbeit(.frage(f.id))) }
+                        if hatPhasen { oeffne(p.name) } else if let f = fragen.first { wege.oeffne(.arbeit(.frage(f.id))) }
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 10) {
@@ -41,20 +40,11 @@ struct ProjekteTafel: View {
                             if p.satz == nil, fragen.count > 1 {
                                 Text("und \(fragen.count - 1) weitere \(fragen.count == 2 ? "Frage" : "Fragen")").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
                             }
-                            if offen {
-                                ForEach(Array((p.phasen ?? []).enumerated()), id: \.offset) { _, ph in
-                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                        Image(systemName: ph.zustand == "fertig" ? "checkmark" : "circle").font(.system(size: 10, weight: .bold)).foregroundStyle(ph.zustand == "fertig" ? TafelFarbe.gruen : TafelFarbe.leise).frame(width: 14)
-                                        Text(ph.name).font(Sundartha.grotesk(14)).foregroundStyle(ph.zustand == "fertig" ? TafelFarbe.leise : .white).fixedSize(horizontal: false, vertical: true)
-                                    }
-                                    .padding(.top, 6)
-                                }
-                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 14).contentShape(Rectangle())
                         .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).accessibilityIdentifier("projekt-\(p.name)")
                     .disabled(!hatPhasen && fragen.isEmpty)
                 }
                 if !liste.contains(where: { $0.name == ProjekteLogik.wegName }) { weg }
