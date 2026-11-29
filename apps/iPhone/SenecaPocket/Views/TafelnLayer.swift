@@ -39,7 +39,6 @@ struct TafelnLayer: View {
     @State private var waagrecht = false
     @State private var eintragen = false
     @State private var gemeldet: Set<String> = []
-    @State private var standTafel: TafelDaten?
 
     private struct Anlass: Equatable { var revision: Int?; var verbunden: Bool }
 
@@ -58,15 +57,18 @@ struct TafelnLayer: View {
     }
 
     private var jetzt: Double { model.sicht?.jetzt ?? store.stand?.jetzt ?? Date().timeIntervalSince1970 * 1000 }
-    private var tafeln: [TafelDaten] { (model.sicht?.tafeln ?? []) + [standTafel].compactMap { $0 } }
-    private var index: Int { tafeln.firstIndex { $0.id == gewaehlt } ?? 0 }
+    private var tafeln: [TafelDaten] { model.sicht?.tafeln ?? [] }
+    private static let teamId = "team"
+    private var seitenIds: [String] { (store.stand == nil ? [] : [Self.teamId]) + tafeln.map(\.id) }
+    private func titel(_ id: String) -> String { id == Self.teamId ? "Team" : tafeln.first { $0.id == id }?.titel ?? "" }
+    private var index: Int { seitenIds.firstIndex(of: gewaehlt ?? "") ?? 0 }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             TafelGrund()
             VStack(alignment: .leading, spacing: 0) {
                 titelzeile.padding(.top, 62)
-                if tafeln.isEmpty { leer } else { seiten }
+                if seitenIds.isEmpty { leer } else { seiten }
             }
             if laeufe {
                 LaufenBereich(model: stat, zurueck: { wechsle(laeufe: false) }) { id in Task { await stat.lauf(id: id, store: store) } }
@@ -82,12 +84,11 @@ struct TafelnLayer: View {
         .accessibilityIdentifier("seite-tafeln")
         .onAppear { gesturesChanged(PageGestures(holdsBack: index > 0 || laeufe)) }
         .onChange(of: laeufe) { _, offen in gesturesChanged(PageGestures(holdsBack: offen || index > 0)) }
-        .onChange(of: store.stand?.revision, initial: true) { _, _ in standTafel = store.stand.flatMap(TafelStand.tafel) }
         .onChange(of: index) { _, neu in
             gesturesChanged(PageGestures(holdsBack: neu > 0 || laeufe))
-            if neu < tafeln.count { melde(tafeln[neu].id) }
+            if neu < seitenIds.count { melde(seitenIds[neu]) }
         }
-        .onChange(of: tafeln.map(\.id), initial: true) { _, ids in if !ids.isEmpty { melde(ids[min(index, ids.count - 1)]) } }
+        .onChange(of: seitenIds, initial: true) { _, ids in if !ids.isEmpty { melde(ids[min(index, ids.count - 1)]) } }
         .sheet(isPresented: $eintragen) {
             EintragenBlatt { art, werte in
                 _ = store.daten?.handeln("eintrag.neu", wert: .objekt(["art": .text(art), "werte": .objekt(werte)]))
@@ -100,13 +101,13 @@ struct TafelnLayer: View {
             #if DEBUG
             if ProcessInfo.processInfo.environment["SENECA_TAFEL_LAEUFE"] == "1" { laeufe = true }
             if ProcessInfo.processInfo.environment["SENECA_TAFEL_EINTRAGEN"] == "1" { eintragen = true }
-            if let n = ProcessInfo.processInfo.environment["SENECA_TAFEL_SEITE"].flatMap(Int.init), n >= 0, n < tafeln.count { gewaehlt = tafeln[n].id }
+            if let n = ProcessInfo.processInfo.environment["SENECA_TAFEL_SEITE"].flatMap(Int.init), n >= 0, n < seitenIds.count { gewaehlt = seitenIds[n] }
             #endif
         }
     }
 
     private func melde(_ id: String) {
-        guard id != TafelStand.kennung, !gemeldet.contains(id) else { return }
+        guard id != Self.teamId, !gemeldet.contains(id) else { return }
         gemeldet.insert(id)
         store.handle("anzeige.angesehen", ziel: id)
     }
@@ -123,14 +124,14 @@ struct TafelnLayer: View {
             ScrollViewReader { leiste in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 20) {
-                        ForEach(tafeln) { t in
-                            Button { wechsle(t.id) } label: {
-                                Text(t.titel).font(Sundartha.grotesk(TafelMass.telefon.klein)).lineLimit(1)
-                                    .foregroundStyle(t.id == tafeln[min(index, tafeln.count - 1)].id ? Color.white : TafelFarbe.leise)
+                        ForEach(seitenIds, id: \.self) { id in
+                            Button { wechsle(id) } label: {
+                                Text(titel(id)).font(Sundartha.grotesk(TafelMass.telefon.klein)).lineLimit(1)
+                                    .foregroundStyle(id == seitenIds[min(index, seitenIds.count - 1)] ? Color.white : TafelFarbe.leise)
                                     .frame(minHeight: 44).contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain).id(t.id).accessibilityIdentifier("tafel-titel-\(t.id)")
-                            .accessibilityAddTraits(t.id == tafeln[min(index, tafeln.count - 1)].id ? .isSelected : [])
+                            .buttonStyle(.plain).id(id).accessibilityIdentifier("tafel-titel-\(id)")
+                            .accessibilityAddTraits(id == seitenIds[min(index, seitenIds.count - 1)] ? .isSelected : [])
                         }
                     }
                     .padding(.leading, 24).padding(.trailing, 8)
@@ -138,8 +139,8 @@ struct TafelnLayer: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.9), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
                 .onChange(of: index) { _, neu in
-                    guard neu < tafeln.count else { return }
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { leiste.scrollTo(tafeln[neu].id, anchor: .center) }
+                    guard neu < seitenIds.count else { return }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { leiste.scrollTo(seitenIds[neu], anchor: .center) }
                 }
             }
             Button { if allowTap() { wege.oeffne(.chat()) } } label: {
@@ -153,8 +154,8 @@ struct TafelnLayer: View {
 
     private var seiten: some View {
         HStack(alignment: .top, spacing: 0) {
-            ForEach(Array(tafeln.enumerated()), id: \.element.id) { i, t in
-                seite(t)
+            ForEach(Array(seitenIds.enumerated()), id: \.element) { i, id in
+                seite(id)
                     .frame(width: m.size.width)
                     .accessibilityHidden(i != index)
             }
@@ -166,7 +167,33 @@ struct TafelnLayer: View {
         .animation(Bewegung.seite.kurve(reduziert: reduceMotion), value: index)
     }
 
-    private func seite(_ t: TafelDaten) -> some View {
+    @ViewBuilder private func seite(_ id: String) -> some View {
+        if id == Self.teamId, let s = store.stand { teamSeite(s) } else if let t = tafeln.first(where: { $0.id == id }) { tafelSeite(t) }
+    }
+
+    private func teamSeite(_ s: SenecaStand) -> some View {
+        ScrollViewReader { rolle in
+            ScrollView(.vertical, showsIndicators: false) {
+                TeamJetztSicht(stand: s, verbunden: verbunden && getrenntSeit == nil,
+                               frage: { id in if allowTap() { wege.oeffne(.arbeit(.frage(id))) } },
+                               chat: { id in if allowTap() { wege.oeffne(.chat(mitarbeiter: id)) } })
+                    .padding(.horizontal, 24).padding(.top, 32).padding(.bottom, m.safeBottom + 56)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Color.clear.frame(height: 1).id("team-ende")
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            #if DEBUG
+            .task {
+                let env = ProcessInfo.processInfo.environment
+                try? await Task.sleep(for: .seconds(2))
+                if env["SENECA_TEAM_ENDE"] == "1" { rolle.scrollTo("team-ende", anchor: .bottom) }
+                if env["SENECA_TEAM_FRAGE"] == "1", let id = TeamJetzt.zeilen(s).aktiv.lazy.compactMap({ $0.dich.first?.frage }).first { wege.oeffne(.arbeit(.frage(id))) }
+            }
+            #endif
+        }
+    }
+
+    private func tafelSeite(_ t: TafelDaten) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
                 TafelZeichner(tafel: t, jetzt: jetzt, hinweis: TafelLogik.hinweis(t, jetzt: jetzt, verbunden: verbunden, getrenntSeit: getrenntSeit, grenzeS: TafelLogik.grenzeS()),
@@ -189,7 +216,7 @@ struct TafelnLayer: View {
             guard abs(dx) >= 1.7 * abs(dy) else { return }
             waagrecht = true
         }
-        let letzte = tafeln.count - 1
+        let letzte = seitenIds.count - 1
         if dx > 0 && index == 0 { ziehen = 0 } else if dx < 0 && index >= letzte { ziehen = dx / 6 } else { ziehen = dx }
     }
 
@@ -198,8 +225,8 @@ struct TafelnLayer: View {
         guard waagrecht else { return }
         let dx = w.translation.width, ende = w.predictedEndTranslation.width
         let schritt = (dx < -m.size.width * 0.22 || ende < -m.size.width * 0.5) ? 1 : (dx > m.size.width * 0.22 || ende > m.size.width * 0.5) ? -1 : 0
-        let ziel = min(max(index + schritt, 0), tafeln.count - 1)
-        if ziel != index { gewaehlt = tafeln[ziel].id }
+        let ziel = min(max(index + schritt, 0), seitenIds.count - 1)
+        if ziel != index { gewaehlt = seitenIds[ziel] }
     }
 
     private var leer: some View {

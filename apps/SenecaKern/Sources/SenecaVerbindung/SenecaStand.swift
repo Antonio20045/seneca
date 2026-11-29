@@ -186,7 +186,6 @@ public struct SenecaStand: Codable, Equatable, Sendable {
     }
 
     public var vorbei: [Vorbei]?
-    public var team_kopf: [String]?
     public var schema: Int
     public var revision: Int
     public var jetzt: Double
@@ -211,17 +210,6 @@ public struct SenecaStand: Codable, Equatable, Sendable {
     public var team: [Mitglied]?
     public var mitarbeiter: [TeamEintrag]?; public var zahlen: TeamZahlen?; public var abweichung: String?
     public var heute_erledigt: [Erledigt]?
-    public var uebersicht: Uebersicht?
-    public struct Uebersicht: Codable, Equatable, Sendable {
-        public struct Eintrag: Codable, Equatable, Sendable, Identifiable {
-            public var id: String; public var wer: String; public var titel: String; public var grund: String?; public var nach: String?; public var ab: Double?; public var erstellt: Double?; public var seit: Double?
-        }
-        public struct Bahn: Codable, Equatable, Sendable, Identifiable {
-            public var issue: String; public var ort: String; public var zustand: String; public var phase: String; public var grund: String; public var seit: Double; public var titel: String?; public var auf: String?
-            public var id: String { issue }
-        }
-        public var haelt: [Eintrag]; public var dich: [Eintrag]?; public var naechstes: [Eintrag]; public var bahnen: [Bahn]; public var mac: Bool; public var plaetze: String?
-    }
     public var auftraege_neu: [AuftragNeu]?
     public var termine: [Termin]?
     public var wochenplan: Wochenplan?

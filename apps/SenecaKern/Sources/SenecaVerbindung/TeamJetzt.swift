@@ -25,15 +25,22 @@ public enum TeamJetzt {
         public var id: String, name: String; public var punkt: Punkt
         public var jetzt: Satz?; public var haelt: [Satz]; public var dich: [Satz]; public var pakete: [Satz]; public var paketSatz: String?; public var leise: String?
     }
+    public struct Frei: Identifiable, Equatable, Sendable { public var id: String, name: String; public var fertig: Int; public var naechstes: String? }
 
     public static func punkt(_ m: TeamEintrag) -> Punkt { ["dich": .dich, "haelt": .haelt, "arbeitet": .arbeitet, "ruht": .ruht][m.punkt] ?? .frei }
 
-    public static func zeilen(_ s: SenecaStand, zone: TimeZone = .current) -> (aktiv: [Zeile], ruhend: [String]) {
+    static func wiederholt(_ satz: String, titel: String) -> Bool {
+        func rein(_ t: String) -> String { t.lowercased().replacingOccurrences(of: "arbeitet an", with: "").trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)) }
+        let a = rein(satz), b = rein(titel)
+        return a.isEmpty || a == b || a.contains(b) || b.contains(a)
+    }
+
+    public static func zeilen(_ s: SenecaStand, zone: TimeZone = .current, auch: String? = nil) -> (aktiv: [Zeile], frei: [Frei], ruhend: [String]) {
         let j = s.jetzt
         let alle = (s.mitarbeiter ?? []).map { m in
             let n = m.jetzt.map { x -> Satz in
                 let was = x.titel ?? x.satz ?? "arbeitet"
-                let letzter = x.titel != nil && x.satz?.contains(x.titel ?? "") != true ? x.satz.map { "letzter Schritt \(x.schritt_um.map { vor($0, j) } ?? ""): \($0)" } : nil
+                let letzter = x.satz.flatMap { st in st.isEmpty || x.titel == nil || wiederholt(st, titel: x.titel ?? "") ? nil : "letzter Schritt \(x.schritt_um.map { vor($0, j) } ?? ""): \(st)" }
                 return Satz(id: x.auftrag_id ?? "jetzt", text: was, unter: [x.seit.map { "seit \(kurz($0, j, zone))" }, x.ort == "Mac" ? "am Mac" : nil].compactMap { $0 }.joined(separator: " · ") + (letzter.map { " · " + $0 } ?? ""), auftrag: x.auftrag_id)
             }
             let h = (m.haelt ?? []).enumerated().map { i, x in
@@ -44,8 +51,22 @@ public enum TeamJetzt {
             let leise = [m.naechstes.map { "als Nächstes: \($0.titel ?? "")" + ($0.ab.map { " (ab \(kurz($0, j, zone)))" } ?? "") }, (m.heute_fertig ?? 0) > 0 ? "heute \(m.heute_fertig ?? 0) fertig" : nil].compactMap { $0 }.joined(separator: " · ")
             return Zeile(id: m.id, name: m.name, punkt: punkt(m), jetzt: n, haelt: h, dich: d, pakete: p, paketSatz: m.pakete?.satz, leise: leise.isEmpty ? nil : leise)
         }
-        let aktiv = alle.enumerated().filter { $0.element.punkt != .ruht }.sorted { ($0.element.punkt.rawValue, $0.offset) < ($1.element.punkt.rawValue, $1.offset) }.map(\.element)
-        return (aktiv, alle.filter { $0.punkt == .ruht }.map(\.name))
+        let ordnung = alle
+        let aktiv = ordnung.enumerated().filter { $0.element.punkt.rawValue < Punkt.frei.rawValue || $0.element.id == auch && $0.element.punkt != .ruht }.sorted { ($0.element.punkt.rawValue, $0.offset) < ($1.element.punkt.rawValue, $1.offset) }.map(\.element)
+        let roh = s.mitarbeiter ?? []
+        let frei = ordnung.enumerated().filter { $0.element.punkt == .frei && $0.element.id != auch }.map { i, r in Frei(id: r.id, name: r.name, fertig: roh[i].heute_fertig ?? 0, naechstes: roh[i].naechstes?.titel) }
+        return (aktiv, frei, ordnung.filter { $0.punkt == .ruht }.map(\.name))
+    }
+
+    public static func freiZeile(_ f: [Frei]) -> String {
+        guard !f.isEmpty else { return "" }
+        var erste = true
+        let teile = f.map { x -> String in
+            let z = [x.fertig > 0 ? (erste ? "heute \(x.fertig) fertig" : "\(x.fertig)") : nil, x.naechstes.map { "als Nächstes: \($0)" }].compactMap { $0 }
+            if x.fertig > 0 { erste = false }
+            return z.isEmpty ? x.name : "\(x.name) (\(z.joined(separator: " · ")))"
+        }
+        return "frei: " + teile.joined(separator: ", ")
     }
 
     public static func kopf(_ z: TeamZahlen?) -> String {

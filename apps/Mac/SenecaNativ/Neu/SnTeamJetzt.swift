@@ -12,8 +12,8 @@ struct SnTeamJetzt: View {
     @State private var mehr: Set<String> = []
     @Environment(\.blattOeffnen) private var blattOeffnen
 
-    private var z: (aktiv: [TJ.Zeile], ruhend: [String]) {
-        var e = TJ.zeilen(stand)
+    private var z: (aktiv: [TJ.Zeile], frei: [TJ.Frei], ruhend: [String]) {
+        var e = TJ.zeilen(stand, auch: fuer)
         if let i = e.aktiv.firstIndex(where: { $0.id == fuer }) { e.aktiv.insert(e.aktiv.remove(at: i), at: 0) }
         return e
     }
@@ -31,6 +31,7 @@ struct SnTeamJetzt: View {
             if let a = stand.abweichung { Text(a).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).padding(.top, 8) }
             VStack(alignment: .leading, spacing: schmal ? 20 : 34) {
                 ForEach(e.aktiv) { zeile($0, klein: schmal && $0.id != fuer) }
+                if !e.frei.isEmpty { Text(TJ.freiZeile(e.frei)).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("team-frei") }
                 if !e.ruhend.isEmpty { Text(e.ruhend.joined(separator: ", ") + (e.ruhend.count == 1 ? " ruht." : " ruhen.")).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.aus) }
             }
             .padding(.top, schmal ? 18 : 40)

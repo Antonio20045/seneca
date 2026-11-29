@@ -20,11 +20,20 @@ struct PF11TeamJetzt {
 
     func stand() -> SenecaStand { try! JSONDecoder().decode(SenecaStand.self, from: Data(Self.json.utf8)) }
 
-    @Test("Reihenfolge dich, hält, arbeitet, frei; Ruhende als Schlusszeile")
+    @Test("Reihenfolge dich, hält, arbeitet; Freie und Ruhende je eine Schlusszeile, jeder erscheint")
     func reihenfolge() {
-        let z = TeamJetzt.zeilen(stand(), zone: TimeZone(identifier: "UTC")!)
-        #expect(z.aktiv.map(\.name) == ["Produkt", "Prüfer", "Trainer"])
-        #expect(z.ruhend == ["Sundartha"])
+        let s = stand(), z = TeamJetzt.zeilen(s, zone: TimeZone(identifier: "UTC")!)
+        #expect(z.aktiv.map(\.name) == ["Produkt", "Prüfer"])
+        #expect(z.frei.map(\.name) == ["Trainer"] && z.ruhend == ["Sundartha"])
+        #expect(z.aktiv.count + z.frei.count + z.ruhend.count == s.mitarbeiter?.count)
+        #expect(TeamJetzt.zeilen(s, auch: "trainer").aktiv.map(\.name) == ["Produkt", "Prüfer", "Trainer"])
+    }
+
+    @Test("Freie als eine Zeile; „arbeitet an <Titel>“ wiederholt den Titel nicht")
+    func freiUndSchritt() {
+        #expect(TeamJetzt.freiZeile([.init(id: "a", name: "Branding", fertig: 2), .init(id: "b", name: "Prüfer", fertig: 6), .init(id: "c", name: "Seneca", fertig: 0)]) == "frei: Branding (heute 2 fertig), Prüfer (6), Seneca")
+        #expect(TeamJetzt.wiederholt("arbeitet an Bausystem: Merge-Schleife hält", titel: "Bausystem: Merge-Schleife hält"))
+        #expect(!TeamJetzt.wiederholt("Tests laufen", titel: "Bausystem: Merge-Schleife hält"))
     }
 
     @Test("Der Grund steht wörtlich da, fehlt er, steht „Grund fehlt“; jede Frage genau einmal, Fragen führen zur echten Frage")

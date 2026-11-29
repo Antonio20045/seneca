@@ -264,7 +264,7 @@ struct EntscheidenSeite: View {
     var body: some View {
         let o = TeamLogik.empfohlen(frage)
         VStack(alignment: .leading, spacing: 0) {
-            Button(action: zurueck) { Text("‹ Heute").font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.zweit).frame(height: 44) }.buttonStyle(.plain)
+            Button(action: zurueck) { Text("‹ Zurück").font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.zweit).frame(height: 44) }.buttonStyle(.plain)
             HStack(spacing: 8) {
                 Circle().fill(TafelFarbe.bernstein).frame(width: 6, height: 6)
                 Text(([("\(frage.von ?? "Seneca") fragt")] + [frage.seit.flatMap { ms in store.stand.map { "seit \(TeamLogik.seit(ms, $0))" } }, frage.projekt].compactMap { $0 })
