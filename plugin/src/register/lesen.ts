@@ -171,6 +171,10 @@ export function geltendeEintraege(db: Register, wer: string, grenze: number): Ze
     AND NOT EXISTS (SELECT 1 FROM frage g WHERE g.id = e.frage_id AND g.zustand IN ('offen')) ORDER BY e.nr DESC LIMIT ?`, wer, grenze);
 }
 
+export function offeneNachlesen(db: Register): Zeile[] {
+  return alle(db, "SELECT * FROM ereignis e WHERE art = 'nachlese' AND NOT EXISTS (SELECT 1 FROM ereignis x WHERE x.art = 'nachlese.fertig' AND x.schluessel = e.schluessel) ORDER BY nr LIMIT 5");
+}
+
 export function wasGilt(db: Register, wer: string): string {
   const zeigen = (x: string) => /^(paket|thema):/.test(x), liste = (z: Zeile[], f: (x: Zeile) => string) => z.map(f).join("\n") || "Keine.";
   const eintrag = (e: Zeile) => {

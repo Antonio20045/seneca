@@ -259,3 +259,4 @@ nachlese_zeichen 2000
 nachlese_min_zeichen 12
 nachlese_max 3
 nachlese_zeit_s 90
+nachlese_pruefen_s 5

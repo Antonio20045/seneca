@@ -18,7 +18,7 @@ import { pushSender } from "./pforte/push.ts";
 import { zustellenJob, type Poster } from "./pforte/zustellen.ts";
 import { nachWerkzeug, pruefeAufruf, unklarePruefen, unteragentEnde, unteragentMerken } from "./ausgang/ausgang.ts";
 import { anlaesseJob, statistikAnlass, type Anlass } from "./lernen/anlass.ts";
-import { nachlese, ueberUnteragent, widerspricht, type Modell } from "./lernen/nachlese.ts";
+import { nachlese, nachleseJob, ueberUnteragent, widerspricht, type Modell } from "./lernen/nachlese.ts";
 import { dateiVorschau } from "./quellen/ablage.ts";
 import { eingangJob } from "./quellen/eingang.ts";
 import { githubEingang } from "./quellen/github.ts";
@@ -33,7 +33,7 @@ import { oeffne, type Register } from "./register/schema.ts";
 import { antwortet, gespraechAnzeigeSetzen, gespraechAnzeigen, imGespraech } from "./pforte/gespraech.ts";
 import { tafelSetzen, tafelnSicht } from "./pforte/tafel.ts";
 import { buch, jahr, lauf, monat, tag, uebung, woche } from "./quellen/statistik.ts";
-import { anzeigeSetzen, befund, eintragAendern, eintragSetzen, ereignis, todoSetzen, wertSetzen, type NeueFrage, type TodoAktion } from "./register/schreiben.ts";
+import { anzeigeSetzen, eintragAendern, eintragSetzen, ereignis, todoSetzen, wertSetzen, type NeueFrage, type TodoAktion } from "./register/schreiben.ts";
 import { lebensbereich, letzteUhrzeit, naechsteUhrzeit, regelMs, regelText, regelZahl, sekundenAusMs } from "./regeln.ts";
 
 type Kontext = { sitzung: string; agent: string; modell: Modell };
@@ -183,7 +183,7 @@ export default {
       const tokens = { ein: summe((u) => (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0)), aus: summe((u) => u.output), cent: dollar === undefined ? undefined : Math.round(dollar * 100) };
       agentEnde(db, ctx.sessionKey ?? "", `${event.error ?? ""}${JSON.stringify(event.messages.at(-1) ?? "")}`, tokens);
       unteragentEnde(db, ctx.sessionKey ?? "", tokens); antwortet(db, ctx.sessionKey ?? "", false);
-      nachlese(db, ctx.sessionKey ?? "", nachrichtVon(ctx.sessionKey ?? ""), event.messages, modell).catch((f: Error) => befund(db, { art: "fehler", satz: `Nachlese ausgefallen: ${f.message}` }));
+      nachlese(db, ctx.sessionKey ?? "", nachrichtVon(ctx.sessionKey ?? ""), event.messages);
     });
     api.on("run_stopped", (event) => event.sessions.forEach((s) => { laufGestoppt(db, s.sessionKey); antwortet(db, s.sessionKey, false); }));
     api.on("subagent_spawned", (event, ctx) => unteragentMerken(db, event.childSessionKey, { an: event.agentId, modus: event.mode, lauf: event.runId, modell: event.resolvedModel ?? null }, ctx.requesterSessionKey ?? ""));
@@ -226,6 +226,7 @@ export default {
     let melde: ((r: number) => void) | undefined;
     const dienst = takt(db, [
       { job: "faellige_auftraege", ursache: "Aufträge mit fälligem Anlass wecken, nur hier", lauf: () => faelligeAuftraegeJob(db, starte) },
+      { job: "nachlese", ursache: "Gespräche mit Antonio nachlesen, nachdem der Mitarbeiter geantwortet hat, ohne den Chat zu halten", lauf: () => nachleseJob(db, modell), abstand: () => regelMs("nachlese_pruefen_s") },
       { job: "bahnen", ursache: "Hermes-Bahnen: Ende oder Halt einer Kette weckt Produkt, freie Plätze werden gefüllt", lauf: () => bahnenJob(db), abstand: () => regelMs("bahnen_pruefen_min") },
       { job: "kalender_wache", ursache: "Vorschläge verfallen still, zu spät fragt einmal", lauf: () => kalenderWacheJob(db), abstand: () => regelMs("weg_neu_min") },
       { job: "faellige_wirkungen", ursache: "Antworten wirken erst nach der Rückgängig-Frist", lauf: () => faelligeWirkungenJob(db) },

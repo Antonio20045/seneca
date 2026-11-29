@@ -55,6 +55,7 @@ export function ladePlugin(ordner = mkdtempSync(join(tmpdir(), "seneca-plugin-")
   const methoden = new Map<string, (o: { params: Record<string, unknown> }) => unknown>();
   const starts: { sessionKey: string; message: string; model: string; werkzeuge: string[] }[] = [];
   const llm = { aufrufe: [] as { model: string; messages: { content: string }[] }[], antworten: [] as string[] };
+  const unteragent = { run: async (p: { sessionKey: string; message: string; model: string; werkzeuge: string[] }) => (p.sessionKey.includes(":nachlese-") ? llm.aufrufe.push({ model: p.model, messages: [{ content: p.message }] }) : starts.push(p), { runId: `run-${starts.length}` }), waitForRun: async () => ({ status: "ok" }), getSessionMessages: async () => ({ messages: [{ role: "assistant", content: llm.antworten.shift() ?? "0" }] }), deleteSession: async () => undefined };
   const api = {
     rootDir: new URL("..", import.meta.url).pathname,
     pluginConfig: { ordner, ...mehr },
@@ -63,13 +64,13 @@ export function ladePlugin(ordner = mkdtempSync(join(tmpdir(), "seneca-plugin-")
     registerGatewayMethod: (name: string, h: (o: { params: Record<string, unknown> }) => unknown) => methoden.set(name, h),
     registerService: () => undefined,
     registerHttpRoute: () => undefined,
-    runtime: { subagent: { run: async (p: { sessionKey: string; message: string; model: string; werkzeuge: string[] }) => (p.sessionKey.includes(":nachlese-") ? llm.aufrufe.push({ model: p.model, messages: [{ content: p.message }] }) : starts.push(p), { runId: `run-${starts.length}` }), waitForRun: async () => ({ status: "ok" }), getSessionMessages: async () => ({ messages: [{ role: "assistant", content: llm.antworten.shift() ?? "0" }] }), deleteSession: async () => undefined } },
+    runtime: { subagent: unteragent },
   };
   plugin.register(api as unknown as Parameters<typeof plugin.register>[0]);
   const db = oeffne(join(ordner, "register.sqlite"));
   const starte = (p: { sessionKey: string; message: string; model: string; idempotencyKey: string; werkzeuge: string[] }) => api.runtime.subagent.run(p);
   return {
-    db, starts, starte, ordner, llm,
+    db, starts, starte, ordner, llm, unteragent,
     aufruf: (sitzung: string, toolName: string, params: Record<string, unknown>, toolCallId = `t-${Math.random()}`, agentId = "produkt") =>
       vorWerkzeug.map((h) => h({ toolName, params, toolCallId }, { sessionKey: sitzung, toolName, agentId })).find(Boolean) as { block: true; blockReason: string } | undefined,
     nachAufruf: (toolCallId: string) => haken.get("after_tool_call")?.({ toolName: "x", params: {}, toolCallId }, {}),

@@ -5,10 +5,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { faelligeAuftraegeJob } from "../src/arbeitsdienst/jobs.ts";
 import { fragen, geltendeEintraege, hole } from "../src/register/lesen.ts";
+import { nachleseJob, ueberUnteragent } from "../src/lernen/nachlese.ts";
 import { wertSetzen } from "../src/register/schreiben.ts";
 import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
-
-const warte = () => new Promise((fertig) => setTimeout(fertig, 30));
 
 test("PF13 Antonio entscheidet im Gespräch: Eintrag ohne Werkzeugaufruf, Fragen zurück, Paket hält, gilt Stunden später in neuer Sitzung", async () => {
   const ketten = mkdtempSync(join(tmpdir(), "ketten-")), zurueck = regelnMit({ bahnen_ordner: ketten });
@@ -24,7 +23,7 @@ test("PF13 Antonio entscheidet im Gespräch: Eintrag ohne Werkzeugaufruf, Fragen
     p.nachricht(sitzung, kennung, text);
     if (modellAntwort) p.llm.antworten.push(modellAntwort);
     p.haken("agent_end", { messages: [{ role: "assistant", content: "Ich habe die zwei Brücken-Pakete gestoppt." }], success: true }, { sessionKey: sitzung });
-    await warte();
+    await nachleseJob(p.db, ueberUnteragent(p.unteragent as never));
   };
   await sage(s1, "m-1240", "brauchst du was von mir?");
   assert.equal(p.llm.aufrufe.length, 0, "eine bloße Frage ruft das Modell nicht");
@@ -37,7 +36,7 @@ test("PF13 Antonio entscheidet im Gespräch: Eintrag ohne Werkzeugaufruf, Fragen
   assert.deepEqual(["6138", "6454"].map((n) => existsSync(join(ketten, `paket-${n}`, "halt-bis.txt"))), [true, true]);
   await sage(s1, "m-1241", wort);
   p.haken("agent_end", { messages: [], success: true }, { sessionKey: s1 });
-  await warte();
+  await nachleseJob(p.db, ueberUnteragent(p.unteragent as never));
   assert.equal(p.llm.aufrufe.length, 1, "derselbe Gesprächszug wird nur einmal gelesen");
   await sage(s1, "m-1242", wort, JSON.stringify({ eintraege: [{ art: "entscheidung", wortlaut: wort, kern: "Keine Brücken-Pakete." }] }));
   assert.equal(geltendeEintraege(p.db, "produkt", 5).length, 1, "dieselbe Entscheidung steht nicht zweimal da");
