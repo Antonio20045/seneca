@@ -63,7 +63,7 @@ export function ladePlugin(ordner = mkdtempSync(join(tmpdir(), "seneca-plugin-")
     registerGatewayMethod: (name: string, h: (o: { params: Record<string, unknown> }) => unknown) => methoden.set(name, h),
     registerService: () => undefined,
     registerHttpRoute: () => undefined,
-    runtime: { llm: { complete: async (p: { model: string; messages: { content: string }[] }) => (llm.aufrufe.push(p), { text: llm.antworten.shift() ?? "0" }) }, subagent: { run: async (p: { sessionKey: string; message: string; model: string; werkzeuge: string[] }) => (starts.push(p), { runId: `run-${starts.length}` }) } },
+    runtime: { subagent: { run: async (p: { sessionKey: string; message: string; model: string; werkzeuge: string[] }) => (p.sessionKey.includes(":nachlese-") ? llm.aufrufe.push({ model: p.model, messages: [{ content: p.message }] }) : starts.push(p), { runId: `run-${starts.length}` }), waitForRun: async () => ({ status: "ok" }), getSessionMessages: async () => ({ messages: [{ role: "assistant", content: llm.antworten.shift() ?? "0" }] }), deleteSession: async () => undefined } },
   };
   plugin.register(api as unknown as Parameters<typeof plugin.register>[0]);
   const db = oeffne(join(ordner, "register.sqlite"));

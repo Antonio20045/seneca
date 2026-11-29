@@ -18,7 +18,7 @@ import { pushSender } from "./pforte/push.ts";
 import { zustellenJob, type Poster } from "./pforte/zustellen.ts";
 import { nachWerkzeug, pruefeAufruf, unklarePruefen, unteragentEnde, unteragentMerken } from "./ausgang/ausgang.ts";
 import { anlaesseJob, statistikAnlass, type Anlass } from "./lernen/anlass.ts";
-import { nachlese, widerspricht, type Modell } from "./lernen/nachlese.ts";
+import { nachlese, ueberUnteragent, widerspricht, type Modell } from "./lernen/nachlese.ts";
 import { dateiVorschau } from "./quellen/ablage.ts";
 import { eingangJob } from "./quellen/eingang.ts";
 import { githubEingang } from "./quellen/github.ts";
@@ -146,7 +146,7 @@ export default {
     const kalender = geheim(api, "kalender");
     const senden = pushSender(geheim(api, "push"));
     const befehl: Befehl = (argv, ms) => api.runtime.system.runCommandWithTimeout(argv, ms).then((r) => ({ code: r.code, stderr: r.stderr }));
-    const modell: Modell = async (system, prompt) => (await api.runtime.llm.complete({ messages: [{ role: "user", content: prompt }], systemPrompt: system, model: regelText("modell_haiku"), purpose: "seneca.nachlese", maxTokens: regelZahl("nachlese_zeichen"), temperature: 0, execution: { mode: "isolated-agent-runtime", timeoutMs: regelMs("nachlese_zeit_s") } })).text;
+    const modell = ueberUnteragent(api.runtime.subagent);
     const alle: typeof WERKZEUGE = [...WERKZEUGE, ["seneca_kalender", "Kalender lesen (aktion lesen: alle Termine von start bis ende, beides in Millisekunden; ohne ende nur der Tag von start); Seneca: anlegen, verschieben, loeschen. start und ende in Millisekunden. Mit Teilnehmern fragt der Ausgang.",
       Type.Object({ aktion: S, uid: O(S), titel: O(S), start: O(Z), ende: O(Z), ort: O(S), teilnehmer: O(Type.Array(S)), trotzdem: O(Type.Boolean()) }),
       (db, k, p) => kalenderWerkzeug(db, kalender, k.agent, p as Parameters<typeof kalenderWerkzeug>[3], k.sitzung)],
