@@ -95,7 +95,6 @@ struct SnTafelnInhalt: View {
     }
 }
 
-#if DEBUG
 @MainActor
 enum SnTafelnProbe {
     static func sicht(_ env: [String: String]) -> TafelSicht? {
@@ -146,4 +145,3 @@ enum SnTafelnProbe {
         try? (p.joined(separator: "\n") + "\n").write(toFile: "\(ordner)/ablauf.txt", atomically: true, encoding: .utf8)
     }
 }
-#endif
