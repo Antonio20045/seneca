@@ -46,7 +46,7 @@ struct SnAuftragsZeile: View {
     var body: some View {
         Button { oeffne(b.id) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                SnZeichen(art: SnBlattLogik.art(b))
+                TafelZeichen(art: SnBlattLogik.art(b))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(klar: b.titel).font(Schrift.grotesk(15)).lineHeight(.exact(points: 21)).foregroundStyle(b.zustand == "erledigt" ? TafelFarbe.leise : TafelFarbe.text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     Text(SnBlattLogik.unter(b, jetzt)).font(Schrift.grotesk(13)).foregroundStyle(SnBlattLogik.art(b) == .dich ? TafelFarbe.bernstein : TafelFarbe.leise).lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -74,7 +74,7 @@ struct SnBlattInhalt: View {
         let art = SnBlattLogik.art(b)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
-                SnZeichen(art: art)
+                TafelZeichen(art: art)
                 Text(SnBlattLogik.wort(b)).font(Schrift.grotesk(15)).foregroundStyle(art == .dich ? TafelFarbe.bernstein : TafelFarbe.zweit)
                 Text("  seit \(zeit(SnBlattLogik.seit(b)))").font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.leise).opacity(art == .fertig ? 0 : 1)
                 Spacer()

@@ -63,7 +63,7 @@ struct SnProjektDetail: View {
         return VStack(alignment: .leading, spacing: 0) {
             Button { if umgeschaltet.contains(i) { umgeschaltet.remove(i) } else { umgeschaltet.insert(i) } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    SnZeichen(art: ph.zustand == "fertig" ? .fertig : ph.zustand == "jetzt" ? .laeuft : .naechstes)
+                    TafelZeichen(art: ph.zustand == "fertig" ? .fertig : ph.zustand == "jetzt" ? .laeuft : .naechstes)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(klar: ph.name).font(Schrift.grotesk(20, i == aktuell ? .medium : .regular)).foregroundStyle(ph.zustand == "offen" ? TafelFarbe.zweit : .white)
                         if let z = ph.ziel { Text(klar: z).font(Schrift.grotesk(14)).hoehe(20).foregroundStyle(TafelFarbe.leise).fixedSize(horizontal: false, vertical: true) }

@@ -65,6 +65,11 @@ enum HeuteBild {
                                              zeitraum: StatZeitraum(rawValue: env["SENECA_STAT_ZEITRAUM"] ?? "") ?? .woche)
                         }
                         SnGeruestBild(stand: s, aktiv: .statistik, dock: false)
+                    case "tafeln":
+                        SnTafelnInhalt(sicht: SnTafelnProbe.sicht(env), verbunden: env["SENECA_TAFEL_GETRENNT"] == nil, getrenntSeit: env["SENECA_TAFEL_GETRENNT"].flatMap(Double.init).map { Date(timeIntervalSince1970: $0) }, angesehen: { _ in }) {
+                            if let d = HeuteTafelLogik.beispielStatistik(env["SENECA_STATISTIK"]) { SnStatistikTafel(daten: d, stand: Date().timeIntervalSince1970 * 1000) }
+                        }
+                        SnGeruestBild(stand: s, aktiv: .statistik, dock: false)
                     case "buendel":
                         SnBuendelTafel(stand: s, handle: { _, _, _ in }, pause: {})
                     case "team":
@@ -118,6 +123,7 @@ enum HeuteBild {
             let host = NSHostingView(rootView: seite)
             fenster.contentView = host
             for _ in 0..<50 { try? await Task.sleep(for: .milliseconds(50)); host.layoutSubtreeIfNeeded(); CATransaction.flush() }
+            if let ablauf = env["SENECA_TAFEL_ABLAUF"] { await SnTafelnProbe.ablauf(host, ablauf) }
             if let ablauf = env["SENECA_STAT_ABLAUF"] { await SnStatistikProbe.ablauf(host, ablauf) }
             if let ablauf = env["SENECA_HEUTE_ABLAUF"] { await SnBedienProbe.heute(host, ablauf) }
             if let ablauf = env["SENECA_KACHEL_ABLAUF"] { await SnBedienProbe.kachel(host, ablauf) }

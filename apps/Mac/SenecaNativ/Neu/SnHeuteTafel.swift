@@ -104,7 +104,7 @@ struct SnHeuteTafel: View {
                 Button(action: zumStand) {
                     HStack(spacing: 22) {
                         ForEach(Array(teile.enumerated().filter { zahl[$0.offset] > 0 }), id: \.offset) { _, t in
-                            HStack(spacing: 0) { SnZeichen(art: t.0); Text(t.1).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.text) }
+                            HStack(spacing: 0) { TafelZeichen(art: t.0); Text(t.1).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.text) }
                         }
                         Text("→").font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.zweit)
                     }
@@ -141,7 +141,7 @@ struct SnHeuteTafel: View {
 
     private func leseInhalt(_ art: SnStandZeile.Art, _ titel: String, _ unter: String?) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            SnZeichen(art: art).padding(.top, 6)
+            TafelZeichen(art: art).padding(.top, 6)
             VStack(alignment: .leading, spacing: 3) {
                 Text(klar: titel).font(Schrift.grotesk(17)).hoehe(23).foregroundStyle(TafelFarbe.text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 if let unter, !unter.isEmpty { Text(unter).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).lineLimit(1) }
@@ -189,7 +189,7 @@ struct SnHeuteTafel: View {
                 HStack(alignment: .center, spacing: 14) {
                     Button { zumEntscheiden(f.id) } label: {
                         HStack(alignment: .center, spacing: 14) {
-                            SnZeichen(art: .dich)
+                            TafelZeichen(art: .dich)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(klar: f.text).font(Schrift.grotesk(17)).hoehe(23).foregroundStyle(.white).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                                 Text("\(f.von ?? "Seneca") · \(herkunft(f))").font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).lineLimit(1)

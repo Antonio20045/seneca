@@ -6,7 +6,7 @@ private extension View {
 }
 
 struct SnStandZeile: Identifiable, Equatable {
-    enum Art { case dich, haelt, laeuft, naechstes, fertig }
+    typealias Art = TafelZeichenArt
     var id: String
     var art: Art
     var wer: String
@@ -99,31 +99,6 @@ enum SnStandLogik {
     }
 }
 
-struct SnPuls: View {
-    @State private var an = false
-    var body: some View {
-        Circle().fill(TafelFarbe.text).frame(width: 9, height: 9).opacity(an ? 1 : 0.3)
-            .animation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true), value: an)
-            .onAppear { an = true }
-    }
-}
-
-struct SnZeichen: View {
-    var art: SnStandZeile.Art
-    var body: some View {
-        Group {
-            switch art {
-            case .dich: Circle().fill(TafelFarbe.bernstein).frame(width: 11, height: 11)
-            case .haelt: HStack(spacing: 2.5) { Capsule().frame(width: 2.5, height: 11); Capsule().frame(width: 2.5, height: 11) }.foregroundStyle(TafelFarbe.text)
-            case .laeuft: SnPuls()
-            case .naechstes: Circle().strokeBorder(TafelFarbe.leise, lineWidth: 1.5).frame(width: 9, height: 9)
-            case .fertig: Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(TafelFarbe.leise)
-            }
-        }
-        .frame(width: 28, alignment: .leading)
-    }
-}
-
 struct SnStandTafel: View {
     var stand: SenecaStand
     var zurueckName = "Heute"
@@ -168,7 +143,7 @@ struct SnStandTafel: View {
         if let f = z.first(where: { $0.art == .dich }) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    SnZeichen(art: .dich)
+                    TafelZeichen(art: .dich)
                     Text(klar: f.titel).font(Schrift.serif(40)).hoehe(48).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 0) {
@@ -192,7 +167,7 @@ struct SnStandTafel: View {
         return VStack(alignment: .leading, spacing: 0) {
             Button { if let b = z.blatt { blattOeffnen(b) } else { withAnimation(Kurve.sn(0.2)) { offen = auf ? nil : z.id } } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    SnZeichen(art: z.art)
+                    TafelZeichen(art: z.art)
                     if !leise { Text(z.wer).font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.zweit).frame(width: 112, alignment: .leading) }
                     VStack(alignment: .leading, spacing: 2) {
                         (Text(klar: z.titel).font(Schrift.grotesk(gross ? 20 : 15)).foregroundColor(z.art == .naechstes || z.art == .fertig ? TafelFarbe.leise : (gross || auf ? .white : TafelFarbe.text))

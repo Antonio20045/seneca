@@ -132,7 +132,7 @@ struct RahmenView: View {
             SnProjekteEcht(modell: modell, store: modell.store)
         case .kalender: SnKalenderEcht(modell: modell, store: modell.store)
         case .entscheidungen: SnEntscheidenEcht(modell: modell, store: modell.store)
-        case .statistik: SnStatistikEcht(store: modell.store)
+        case .statistik: SnTafelnSeite(store: modell.store)
         case .stand: SnStandEcht(modell: modell, store: modell.store)
         } }
         .environment(\.mehrZu) { modell.zeigeMehr($0) }

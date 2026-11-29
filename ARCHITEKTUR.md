@@ -164,3 +164,5 @@ Zifferblatt und App teilen keinen Speicher. Die App meldet die Seneca-Zeile als 
 ```
 
 `baustein` je `art`: `liste` `{ zeilen: [{ id, titel, wer, projekt, zeichen, seit }], mehr }`, `vergleich` `{ gruppe, balken: [{ name, wert }] }`, `verlauf` `{ form: "menge", punkte: [["2026-11-29", 3]] }` (Mengen je Tag als Balken, die App wählt die Form), `fortschritt` wie oben. `zeichen` ist `dich`, `haelt`, `laeuft`, `naechstes` oder `fertig` (die Zustandszeichen der Stand-Übersicht).
+
+Zeichner: `apps/SenecaKern/.../Pocket/TafelLogik.swift` (Modelle, ein defekter Eintrag oder unbekannter Baustein fällt still weg, Alterssatz „Zahlen von 10:40, Abgleich hängt“ ab `tafel_alt_min`, ohne Verbindung „Keine Verbindung seit 14:20“) und `TafelZeichner.swift` (Kopf, bis zu 3 Zahlen, ein Baustein; die Schrift kommt von der App). Mac: Seite Statistik wird `SnTafelnSeite` (Titelzeile, Pfeiltasten, erste Seite die bisherige Statistik); Aktualisierung über die Änderungsmeldung wie bei den übrigen Ansichten.
