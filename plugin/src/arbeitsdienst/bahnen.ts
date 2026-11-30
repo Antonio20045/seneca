@@ -41,7 +41,7 @@ export function bahnen(ordner: string, jetzt: number, macOrdner: string, mac: st
 }
 
 const OFFEN = ["geparkt", "bereit", "laeuft", "wartet"];
-const WORTLAUT = "Führe die Hermes-Bahnen: Liest du hier eine hängende oder beendete Kette, lies ihren Halt-Grund (~/bin/paket-start zeigt den Stand, Log in ketten/paket-<Nr>). Behebbares behebst du selbst: Plan im Issue nachschärfen oder das Paket neu schneiden, dann ~/bin/paket-start <Nr> neu starten. Alte Halts aus der Workboard-Zeit (Aufgabenkarte nicht bestätigt) setzt du einfach neu auf. Ist ein Paket erledigt oder steckt sein Inhalt schon in einem anderen PR, legst du die Bahn mit ~/bin/paket-start --ablegen <Nr> <Grund> ab. Danach startest du das nächste freie Paket, bis die Plätze voll sind. Nur was Antonio entscheiden muss (Geld, Live, Zugang, Richtung), fragst du ihn kurz und in Alltagssprache.";
+const WORTLAUT = "Führe die Hermes-Bahnen: Liest du hier eine hängende oder beendete Kette, lies ihren Halt-Grund (~/bin/paket-start zeigt den Stand, Log in ~/.openclaw/seneca/ketten/paket-<Nr>). Behebbares behebst du selbst: Plan im Issue nachschärfen oder das Paket neu schneiden, dann ~/bin/paket-start <Nr> neu starten. Alte Halts aus der Workboard-Zeit (Aufgabenkarte nicht bestätigt) setzt du einfach neu auf. Ist ein Paket erledigt oder steckt sein Inhalt schon in einem anderen PR, legst du die Bahn mit ~/bin/paket-start --ablegen <Nr> <Grund> ab. Danach startest du das nächste freie Paket, bis die Plätze voll sind. Nur was Antonio entscheiden muss (Geld, Live, Zugang, Richtung), fragst du ihn kurz und in Alltagssprache. Ist nichts zu entscheiden, schreib mit ergebnis weiter fort und rechne keine Uhrzeit aus: Seneca weckt dich erst bei der nächsten Änderung an den Bahnen.";
 
 function wecke(db: Register, wer: string, text: string, jetzt: number): boolean {
   const a = auftraege(db, OFFEN).find((x) => x.verantwortlich === wer && x.arbeitsart === "bahnen");
@@ -69,11 +69,11 @@ export function bahnenJob(db: Register, ordner = regelText("bahnen_ordner"), mac
   if (fehlt.length) alle = bahnen(ordner, jetzt, macOrdner, mac);
   const { frei, satz, zaehl } = plaetze(alle, !!mac), sicht = JSON.stringify({ mac: !!mac, plaetze: satz, zaehl, bahnen: alle.map(({ schluessel, ...b }) => b) });
   if (sicht !== wert(db, "bahnen:stand")?.wert) wertSetzen(db, "bahnen:stand", sicht, "arbeitsdienst");
-  const laeuft = alle.filter((b) => b.zustand === "laeuft"), offen = alle.filter((b) => b.zustand === "halt" || b.zustand === "vergessen");
+  const verdacht: string[] = JSON.parse(wert(db, "bahnen:verdacht")?.wert ?? "[]"), stockt = alle.filter((b) => b.zustand === "halt" && b.phase !== "halt").map((b) => b.schluessel), kurz = (b: Bahn) => stockt.includes(b.schluessel) && !verdacht.includes(b.schluessel);
+  if (JSON.stringify(stockt) !== JSON.stringify(verdacht)) wertSetzen(db, "bahnen:verdacht", JSON.stringify(stockt), "arbeitsdienst");
+  const laeuft = alle.filter((b) => b.zustand === "laeuft" || kurz(b)), offen = alle.filter((b) => (b.zustand === "halt" || b.zustand === "vergessen") && !kurz(b)), jetztLaeuft = laeuft.map((b) => b.issue);
   const frueher: string[] = JSON.parse(wert(db, "bahnen:laufend")?.wert ?? "[]"), gemeldet: string[] = JSON.parse(wert(db, "bahnen:gemeldet")?.wert ?? "[]");
-  const jetztLaeuft = laeuft.map((b) => b.issue);
-  const geendet = alle.filter((b) => frueher.includes(b.issue) && b.zustand !== "laeuft");
-  const neu = offen.filter((b) => !gemeldet.includes(b.schluessel));
+  const geendet = alle.filter((b) => frueher.includes(b.issue) && b.zustand !== "laeuft" && b.zustand !== "wartet" && !kurz(b)), neu = offen.filter((b) => !gemeldet.includes(b.schluessel));
   const nachfassen = frei > 0 && offen.length > 0 && jetzt - Number(wert(db, "bahnen:geweckt")?.wert ?? 0) >= regelMs("bahnen_nachfassen_min");
   if (!geendet.length && !neu.length && !nachfassen) return void (JSON.stringify(jetztLaeuft) === JSON.stringify(frueher) || wertSetzen(db, "bahnen:laufend", JSON.stringify(jetztLaeuft), "arbeitsdienst"));
   const text = [`Hermes-Bahnen: ${satz}${laeuft.length ? ` (${laeuft.map((b) => `#${b.issue} ${b.grund}`).join(", ")})` : ""}, ${frei} frei.`,
