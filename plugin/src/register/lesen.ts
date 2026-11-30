@@ -127,6 +127,11 @@ export function kostenSeit(db: Register, seit: number, f: { mitarbeiter?: string
   return Number(z?.k);
 }
 
+export function kostenJeErledigtem(db: Register): { geaendert: number; kosten_cent: number }[] {
+  return alle(db, `SELECT a.geaendert AS geaendert, COALESCE(SUM(l.kosten_cent), 0) AS kosten_cent FROM auftrag a LEFT JOIN lauf l ON l.auftrag_id = a.id
+    WHERE a.zustand = 'erledigt' GROUP BY a.id ORDER BY a.geaendert`).map((z) => ({ geaendert: Number(z.geaendert), kosten_cent: Number(z.kosten_cent) }));
+}
+
 export function tokensJeAbo(db: Register, seit: number): Map<string, number> {
   const zeilen = alle(db, "SELECT abo, SUM(tokens_ein + tokens_aus) AS t FROM lauf WHERE gestartet >= ? AND abo IS NOT NULL GROUP BY abo", seit);
   return new Map(zeilen.map((z) => [String(z.abo), Number(z.t)]));
