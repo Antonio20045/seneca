@@ -71,5 +71,5 @@ test("PF09 Sperre: jede Alltagsaufgabe hat genau einen Weg; ein weiterer Weg und
   assert.deepEqual([new Set(wege.map((w) => w[0])).size, new Set(wege.map((w) => w[1])).size, wege.filter((w) => w[2] === "ausgang").every((w) => regelText("aussen_werkzeuge").includes(w[1]))], [wege.length, wege.length, true]);
   assert.deepEqual(p.namen().filter((n) => n.startsWith("seneca_")).sort(), eigene.sort());
   const zu = (werkzeug: string, params = {}) => p.aufruf(S, werkzeug, params)?.block;
-  assert.deepEqual([zu("seneca_zweiter_weg"), zu("write", { path: "/h/.openclaw/seneca/register.sqlite" }), zu("exec", { command: "python3 -c 'x' /h/.openclaw/seneca/register.sqlite" }), zu("mcp__openclaw__seneca_todo")], [true, true, true, undefined]);
+  assert.deepEqual([zu("seneca_zweiter_weg"), zu("write", { path: "/h/.openclaw/seneca/register.sqlite" }), zu("exec", { command: "python3 -c 'x' /h/.openclaw/seneca/register.sqlite" }), zu("mcp__openclaw__seneca_todo"), zu("mcp__fremd__seneca_todo"), zu("seneca_zweiter_seneca_todo")], [true, true, true, undefined, true, true]);
 });
