@@ -8,6 +8,8 @@ final class SnProbeQuelle: SeiteQuelle {
     var offline = false
     var haengt = false
     var getan: [String] = []
+    var echt: String?
+    var gesehen: [String] = []
     let modell: AppModell
     var auftraege: [[String: Any]] = [
         ["id": "a1", "titel": "Register umbauen", "wer": "Engineering", "zustand": "fertig", "fortschritt": 100],
@@ -21,6 +23,12 @@ final class SnProbeQuelle: SeiteQuelle {
 
     func lese(weg: String, filter: [String: Any], seite: String?) async throws -> [String: Any] {
         if offline { throw SenecaError.offline }
+        if let echt {
+            gesehen.append("\(weg):\(seite ?? "ohne")")
+            let datei = "\(echt)/\(weg)" + ((filter["name"] as? String).map { "-" + $0 } ?? "") + ".json"
+            guard let d = FileManager.default.contents(atPath: datei), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { throw SenecaError.message("Keine Probe-Daten für \(weg)") }
+            return o
+        }
         let jetzt = Date().timeIntervalSince1970 * 1000
         switch weg {
         case "auftraege": return ["daten": ["auftraege": auftraege], "frisch": jetzt, "alt_s": 0]
@@ -79,6 +87,42 @@ enum SnSeitenProbe {
         func text(_ js: String) async -> String { (await m.host?.auswerten(js)).map { String(describing: $0) } ?? "–" }
         func bis(_ s: Double, _ b: () async -> Bool) async -> Bool { for _ in 0..<Int(s * 10) { if await b() { return true }; await warte(100) }; return false }
         let jetzt = Date().timeIntervalSince1970 * 1000
+        if let echt = env["SENECA_SEITEN_ECHT"] {
+            let id = env["SENECA_SEITE_ID"] ?? "echt"
+            q.echt = echt
+            let info = SeiteInfo(id: id, titel: "Hermes-Umbau", besitzer: "produkt", von: "Produkt", frage: "Wie weit ist der Hermes-Umbau und was hält gerade?", geaendert: jetzt - 1_800_000, fassung: "e1", html: try? String(contentsOfFile: echt + "/seite.html", encoding: .utf8), neu: true)
+            m.probeQuelle = q
+            m.setze([info])
+            m.gewaehlt = id; m.ansehen(id, store: modell.store)
+            f.setContentSize(NSSize(width: 1440, height: 2300))
+            notiere("Seite offen, bereit: \(await bis(10) { m.host?.zustand == .bereit })")
+            await warte(1200)
+            let satz = await text("document.getElementById('satz').innerText")
+            notiere("Satz: \(satz)")
+            notiere("Etappen: \(await text("document.querySelectorAll('#etappen li').length")), wartet auf dich: \(await text("document.querySelectorAll('#dich details').length")), hält sonst: \(await text("document.querySelectorAll('#haelt details').length")), Zeilen: \(await text("document.querySelectorAll('#liste tbody tr').length"))")
+            await bild("hermes-echt")
+            _ = await m.host?.auswerten("document.querySelector('#dich details').open = true; document.querySelector('#haelt details').open = true")
+            await warte(500)
+            await bild("hermes-echt-aufgeklappt")
+            _ = await m.host?.auswerten("document.querySelector('#schalter button:nth-child(2)').click()")
+            await warte(500)
+            notiere("Filter Hält: \(await text("document.querySelectorAll('#liste tbody tr').length")) Zeilen, gemerkt: \(await text("JSON.stringify(seneca.gemerkt)"))")
+            await bild("hermes-echt-filter-haelt")
+            _ = await m.host?.auswerten("document.querySelector('#schalter button:nth-child(1)').click()")
+            let spaeter = echt + "/spaeter"
+            if FileManager.default.fileExists(atPath: spaeter) {
+                q.echt = spaeter
+                let t0 = Date()
+                m.stoss += 1
+                let vorher = await text("document.getElementById('haelt').innerText + document.getElementById('liste').innerText")
+                let live = await bis(8) { await text("document.getElementById('haelt').innerText + document.getElementById('liste').innerText") != vorher }
+                notiere("Zustandswechsel (echte Daten von später) ohne Zutun sichtbar: \(live) nach \(String(format: "%.1f", Date().timeIntervalSince(t0))) s, hält sonst: \(await text("document.querySelectorAll('#haelt details').length")), Alter im Kopf: \(m.host?.alter.map { $0.weg } ?? [])")
+                await warte(600)
+                await bild("hermes-echt-spaeter")
+            }
+            notiere("Lesen mit Seiten-Id: \(Set(q.gesehen).sorted())")
+            exit(0)
+        }
         let hermes = SeiteInfo(id: "hermes", titel: "Hermes-Umbau", besitzer: "produkt", von: "Produkt", frage: "Wie weit ist der Hermes-Umbau, und was hält?", geaendert: jetzt - 600_000, fassung: "h1", html: html("Beispiel-Seite-Hermes"), neu: true)
         let training = SeiteInfo(id: "training", titel: "Training", besitzer: "trainer", von: "Trainer", bereich: "wachstum", frage: "Wie läuft die Woche?", geaendert: jetzt - 90_000_000, fassung: "t1", html: html("Beispiel-Seite-Training"))
         m.probeQuelle = q

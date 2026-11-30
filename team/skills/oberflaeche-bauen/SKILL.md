@@ -21,6 +21,7 @@ Eine Seite ist dein eigenes kleines HTML-Dokument in Antonios App (Mac „Übers
    - **Eine klare Frage je Abschnitt**, Überschrift als Frage oder Aussage („Wie weit?“, „Was hält?“). Die Hauptsache steht oben, am besten als ein Satz mit der Zahl darin.
    - **Alltagssprache**: so, wie du Antonio im Chat antwortest. Keine Kennungen, keine Zustandswörter wie `wartet_auf_abnahme`; übersetze sie („wartet auf deine Abnahme“).
    - Wenig Mittel, viel Aussage: ein Diagramm nur, wenn es mehr sagt als ein Satz; keine zweite Grafik „zur Sicherheit“. Ein Umschalter oder Filter, wenn Antonio sonst blättern müsste.
+   - Zustand zählt, nicht ein Rest-Text: „hält“ heißt Zustand `wartet`, `wartet_auf_abnahme` oder `geparkt`, auch wenn an einem laufenden Teil noch ein alter Wartetext hängt. Eine Frage steht einmal, die Knöpfe direkt darunter.
    - Leere Antworten abfangen („Gerade hält nichts.“), Fehler als ein Satz. Das Alter der Daten zeigt die App im Kopf, das musst du nicht bauen.
    - Kein `fetch`, keine Adressen, kein `iframe`, keine Dateien (nur `data:image`), kein `form`.
    - Antworten sind kurz im Code: lieber 80 Zeilen als 400.
@@ -60,7 +61,7 @@ function zeichne() {
   const a = projekt.auftraege, fertig = a.filter((x) => x.zustand === "erledigt").length;
   sn.zeige("#satz", `${fertig} von ${a.length} Teilen sind fertig. ${projekt.satz || ""}`);
   sn.zeige("#etappen", diagramm.etappen(projekt.phasen.map((p) => ({ name: p.name, status: stufe[p.zustand], grund: p.ziel }))));
-  const haelt = a.filter((x) => x.wartet && x.zustand !== "erledigt");
+  const haelt = a.filter((x) => ["wartet", "wartet_auf_abnahme", "geparkt"].includes(x.zustand));
   sn.zeige("#haelt", haelt.length ? haelt.map((x) => h("details", {}, h("summary", {}, x.titel, h("small", {}, x.wer)), h("p", {}, x.wartet),
     fragen.filter((f) => f.auftrag_id === x.id).map((f) => h("div", { klasse: "reihe" }, f.text, f.optionen.map((o) => h("button", { klasse: "knopf", aufClick: () => seneca.tun("frage.antwort", f.frage_id, o.wert) }, o.text)))))) : h("p", { klasse: "leer" }, "Gerade hält nichts."));
   const sicht = a.filter((x) => nur === "alle" || (gruppe[x.zustand] || "haelt") === nur);
