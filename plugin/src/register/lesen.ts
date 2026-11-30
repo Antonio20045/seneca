@@ -73,6 +73,18 @@ export function laeufe(db: Register, auftragId: string): Zeile[] {
   return alle(db, "SELECT * FROM lauf WHERE auftrag_id = ? ORDER BY gestartet", auftragId);
 }
 
+export type Uebergabe = { id: string; an: string; titel: string; zustand: string; seit: number; aufgenommen: boolean; bewegt: number; haengt: boolean; nachgefasst: number };
+
+export function uebergaben(db: Register, eltern: Zeile, jetzt: number): Uebergabe[] {
+  return kinder(db, String(eltern.id)).filter((k) => k.verantwortlich !== eltern.verantwortlich && ["bereit", "laeuft", "wartet", "geparkt"].includes(String(k.zustand))).map((k) => {
+    const l = laeufe(db, String(k.id)), nach = alle(db, "SELECT zeit FROM ereignis WHERE art = 'befund' AND auftrag_id = ? AND json_extract(daten, '$.art') = 'nachgefasst'", String(k.id)), nachgefasst = nach.length;
+    const bewegt = l.length ? Math.max(Number(k.geaendert), ...l.map((x) => Number(x.letzter_schritt_um ?? x.gestartet))) : Math.max(Number(k.erstellt), ...nach.map((x) => Number(x.zeit)));
+    const still = jetzt - Math.max(bewegt, Number(eltern.geaendert));
+    return { id: String(k.id), an: String(k.verantwortlich), titel: String(k.titel), zustand: String(k.zustand), seit: Number(k.erstellt), aufgenommen: l.length > 0, bewegt, nachgefasst,
+      haengt: k.zustand === "geparkt" || (k.zustand !== "laeuft" && still >= regelMs("halt_wiedervorlage_min")) };
+  }).sort((x, y) => Number(y.haengt) - Number(x.haengt) || x.seit - y.seit);
+}
+
 export function laufZurSitzung(db: Register, sitzung: string): Zeile | undefined {
   return alle(db, "SELECT * FROM lauf WHERE sitzung = ? ORDER BY gestartet DESC", sitzung)[0];
 }

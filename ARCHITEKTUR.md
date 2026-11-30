@@ -53,6 +53,7 @@ To-do: offen · erledigt · geloescht. Die erlaubten Übergänge, Pflichtfelder 
 |---|---|---|
 | 1 | Auftrag anlegen (Wortlaut unverändert, Ziel, Abnahme) | `register/schreiben.ts` · `auftragAnlegen`, über Werkzeug `seneca_auftrag` |
 | 2 | Unterauftrag mit Elternverweis | `register/schreiben.ts` · `auftragAnlegen`, Feld `eltern_id` |
+| 2a | Übergabe an einen Kollegen: jeder Mitarbeiter gibt Arbeit direkt als Unterauftrag seines Auftrags an jeden wachen Kollegen (keine Mandatsliste, Seneca ist kein Pflicht-Bote). Aufnahme, Anhalten, Verwerfen und Fertig wecken den wartenden Übergebenden; Stille (nicht aufgenommen oder ohne Fortschritt seit `halt_wiedervorlage_min`) wird Wiedervorlage mit Nachfassen beim Kollegen, dann Seneca, dann Antonio (bei Antonios Auftrag sofort auch an ihn); Warten auf einen Kollegen ohne Übergabe geht zurück an den Mitarbeiter; Team jetzt zeigt „Wartet auf Produkt: …, seit 3 Tagen nicht aufgenommen“ | `register/lesen.ts` · `uebergaben`, `register/schreiben.ts` · Wirkung `uebergabe_wecken`, `pforte/jetzt.ts` · `haelt`, `abgleichJob`, `arbeitsdienst/rundgang.ts` · `nachfassen`, `arbeitsdienst/lauf.ts` · `werkzeugAuftrag`, `kontext` |
 | 3 | Zustand ändern (Auftrag, Lauf, Frage, To-do) | `register/schreiben.ts` · `uebergang()`, Daten in `register/uebergaenge.ts` |
 | 4 | „wartet“ nur mit Folge und Nachfasszeit | `register/uebergaenge.ts` (Pflichtfelder) |
 | 5 | Handlung idempotent | `register/schreiben.ts` · `handlung()` |
