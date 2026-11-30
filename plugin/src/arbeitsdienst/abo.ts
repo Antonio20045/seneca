@@ -1,8 +1,7 @@
 import { tokensJeAbo, wert } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { wertSetzen } from "../register/schreiben.ts";
-import { regelListe, regelZahl } from "../regeln.ts";
-import { wochenbeginn } from "./kosten.ts";
+import { regelListe, regelZahl, wochenbeginn } from "../regeln.ts";
 
 const LIMIT = /limit\b.{0,40}?resets (?:([A-Z][a-z]{2} \d{1,2}), )?(\d{1,2})(?::(\d\d))?\s*(am|pm)/i;
 const pause = (db: Register, abo: string) => wert(db, `abo_pause:${abo}`)?.gueltig_bis ?? 0;

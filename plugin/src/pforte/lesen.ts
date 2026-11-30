@@ -1,7 +1,6 @@
-import { eintraegeSeit, fragen, fragesteller, hole, kostenJeErledigtem, wert } from "../register/lesen.ts";
+import { auftraege, eintraegeSeit, fragen, fragesteller, hole, kostenSeit, wert } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { wochenbeginn } from "../arbeitsdienst/kosten.ts";
-import { regelListe, regelMs, regelZahl, sekundenAusMs } from "../regeln.ts";
+import { regelListe, regelMs, regelZahl, sekundenAusMs, wochenbeginn } from "../regeln.ts";
 import { anzeigeName, mandat } from "../team.ts";
 import { teamJetzt } from "./jetzt.ts";
 import { blaetter, projekte } from "./projekte.ts";
@@ -42,7 +41,7 @@ const WEGE: Record<string, Weg> = {
   kosten: (db, f) => {
     nur(f, [], "kosten");
     const je = new Map<number, number[]>();
-    for (const z of kostenJeErledigtem(db)) je.set(wochenbeginn(z.geaendert), [...(je.get(wochenbeginn(z.geaendert)) ?? []), z.kosten_cent]);
+    for (const a of auftraege(db, ["erledigt"]).sort((x, y) => Number(x.geaendert) - Number(y.geaendert))) je.set(wochenbeginn(Number(a.geaendert)), [...(je.get(wochenbeginn(Number(a.geaendert))) ?? []), kostenSeit(db, 0, { auftrag_id: String(a.id) })]);
     const wochen = [...je].sort((a, b) => a[0] - b[0]).map(([beginn, k]) => ({ beginn, auftraege: k.length, kosten_cent: k.reduce((s, x) => s + x, 0), je_auftrag_cent: Math.round(k.reduce((s, x) => s + x, 0) / k.length) }));
     const ausgang = wochen.find((w) => w.je_auftrag_cent > 0)?.je_auftrag_cent ?? null;
     return { daten: { wochen, ausgang_cent: ausgang, ziel_cent: ausgang === null ? null : Math.round((ausgang * regelZahl("verbrauch_ziel_prozent")) / 100) } };
