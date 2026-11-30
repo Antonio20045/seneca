@@ -24,9 +24,13 @@ function trifft(eintrag: string, a: Aufruf): boolean {
   return trenner < 0 || new RegExp(gross ? muster.slice(4) : muster, gross ? "i" : "").test(ziel);
 }
 
-function gesperrt(a: Aufruf): boolean {
-  return regelListe("aussen_gesperrt").some((e) => trifft(e, a)) || (/(^|__)seneca_/.test(a.werkzeug) && !regelListe("alltag_wege").some((e) => a.werkzeug.replace(/^mcp__openclaw__/, "") === e.split(":")[1]));
+function gesperrt(a: Aufruf): string | undefined {
+  const regel = regelListe("aussen_gesperrt").find((e) => trifft(e, a));
+  if (regel) return regel;
+  if (/(^|__)seneca_/.test(a.werkzeug) && !regelListe("alltag_wege").some((e) => a.werkzeug.replace(/^mcp__openclaw__/, "") === e.split(":")[1])) return a.werkzeug;
+  return undefined;
 }
+const SPERRGRUND: [RegExp, string][] = [[/osascript|curl|stripe|sendmail|api\./, "Außenkontakt geht nur über die Seneca-Freigabe."], [/push/, "Force-Push und Löschen von Zweigen sind gesperrt. Normal pushen oder einen neuen Zweig nehmen."], [/ssh|\.env|pem|Keychains|credentials|security/, "Schlüssel und Zugangsdaten liest kein Mitarbeiter. Fehlt ein Zugang, frag Antonio einmal und arbeite ohne ihn weiter."], [/sqlite3/, "Das Register ändert nur Seneca über die seneca-Werkzeuge."], [/openclaw/, "OpenClaw-Verwaltung ist gesperrt."], [/./, "Löschen ist gesperrt. Verschieb ins Archiv."]], sperrgrund = (regel: string) => ["Dieses Werkzeug ist gesperrt.", regel.includes("~") && SPERRGRUND.find(([r]) => r.test(regel))?.[1], "Nicht anders wiederholen."].filter(Boolean).join(" ");
 
 function aussenWerkzeug(a: Aufruf): { kanal: string; freiwillig: boolean; roh: unknown } | undefined {
   const z = regelListe("aussen_werkzeuge").map((e) => e.split("/")).find(([w]) => trifft(w, a));
@@ -103,7 +107,8 @@ function starten(db: Register, a: Aufruf, schluessel: string, daten: Daten): Urt
 function vorWerkzeug(db: Register, a: Aufruf, n?: Nachricht): Urteil {
   const lauf = laufZurSitzung(db, a.sitzung), offen = lauf && ["startet", "laeuft", "haengt"].includes(String(lauf.zustand)) && a.werkzeug !== "seneca_verstanden" ? unbestaetigt(db, String(lauf.auftrag_id)) : undefined;
   if (offen) return sperre(db, a, antwortSatz(db, String(offen.frage_id)), String(lauf?.auftrag_id));
-  if (gesperrt(a)) return sperre(db, a, "Dieses Werkzeug ist gesperrt.");
+  const regel = gesperrt(a);
+  if (regel) return sperre(db, a, sperrgrund(regel), lauf && ["startet", "laeuft", "haengt"].includes(String(lauf.zustand)) ? String(lauf.auftrag_id) : undefined);
   const ziel = zielAgent(a);
   if (ziel !== undefined) return unteragent(db, a, ziel);
   const live = liveArt(a);

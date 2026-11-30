@@ -4,6 +4,7 @@ import { regelListe, regelMs, regelZahl, sekundenAusMs } from "../regeln.ts";
 import { anzeigeName, mandat } from "../team.ts";
 import { teamJetzt } from "./jetzt.ts";
 import { blaetter, projekte } from "./projekte.ts";
+import { seitAus, verlaufDaten } from "./rueckblick.ts";
 
 type Filter = Record<string, unknown>;
 type Weg = (db: Register, f: Filter, jetzt: number) => { daten: unknown; frisch?: number };
@@ -36,6 +37,7 @@ const WEGE: Record<string, Weg> = {
     const zeilen = eintraegeSeit(db, jetzt - tage * regelMs("ein_tag_tage")).filter((e) => !g.art || e.art === g.art);
     return { daten: { zeilen: zeilen.slice(-max).map((e) => ({ art: e.art, zeit: e.zeit, werte: JSON.parse(String(e.werte)) })), mehr: Math.max(0, zeilen.length - max) }, frisch: kennzahlen(db)?.stand };
   },
+  verlauf: (db, f, jetzt) => ((g) => ({ daten: verlaufDaten(db, { wer: g.wer, projekt: g.projekt, seit: seitAus(g.seit, jetzt) }, jetzt) }))(nur(f, ["wer", "projekt", "seit"], "verlauf")),
   kennzahlen: (db, f) => (nur(f, [], "kennzahlen"), { daten: kennzahlen(db), frisch: kennzahlen(db)?.stand }),
 };
 

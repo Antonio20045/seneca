@@ -7,6 +7,7 @@ import { buendelText, heute, koerper, projektVon, restMin, stundeAlsWort, ungefa
 import { blaetter, projekte } from "./projekte.ts";
 import { weg, wochenplan } from "./wochenplan.ts";
 import { fertigHeute, teamJetzt } from "./jetzt.ts";
+import { seitAus, verlaufText } from "./rueckblick.ts";
 import { verlauf } from "./verlauf.ts";
 import { buendelFortschritt, entscheiden, fensterStart, optionenSicht } from "./entscheiden.ts";
 import type { Register } from "../register/schema.ts";
@@ -290,8 +291,10 @@ export function uhrStand(db: Register, jetzt: number) {
   };
 }
 
-export function lesenWerkzeug(db: Register, was: string, id?: string, wer?: string): string {
-  const jetzt = uhr.jetzt(), zeile = (a: Zeile) => `${a.id} „${a.titel}“ (${a.projekt ?? "ohne Projekt"}) ist ${a.zustand}. Wortlaut: ${a.wortlaut}. Stand: ${a.letzter_stand || "noch nichts"}. Nächster Schritt: ${a.naechster_schritt || "offen"}.`;
+export function lesenWerkzeug(db: Register, was: string, id?: string, wer?: string, seit?: string): string {
+  const jetzt = uhr.jetzt();
+  if (was === "verlauf") return verlaufText(db, { ...(!id || mitarbeiter().includes(id) || id === "team" || id === "alle" ? { wer: id ?? wer } : { projekt: id }), seit: seitAus(seit, jetzt) }, jetzt);
+  const zeile = (a: Zeile) => `${a.id} „${a.titel}“ (${a.projekt ?? "ohne Projekt"}) ist ${a.zustand}. Wortlaut: ${a.wortlaut}. Stand: ${a.letzter_stand || "noch nichts"}. Nächster Schritt: ${a.naechster_schritt || "offen"}.`;
   if (was === "auftrag" && id) return zeile(hole(db, "auftrag", id));
   if (was === "auftraege") return auftraege(db, ["vorgeschlagen", "geparkt", "bereit", "laeuft", "wartet", "wartet_auf_abnahme"]).filter((a) => a.quelle !== "dauerauftrag" && (a.verantwortlich === wer || a.auftraggeber === wer) && (!id || a.projekt === id)).map(zeile).join("\n") || "Du hast keine offenen Aufträge.";
   const sicht = { tag: tagSicht, koerper: koerperSicht, projekt: () => { const l = projekte(db, false, blaetter(db, jetzt)).liste, p = l.find((x) => x.name === id), wo = (t: number, uhrzeit = true) => new Date(t).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", ...(uhrzeit && { hour: "2-digit", minute: "2-digit" }) }); if (id && !p) throw new Error(`Projekt „${id}“ gibt es nicht oder es ruht. Es gibt: ${l.map((x) => x.name).join(", ") || "keins"}.`); return (p ? [p] : l).map((x) => [`${x.name}: ${x.worum ?? "ohne Worum"}. Stand: ${x.satz ?? "offen"}`, ...(p ? x.phasen.flatMap((ph) => [`Meilenstein „${ph.name}“ (${ph.zustand})${ph.bis ? `, bis ${wo(ph.bis, false)}` : ""}: ${ph.ziel ?? "ohne Ziel"}`, ...(ph.eintraege ?? []).map((e) => `  ${wo(e.wann)} ${e.titel} · ${e.dauer_min ?? "?"} min · ${e.art ?? "frei"} · ${e.erledigt ? "erledigt" : "offen"}${e.details ? ` · ${e.details}` : ""}`)]) : [])].join("\n")).join("\n") || "Keine Projekte."; } }[was]; if (sicht) return sicht(db, jetzt);

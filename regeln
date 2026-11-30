@@ -261,6 +261,7 @@ bahnen_mac_max 8
 bahnen_mac_min 10
 bahnen_mac_ordner /home/ubuntu/Developer/openclaw-mac/cloud
 bahnen_alt_tage 2
+wache_arbeitsarten bahnen
 team_abgleich_min 10
 halt_wiedervorlage_min 240
 halt_ohne_frage_min 10
@@ -282,4 +283,7 @@ seiten_max 12
 lesen_zeilen_max 500
 lesen_tage_max 90
 lesen_antwort_kb 1024
+verlauf_standard 24h
+verlauf_zeilen 25
+bahnen_projekt Hermes
 lese_zugang eintraege/garmin,kennzahlen/garmin

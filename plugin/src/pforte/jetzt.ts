@@ -1,7 +1,7 @@
 import { aktiveLaeufe, auftraege, beendeteLaeufe, ereignisse, fragen, fragesteller, fragtAntonio, hole, laeufe, revision, ruht, spaeterBis, uhr, wartetAufAntonio, wert, werte, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { auftragAnlegen, befund, uebergang, wertSetzen } from "../register/schreiben.ts";
-import { klartext, letzteUhrzeit, regelMs, regelText, regelZahl } from "../regeln.ts";
+import { klartext, letzteUhrzeit, regelListe, regelMs, regelText, regelZahl } from "../regeln.ts";
 import { anzeigeName, mandat, mitarbeiter } from "../team.ts";
 
 type Bahn = { issue: string; ort: string; zustand: string; phase: string; grund: string; seit: number; titel?: string };
@@ -37,7 +37,7 @@ function haelt(db: Register, a: Zeile, fragenOffen: Set<string>, jetzt: number) 
   const w = String(a.wartet_auf ?? "").trim(), alter = minuten(jetzt - Number(a.geaendert));
   if (w.startsWith("frage:") && fragenOffen.has(w.slice(6))) return null;
   const grund = !w ? "Grund fehlt" : w.startsWith("auftrag:") ? `Wartet auf: ${klartext(String(hole(db, "auftrag", w.slice(8)).titel))}` : w.startsWith("frage:") ? "Wartet auf eine Frage, die nicht mehr offen ist" : klartext(w);
-  const veraltet = jetzt - Number(a.geaendert) >= regelMs("halt_wiedervorlage_min");
+  const veraltet = !regelListe("wache_arbeitsarten").includes(String(a.arbeitsart)) && jetzt - Number(a.geaendert) >= regelMs("halt_wiedervorlage_min");
   return { auftrag_id: a.id, titel: klartext(String(a.titel)), grund, seit: a.geaendert, alter_min: alter, wiedervorlage: veraltet, ohne_frage: wartetAufAntonio(w) && !fragtAntonio(db, String(a.id)), satz: veraltet ? `hält seit ${dauer(alter)}, keiner schaut` : null };
 }
 
