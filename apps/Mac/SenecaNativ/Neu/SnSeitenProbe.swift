@@ -19,7 +19,7 @@ final class SnProbeQuelle: SeiteQuelle {
 
     init(modell: AppModell) { self.modell = modell }
 
-    func lese(weg: String, filter: [String: Any]) async throws -> [String: Any] {
+    func lese(weg: String, filter: [String: Any], seite: String?) async throws -> [String: Any] {
         if offline { throw SenecaError.offline }
         let jetzt = Date().timeIntervalSince1970 * 1000
         switch weg {

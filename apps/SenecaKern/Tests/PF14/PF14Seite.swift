@@ -12,7 +12,9 @@ final class TestQuelle: SeiteQuelle {
     var getan: [String] = []
     var gesagt: [String] = []
 
-    func lese(weg: String, filter: [String: Any]) async throws -> [String: Any] {
+    var gelesenVon: [String?] = []
+    func lese(weg: String, filter: [String: Any], seite: String?) async throws -> [String: Any] {
+        gelesenVon.append(seite)
         if weg == "bericht" { berichte.append(filter); return ["daten": [], "frisch": 0, "alt_s": 0] }
         if aus { throw URLError(.notConnectedToInternet) }
         zaehler += 1
@@ -103,6 +105,12 @@ func seite(_ fassung: String, _ html: String, id: String = "s1") -> SeiteInfo { 
         #expect(SeiteLogik.chip([a, b, c], besitzer: "x", angesehen: ["a"]) == nil)
     }
 
+    @Test func lesenSchicktDieSeitenId() {
+        let p = SeiteLogik.lesenParameter(geraet: "mac", weg: "stand", filter: ["a": 1], seite: "s1")
+        #expect(p["seite"] as? String == "s1" && p["weg"] as? String == "stand" && p["geraet"] as? String == "mac")
+        #expect(SeiteLogik.lesenParameter(geraet: "mac", weg: "stand", filter: [:], seite: nil)["seite"] == nil)
+    }
+
     @Test func nurListeErlaubterHandlungen() {
         for art in ["geraet.sperren", "push.senden", "uhr.melden", "termin.anlegen", "ausgang.senden"] { #expect(!SeiteLogik.erlaubteArten.contains(art)) }
         #expect(SeiteLogik.erlaubteArten.contains("frage.antwort"))
@@ -125,6 +133,7 @@ func seite(_ fassung: String, _ html: String, id: String = "s1") -> SeiteInfo { 
         #expect(await warte { q.berichte.count == 1 })
         #expect(q.berichte.first?["plot"] as? String == "object" && q.berichte.first?["sn"] as? String == "object" && q.berichte.first?["svg"] as? Bool == true)
         #expect(h.alter.first { $0.weg == "stand" }?.altS == 600)
+        #expect(!q.gelesenVon.isEmpty && q.gelesenVon.allSatisfy { $0 == "s1" })
         let vorher = q.zaehler
         h.aenderung()
         #expect(await warte(3) { q.zaehler > vorher })

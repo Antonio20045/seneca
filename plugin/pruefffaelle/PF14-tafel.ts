@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -238,4 +238,17 @@ test("PF14 Seite: nur der Besitzer ändert, zurueck, Grenzen, Garmin-Wege nur mi
   p.methode("seneca.handeln", { ...fehler, kennung: "f2", art: "seite.sperre" });
   const auftrag = auftraege(p.db, ["bereit", "laeuft", "wartet", "geparkt"]).filter((x) => /nachbessern/.test(String(x.titel)));
   assert.deepEqual([auftrag.length, auftrag[0].verantwortlich], [1, "trainer"]);
+});
+
+test("PF14 Seite: die Beispiele im Skill oberflaeche-bauen bestehen die feste Prüfung (Produkt: Hermes und Team, Trainer: Training)", async () => {
+  const p = ladePlugin();
+  nurWach(p.db, "produkt");
+  const text = readFileSync(join(import.meta.dirname, "../../team/skills/oberflaeche-bauen/SKILL.md"), "utf8");
+  const beispiele = [...text.matchAll(/```html\n([\s\S]*?)```/g)].map((m) => m[1]);
+  assert.equal(beispiele.length, 3);
+  const [hermes, training, team] = beispiele;
+  assert.ok((await p.werkzeug("seneca_seite", "agent:produkt:x", "produkt", neueSeite(hermes))).seite_id);
+  assert.ok((await p.werkzeug("seneca_seite", "agent:produkt:x", "produkt", neueSeite(team, { titel: "Team heute", frage: "Wer arbeitet gerade?" }))).seite_id);
+  assert.ok((await p.werkzeug("seneca_seite", "agent:trainer:x", "trainer", neueSeite(training, { titel: "Training", frage: "Wie läuft das Training?" }))).seite_id);
+  assert.match((await p.werkzeug("seneca_seite", "agent:produkt:x", "produkt", neueSeite(training, { titel: "Training 2", frage: "Wie läuft es?" }))).fehler, /kennzahlen nicht lesen/);
 });

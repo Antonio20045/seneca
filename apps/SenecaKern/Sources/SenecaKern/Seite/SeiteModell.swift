@@ -69,6 +69,11 @@ struct SeiteAlter: Equatable {
 }
 
 enum SeiteLogik {
+    static func lesenParameter(geraet: String, weg: String, filter: [String: Any], seite: String?) -> [String: Any] {
+        var p: [String: Any] = ["geraet": geraet, "weg": weg, "filter": filter]
+        if let seite, !seite.isEmpty { p["seite"] = seite }
+        return p
+    }
     static let erlaubteArten: Set<String> = ["frage.antwort", "frage.gesehen", "abnahme.passt", "abnahme.nachbessern", "auftrag.anhalten",
                                              "auftrag.fortsetzen", "todo.erledigt", "projekt.abhaken", "eintrag.neu"]
     static let bereiche: [(id: String, titel: String)] = [("wachstum", "Wachstum"), ("unternehmertum", "Unternehmertum"), ("soziales", "Soziales")]

@@ -61,8 +61,8 @@ final class SnSeitenQuelle: SeiteQuelle {
 
     var verbunden: Bool { store.isConnected }
 
-    func lese(weg: String, filter: [String: Any]) async throws -> [String: Any] {
-        try await store.rufe("seneca.lesen", params: ["geraet": "mac", "weg": weg, "filter": filter])
+    func lese(weg: String, filter: [String: Any], seite: String?) async throws -> [String: Any] {
+        try await store.rufe("seneca.lesen", params: SeiteLogik.lesenParameter(geraet: "mac", weg: weg, filter: filter, seite: seite))
     }
 
     func tue(art: String, ziel: String?, wert: [String: Any]?, seite titel: String) -> Bool {

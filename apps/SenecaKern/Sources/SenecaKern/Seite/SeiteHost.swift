@@ -12,7 +12,7 @@ typealias SeiteGrundAnsicht = UIView
 @MainActor
 protocol SeiteQuelle: AnyObject {
     var verbunden: Bool { get }
-    func lese(weg: String, filter: [String: Any]) async throws -> [String: Any]
+    func lese(weg: String, filter: [String: Any], seite: String?) async throws -> [String: Any]
     func tue(art: String, ziel: String?, wert: [String: Any]?, seite: String) -> Bool
     func sage(_ text: String, aus seite: String)
     func oeffne(_ ziel: String)
@@ -296,7 +296,7 @@ final class SeiteHost: NSObject, ObservableObject {
         let schluessel = weg + "|" + ((try? JSONSerialization.data(withJSONObject: filter, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? "")
         var antwort: [String: Any]
         do {
-            antwort = try await quelle.lese(weg: weg, filter: filter)
+            antwort = try await quelle.lese(weg: weg, filter: filter, seite: info?.id)
             guard JSONSerialization.isValidJSONObject(antwort), let n = try? JSONSerialization.data(withJSONObject: antwort).count, n <= 1_000_000 else { return (nil, "Die Antwort ist zu groß oder ungültig") }
             antworten[schluessel] = (antwort, Date())
         } catch {

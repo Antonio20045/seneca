@@ -3,7 +3,7 @@ set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 BUDGET=("plugin/src/register|707" "plugin/src/arbeitsdienst|855" "plugin/src/pforte|1616" "plugin/src/ausgang|250" "plugin/src/mitarbeiter|50"
   "plugin/src/lernen|138" "plugin/src/zugang|310" "plugin/src/quellen|400" "plugin/src/index.ts plugin/src/regeln.ts plugin/src/team.ts|371"
-  "plugin/src|4643" "plugin/pruefffaelle|2042" ".github/pruefen.sh|150" ".github/workflows|150"
+  "plugin/src|4643" "plugin/pruefffaelle|2054" ".github/pruefen.sh|150" ".github/workflows|150"
   "apps/Mac|23150" "apps/iPhone|20658" "apps/SenecaKern|11200")
 TRY_BESTAND=602
 ERLAUBT=" openclaw typescript @types/node typebox yaml "
@@ -68,7 +68,7 @@ for p in $(dateien '*package.json'); do
 done
 
 for f in $(dateien '*.md'); do
-  case $f in README.md) max=60 ;; ARCHITEKTUR.md) max=250 ;; team/*/rolle.md | team/engineer/bauregeln.md) max=60 ;; *) melde P12 "$f nicht erlaubt"; continue ;; esac
+  case $f in README.md) max=60 ;; ARCHITEKTUR.md) max=250 ;; team/*/rolle.md | team/engineer/bauregeln.md) max=60 ;; team/skills/*/SKILL.md) max=120 ;; *) melde P12 "$f nicht erlaubt"; continue ;; esac
   n=$(wc -l < "$f"); [ "$n" -le "$max" ] || melde P12 "$f: $n Zeilen > $max"
 done
 t=$(dateien | rg '(^|/)docs/') && melde P12 "docs/ verboten: $t"
