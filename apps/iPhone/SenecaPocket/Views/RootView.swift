@@ -96,6 +96,7 @@ struct RootView: View {
                            chat: { oeffne(.chat(mitarbeiter: $0)) }, berichte: { oeffne(.berichte) }, laeuft: { oeffne(.arbeit(.laeuft)) }))
         .onReceive(Publishers.keyboardHeight) { keyboard = $0 }
         .task { await launch() }
+        .task(id: "\(store.stand?.revision ?? 0)|\(store.isConnected)") { await SeitenBestand.gemeinsam.lade(store) }
         .onChange(of: ersterStart == nil) { _, weg in if weg && ausEinstellungen { ausEinstellungen = false; einstellungenOeffnen() } }
         .onChange(of: store.stand?.uhr_gekoppelt == false && scenePhase == .active) { _, offen in
             if offen { store.daten?.handeln("geraet.uhr_koppeln") }

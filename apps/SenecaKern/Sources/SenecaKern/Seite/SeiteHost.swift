@@ -209,6 +209,8 @@ final class SeiteHost: NSObject, ObservableObject {
         web.isOpaque = false
         web.backgroundColor = .clear
         web.scrollView.backgroundColor = .clear
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.isDirectionalLockEnabled = true
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         #endif
         web.underPageBackgroundColor = .clear

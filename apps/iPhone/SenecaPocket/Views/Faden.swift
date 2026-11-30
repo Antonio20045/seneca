@@ -13,6 +13,8 @@ struct FadenLayer: View {
 
     @EnvironmentObject var chat: ChatService
     @EnvironmentObject var store: SenecaStore
+    @ObservedObject var seiten = SeitenBestand.gemeinsam
+    @Environment(\.wege) var wege
 
     @State var feld = ""
     @FocusState var fokus: Bool
@@ -91,6 +93,12 @@ struct FadenLayer: View {
                                                rueckfrage: { _ = model.senden($0, an: partner) })
                             }
                         }
+                    }
+                    if let c = SeiteLogik.chip(seiten.seiten, besitzer: partner.id, angesehen: seiten.angesehen) {
+                        SeitenChip(titel: c.titel) { guard allowTap() else { return }; seiten.wunsch = c.id; wege.oeffne(.statistik) }
+                            #if DEBUG
+                            .task { if ProcessInfo.processInfo.environment["SENECA_SEITEN_KETTE"] == "1" { await seitenPause(5); seiten.wunsch = c.id; wege.oeffne(.statistik) } }
+                            #endif
                     }
                     schreibzeile
                 }

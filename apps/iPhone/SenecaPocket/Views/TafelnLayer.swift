@@ -33,6 +33,7 @@ struct TafelnLayer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var model = TafelnModel()
     @StateObject private var stat = StatistikModel()
+    @ObservedObject private var bestand = SeitenBestand.gemeinsam
     @State private var laeufe = false
     @State private var gewaehlt: String?
     @State private var ziehen: CGFloat = 0
@@ -59,8 +60,9 @@ struct TafelnLayer: View {
     private var jetzt: Double { model.sicht?.jetzt ?? store.stand?.jetzt ?? Date().timeIntervalSince1970 * 1000 }
     private var tafeln: [TafelDaten] { model.sicht?.tafeln ?? [] }
     private static let teamId = "team"
-    private var seitenIds: [String] { (store.stand == nil ? [] : [Self.teamId]) + tafeln.map(\.id) }
-    private func titel(_ id: String) -> String { id == Self.teamId ? "Team" : tafeln.first { $0.id == id }?.titel ?? "" }
+    private var seitenIds: [String] { (store.stand == nil ? [] : [Self.teamId]) + bestand.geordnet.map { SeitenBestand.vorsatz + $0.id } + tafeln.map(\.id) }
+    private func eigene(_ id: String) -> SeiteInfo? { id.hasPrefix(SeitenBestand.vorsatz) ? bestand.seiten.first { $0.id == id.dropFirst(SeitenBestand.vorsatz.count) } : nil }
+    private func titel(_ id: String) -> String { id == Self.teamId ? "Team" : eigene(id)?.titel ?? tafeln.first { $0.id == id }?.titel ?? "" }
     private var index: Int { seitenIds.firstIndex(of: gewaehlt ?? "") ?? 0 }
 
     var body: some View {
@@ -89,6 +91,11 @@ struct TafelnLayer: View {
             if neu < seitenIds.count { melde(seitenIds[neu]) }
         }
         .onChange(of: seitenIds, initial: true) { _, ids in if !ids.isEmpty { melde(ids[min(index, ids.count - 1)]) } }
+        .onChange(of: bestand.wunsch, initial: true) { _, id in
+            guard let id, seitenIds.contains(SeitenBestand.vorsatz + id) else { return }
+            gewaehlt = SeitenBestand.vorsatz + id
+            bestand.wunsch = nil
+        }
         .sheet(isPresented: $eintragen) {
             EintragenBlatt { art, werte in
                 _ = store.daten?.handeln("eintrag.neu", wert: .objekt(["art": .text(art), "werte": .objekt(werte)]))
@@ -101,6 +108,8 @@ struct TafelnLayer: View {
             #if DEBUG
             if ProcessInfo.processInfo.environment["SENECA_TAFEL_LAEUFE"] == "1" { laeufe = true }
             if ProcessInfo.processInfo.environment["SENECA_TAFEL_EINTRAGEN"] == "1" { eintragen = true }
+            if let f = ProcessInfo.processInfo.environment["SENECA_SEITEN_WISCHEN"].flatMap(Double.init) { await seitenPause(5); ziehen = -m.size.width * f }
+            if let n = ProcessInfo.processInfo.environment["SENECA_SEITEN_ZURUECK"].flatMap(Double.init) { await seitenPause(n); wege.oeffne(.chat()) }
             if let n = ProcessInfo.processInfo.environment["SENECA_TAFEL_SEITE"].flatMap(Int.init), n >= 0, n < seitenIds.count { gewaehlt = seitenIds[n] }
             #endif
         }
@@ -109,7 +118,7 @@ struct TafelnLayer: View {
     private func melde(_ id: String) {
         guard id != Self.teamId, !gemeldet.contains(id) else { return }
         gemeldet.insert(id)
-        store.handle("anzeige.angesehen", ziel: id)
+        if let s = eigene(id) { bestand.ansehen(s.id, store: store) } else { store.handle("anzeige.angesehen", ziel: id) }
     }
 
     private func wechsle(laeufe offen: Bool) { Bewegung.mit(.wechsel) { laeufe = offen } }
@@ -168,7 +177,11 @@ struct TafelnLayer: View {
     }
 
     @ViewBuilder private func seite(_ id: String) -> some View {
-        if id == Self.teamId, let s = store.stand { teamSeite(s) } else if let t = tafeln.first(where: { $0.id == id }) { tafelSeite(t) }
+        if id == Self.teamId, let s = store.stand { teamSeite(s) }
+        else if let e = eigene(id) {
+            if abs((seitenIds.firstIndex(of: id) ?? 0) - index) <= 1 { SeitenFenster(m: m, info: e, aktiv: id == seitenIds[min(index, seitenIds.count - 1)]) } else { Color.clear }
+        }
+        else if let t = tafeln.first(where: { $0.id == id }) { tafelSeite(t) }
     }
 
     private func teamSeite(_ s: SenecaStand) -> some View {
