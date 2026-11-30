@@ -206,3 +206,5 @@ anders_versuche 16
 stat_balken_km 12
 stat_balken_min 72
 stat_balken_saetze 16
+anstoss_min 30 kette
+anstoss_max 3 kette
