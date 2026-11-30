@@ -14,7 +14,7 @@ test("PF13 Antonio entscheidet im Gespräch: Eintrag ohne Werkzeugaufruf, Fragen
   for (const n of ["6138", "6454"]) mkdirSync(join(ketten, `paket-${n}`));
   const p = ladePlugin(), t0 = um("12:40");
   nurWach(p.db, "produkt");
-  wertSetzen(p.db, "bahnen:stand", JSON.stringify({ bahnen: [...["6138", "6454"].map((issue) => ({ issue, titel: "Brücke", zustand: "halt", grund: "Brücke" })), { issue: "6200", titel: "Ansage kürzer", zustand: "fertig", seit: t0 - 600000, gemergt: [{ pr: "6201", um: t0 - 660000 }] }] }), "test");
+  wertSetzen(p.db, "bahnen:stand", JSON.stringify({ bahnen: [...["6138", "6454"].map((issue) => ({ issue, titel: "Brücke", zustand: "halt", grund: "Brücke" })), { issue: "6200", titel: "Ansage kürzer", zustand: "fertig", seit: t0 - 600000, gemergt: [{ pr: "6201", um: t0 - 660000 }] }, { issue: "6300", titel: "Umbau", zustand: "laeuft", phase: "bau", seit: t0, gemergt: [{ pr: "6301", um: t0 - 660000 }] }] }), "test");
   const a = auftragVonAntonio(p.db, "Server- und Repo-Umbau zu Ende bringen"), b = auftragVonAntonio(p.db, "Anrufbeginn klingt richtig"), c = auftragVonAntonio(p.db, "Wartezeit nach eigener Empfehlung");
   const f = jaNeinFrage(p.db, a, "Darf eine Datenbank-Änderung für die Anruf-Kopie auf den Live-Server?"), g = jaNeinFrage(p.db, b, "Wenn ein Kunde entfernt wird: Soll ein gerade laufender Anruf trotzdem weiterlaufen?");
   const s1 = "agent:produkt:sitzung-s1", wort = "Wieso bauen wir Brücken? Direkt die richtige Architektur.";
@@ -49,6 +49,7 @@ test("PF13 Antonio entscheidet im Gespräch: Eintrag ohne Werkzeugaufruf, Fragen
   assert.match(k, /Dein Verlauf: Fragt Antonio, was du[^\n]*seneca_lesen was verlauf/);
   const v = String(await p.werkzeug("seneca_lesen", s2, "produkt", { was: "verlauf", seit: "12h" }));
   assert.match(v, /Pakete fertig \(1\):\n- [^\n]*#6200 Ansage kürzer · PR 6201 gemergt/);
+  assert.match(v, /noch nicht fertig, laufen[^\n]*#6300 Umbau \(bau, Teil-PR 6301 gemergt\)/);
   assert.match(v, /Daran gearbeitet[\s\S]*„Server- und Repo-Umbau zu Ende bringen“ \[Auftrag /);
   assert.match(v, /Antonios Entscheidungen \(1\):\n[^\n]*Keine Brücken-Pakete\./);
   assert.match(v, /Fragen an Antonio \(2\)[\s\S]*zurueckgezogen/);

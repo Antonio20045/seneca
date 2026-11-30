@@ -35,8 +35,8 @@ export function verlaufDaten(db: Register, f: { wer?: string; projekt?: string; 
   return { von, bis: jetzt, wer: team ? "team" : String(f.wer), projekt: f.projekt ?? null,
     laeufe: { anzahl: laeufe.length, abgebrochen: laeufe.filter((l) => l.zustand === "abgebrochen").length, kosten_cent: laeufe.reduce((s, l) => s + Number(l.kosten_cent), 0) },
     erledigt: erledigt.sort((x, y) => x.um - y.um), offen: offen.sort((x, y) => y.laeufe - x.laeufe),
-    pakete: bahnen && { fertig: bahnen.filter((b) => (b.zustand === "fertig" && b.seit >= von) || prs(b).length).map((b) => ({ ...titel(b), um: b.seit, prs: prs(b) })).sort((x, y) => x.um - y.um),
-      laufen: bahnen.filter((b) => b.zustand === "laeuft").map((b) => ({ ...titel(b), phase: b.phase })), halten: bahnen.filter((b) => b.zustand === "halt" || b.zustand === "vergessen").map((b) => ({ ...titel(b), grund: kurz(b.grund) })) },
+    pakete: bahnen && { fertig: bahnen.filter((b) => b.zustand === "fertig" && (b.seit >= von || prs(b).length)).map((b) => ({ ...titel(b), um: b.seit, prs: prs(b) })).sort((x, y) => x.um - y.um),
+      laufen: bahnen.filter((b) => b.zustand === "laeuft").map((b) => ({ ...titel(b), phase: b.phase, prs: prs(b) })), halten: bahnen.filter((b) => b.zustand === "halt" || b.zustand === "vergessen").map((b) => ({ ...titel(b), grund: kurz(b.grund) })) },
     entscheidungen: entscheidungenSeit(db, wer, von).map((e) => ((d) => ({ um: Number(e.zeit), art: d.art ?? "entscheidung", kern: kurz(d.kern ?? e.satz) }))(JSON.parse(String(e.daten)) as { art?: string; kern?: string })),
     fragen: fragenSeit(db, von).filter((q) => passt(q) || (!f.projekt && wer.includes(String(q.von)))).map((q) => ({ frage_id: String(q.id), um: Number(q.gestellt), text: kurz(q.text), zustand: String(q.zustand), antwort: q.antwort ? kurz(q.antwort) : null })) };
 }
@@ -48,7 +48,7 @@ export function verlaufText(db: Register, f: { wer?: string; projekt?: string; s
     `Läufe: ${v.laeufe.anzahl}, davon ${v.laeufe.abgebrochen} abgebrochen, Kosten ${(v.laeufe.kosten_cent / 100).toFixed(2)} €.`,
     `Fertig geworden (${v.erledigt.length}):\n${liste(v.erledigt, (a) => `- ${t(a.um)} „${a.titel}“${wer(a)} [Auftrag ${a.auftrag_id}]: ${a.ergebnis || "ohne Ergebnissatz"}${a.beleg ? ` Beleg: ${a.beleg}` : ""}`)}`,
     ...(v.pakete ? [`Pakete fertig (${v.pakete.fertig.length}):\n${liste(v.pakete.fertig, (b) => `- ${t(b.um)} #${b.issue} ${b.titel ?? ""}${b.prs.length ? ` · PR ${b.prs.join(", ")} gemergt` : ""}`)}`,
-      `Pakete jetzt in Arbeit: ${v.pakete.laufen.map((b) => `#${b.issue} ${b.titel ?? ""} (${b.phase})`).join("; ") || "keine"}.`, `Pakete halten:\n${liste(v.pakete.halten, (b) => `- #${b.issue} ${b.titel ?? ""}: ${b.grund}`)}`] : []),
+      `Pakete noch nicht fertig, laufen (Teil-PRs gemergt heißt nicht fertig): ${v.pakete.laufen.map((b) => `#${b.issue} ${b.titel ?? ""} (${b.phase}${b.prs.length ? `, Teil-PR ${b.prs.join(", ")} gemergt` : ""})`).join("; ") || "keine"}.`, `Pakete halten:\n${liste(v.pakete.halten, (b) => `- #${b.issue} ${b.titel ?? ""}: ${b.grund}`)}`] : []),
     `Daran gearbeitet, nicht fertig (${v.offen.length}):\n${liste(v.offen, (a) => `- „${a.titel}“${wer(a)} [Auftrag ${a.auftrag_id}, ${a.zustand}${a.neu ? ", neu" : ""}, ${a.laeufe} Läufe]: ${a.stand || "kein Stand"}${a.wartet_auf ? ` Wartet auf: ${a.wartet_auf}` : ""}`)}`,
     `Antonios Entscheidungen (${v.entscheidungen.length}):\n${liste(v.entscheidungen, (e) => `- ${t(e.um)} (${e.art}) ${e.kern}`)}`,
     `Fragen an Antonio (${v.fragen.length}):\n${liste(v.fragen, (q) => `- ${t(q.um)} „${q.text}“: ${q.zustand}${q.antwort ? `, Antwort ${q.antwort}` : ""}`)}`].join("\n\n");
