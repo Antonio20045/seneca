@@ -282,3 +282,5 @@ lesen_zeilen_max 500
 lesen_tage_max 90
 lesen_antwort_kb 1024
 lese_zugang eintraege/garmin,kennzahlen/garmin
+anstoss_min 30
+anstoss_max 3
