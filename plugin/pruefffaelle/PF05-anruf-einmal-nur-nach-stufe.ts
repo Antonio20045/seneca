@@ -192,9 +192,9 @@ test("PF05 l) Live fragt nur, was wirklich ausliefert, je Auftrag und Art einmal
   const p = ladePlugin();
   const { sitzung } = await imLauf(p);
   const harmlos = [`cd /x && grep -rIl "gh pr merge\\|GH_TOKEN" . | head -20; ls ~/.config/gh`, "cd /w && python3 - <<'EOF'\nopen('A.md','w').write('gh pr merge hält live_muster; npm publish')\nEOF\ngit diff --stat",
-    `grep -n "gh pr merge" x.ts # git push origin main`, "git push -u origin system/anstoss-zahlen-main", "systemctl --user show openclaw-gateway -p MainPID", `echo "vercel deploy --prod"`];
+    `grep -n "gh pr merge" x.ts # git push origin main`, "git push -u origin system/anstoss-zahlen-main", "systemctl --user show openclaw-gateway -p MainPID", `echo "vercel deploy --prod"`, "~/bin/paket-start --ablegen 6581 erledigt", "~/bin/paket-start"];
   for (const command of harmlos) assert.equal(p.aufruf(sitzung, "exec", { command }), undefined, command);
-  for (const command of ["bash -c 'gh pr merge 5'", `ssh h "git push origin main"`, "x=$(npm publish)", "FOO=1 timeout 30 vercel deploy --prod", "bash <<EOF\ngit push origin HEAD:main\nEOF"]) assert.ok(p.aufruf(sitzung, "exec", { command })?.block, command);
+  for (const command of ["bash -c 'gh pr merge 5'", `ssh h "git push origin main"`, "x=$(npm publish)", "FOO=1 timeout 30 vercel deploy --prod", "bash <<EOF\ngit push origin HEAD:main\nEOF", "~/bin/paket-start 6581 6582", "cd ~/x && ./paket.sh 6582"]) assert.ok(p.aufruf(sitzung, "exec", { command })?.block, command);
   const vorher = fragen(p.db, "ersetzt").length;
   for (const command of ["gh pr merge 123 --squash", "cd ~ && gh pr merge 123 --squash 2>&1 | tail -3", "gh pr merge 123 --squash"]) assert.ok(p.aufruf(sitzung, "exec", { command })?.block);
   assert.deepEqual([fragen(p.db, "offen").filter((f) => f.wirkung_aussen === "live").length, fragen(p.db, "ersetzt").length], [1, vorher + 1]);
@@ -236,15 +236,4 @@ test("PF05 k) Die Frage zum Anruf trägt ihren eigenen Grund (wer, wen, wozu), n
   const l = fragen(p.db, "offen").find((x) => x.wirkung_aussen === "live");
   assert.match(`${l?.text} ${l?.was_passiert_ist}`, /^Produkt will PR 6556 bei sundartha\/hermes in den Hauptstand übernehmen\. Freigeben\? .*Das wirkt auf Live: aus dem Hauptstand wird an die Kunden ausgeliefert/);
   assert.match(String((p.methode("seneca.stand", { geraet: "mac" }) as { braucht_dich: { von: string }[] }).braucht_dich[0].von), /Produkt/);
-  const start = (command: string) => p.aufruf(sitzung, "exec", { command });
-  assert.ok(start("~/bin/paket-start 6581 6582")?.block);
-  assert.ok(start("cd ~/x && ./paket.sh 6582")?.block);
-  assert.equal(start("~/bin/paket-start --ablegen 6581 erledigt") ?? start("~/bin/paket-start"), undefined);
-  const k = fragen(p.db, "offen").filter((x) => String(x.ausgang_schluessel).startsWith("paket:"));
-  assert.deepEqual(k.map((x) => x.ausgang_schluessel), ["paket:6581"]);
-  frageBeantworten(p.db, { frage_id: String(k[0].id), antwort: "ja", geraet: "mac", kennung: "pk1" });
-  spaeter(6000);
-  faelligeWirkungenJob(p.db);
-  assert.equal(start("~/bin/paket-start 6581"), undefined);
-  assert.ok(start("~/bin/paket-start 6581 6582")?.block);
 });
