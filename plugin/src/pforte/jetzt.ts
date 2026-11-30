@@ -1,4 +1,4 @@
-import { aktiveLaeufe, auftraege, beendeteLaeufe, ereignisse, fragen, fragesteller, fragtAntonio, hole, laeufe, revision, ruht, spaeterBis, uhr, wartetAufAntonio, wert, werte, type Zeile } from "../register/lesen.ts";
+import { aktiveLaeufe, auftraege, beendeteLaeufe, ereignisse, fragen, fragesteller, fragtAntonio, hole, laeufe, revision, ruht, spaeterBis, uebergaben, uhr, wartetAufAntonio, wert, werte, type Uebergabe, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { auftragAnlegen, befund, uebergang, wertSetzen } from "../register/schreiben.ts";
 import { klartext, letzteUhrzeit, regelListe, regelMs, regelText, regelZahl } from "../regeln.ts";
@@ -10,7 +10,18 @@ type Zaehl = { bau: number; mac_bau: number; ci: number; wartet: number; max: nu
 const probe = (a: Zeile): boolean => /^probe/.test(String(a.verantwortlich));
 const eigen = (a: Zeile): boolean => !probe(a) && a.quelle !== "dauerauftrag";
 const minuten = (ms: number): number => Math.max(0, Math.round(ms / 60000));
-const dauer = (m: number): string => (m < 90 ? `${m} Min` : `${Math.round(m / 60)} h`);
+const dauer = (m: number): string => (m < 90 ? `${m} Min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} Tagen`);
+
+function uebergabeSatz(u: Uebergabe, jetzt: number): string {
+  const wie = !u.aufgenommen ? `seit ${dauer(minuten(jetzt - u.seit))} nicht aufgenommen` : u.zustand === "geparkt" ? "angehalten" : u.haengt ? `seit ${dauer(minuten(jetzt - u.bewegt))} ohne Fortschritt` : u.zustand === "laeuft" ? "in Arbeit" : "aufgenommen";
+  return klartext(`Wartet auf ${anzeigeName(u.an)}: ${u.titel}, ${wie}`);
+}
+
+function wartetOhneUebergabe(db: Register, a: Zeile, jetzt: number): string | undefined {
+  const w = String(a.wartet_auf ?? "");
+  if (!w || w.startsWith("frage:") || w.startsWith("auftrag:") || regelListe("wache_arbeitsarten").includes(String(a.arbeitsart)) || uebergaben(db, a, jetzt).length) return undefined;
+  return mitarbeiter().find((m) => m !== a.verantwortlich && new RegExp(`(^|[^\\p{L}])(${m}|${anzeigeName(m)})($|[^\\p{L}])`, "iu").test(w));
+}
 
 export function fertigHeute(db: Register, tagBeginn: number): Zeile[] {
   return auftraege(db, ["erledigt"]).filter((a, _, l) => Number(a.geaendert) >= tagBeginn && !probe(a) && !l.some((b) => b.titel === a.titel && b.verantwortlich === a.verantwortlich && Number(b.geaendert) > Number(a.geaendert)));
@@ -37,8 +48,11 @@ function haelt(db: Register, a: Zeile, fragenOffen: Set<string>, jetzt: number) 
   const w = String(a.wartet_auf ?? "").trim(), alter = minuten(jetzt - Number(a.geaendert));
   if (w.startsWith("frage:") && fragenOffen.has(w.slice(6))) return null;
   const grund = !w ? "Grund fehlt" : w.startsWith("auftrag:") ? `Wartet auf: ${klartext(String(hole(db, "auftrag", w.slice(8)).titel))}` : w.startsWith("frage:") ? "Wartet auf eine Frage, die nicht mehr offen ist" : klartext(w);
+  const u = uebergaben(db, a, jetzt), ohne = wartetOhneUebergabe(db, a, jetzt);
+  if (u.length) return { auftrag_id: a.id, titel: klartext(String(a.titel)), grund: uebergabeSatz(u[0], jetzt), seit: a.geaendert, alter_min: alter, wiedervorlage: u[0].haengt, ohne_frage: false, ohne_uebergabe: null,
+    satz: u[0].haengt ? `Übergabe an ${anzeigeName(u[0].an)} hängt` : null };
   const veraltet = !regelListe("wache_arbeitsarten").includes(String(a.arbeitsart)) && jetzt - Number(a.geaendert) >= regelMs("halt_wiedervorlage_min");
-  return { auftrag_id: a.id, titel: klartext(String(a.titel)), grund, seit: a.geaendert, alter_min: alter, wiedervorlage: veraltet, ohne_frage: wartetAufAntonio(w) && !fragtAntonio(db, String(a.id)), satz: veraltet ? `hält seit ${dauer(alter)}, keiner schaut` : null };
+  return { auftrag_id: a.id, titel: klartext(String(a.titel)), grund, seit: a.geaendert, alter_min: alter, wiedervorlage: veraltet, ohne_frage: wartetAufAntonio(w) && !fragtAntonio(db, String(a.id)), ohne_uebergabe: ohne ?? null, satz: veraltet ? `hält seit ${dauer(alter)}, keiner schaut` : null };
 }
 
 export function teamJetzt(db: Register, jetzt: number) {
@@ -54,7 +68,7 @@ export function teamJetzt(db: Register, jetzt: number) {
       : antwort ? { auftrag_id: null, titel: null, satz: "antwortet dir", schritt_um: null, seit: antwort, ort: null }
         : name === pruefer && ci.length ? { auftrag_id: null, titel: null, satz: `prüft ${ci.length} ${ci.length === 1 ? "Paket" : "Pakete"} in CI und Abnahme`, schritt_um: null, seit: Math.min(...ci.map((b) => b.seit)), ort: "Server" } : null;
     const haelt_ = [...l.filter((x) => x.zustand === "haengt").map((x) => ({ auftrag_id: x.auftrag_id, titel: klartext(String(hole(db, "auftrag", String(x.auftrag_id)).titel)), grund: klartext(`Kein neuer Schritt${x.letzter_schritt ? `, zuletzt: ${x.letzter_schritt}` : ""}`), seit: x.letzter_schritt_um,
-      alter_min: minuten(jetzt - Number(x.letzter_schritt_um)), wiedervorlage: false, ohne_frage: false, satz: null })),
+      alter_min: minuten(jetzt - Number(x.letzter_schritt_um)), wiedervorlage: false, ohne_frage: false, ohne_uebergabe: null, satz: null })),
       ...wartend.filter((x) => x.verantwortlich === name).map((x) => haelt(db, x, offenIds, jetzt)).filter((x) => x !== null)];
     const dich = offen.filter((f) => fragesteller(db, f) === name).map((f) => ({ frage_id: f.id, text: f.text, kurz: JSON.parse(String(ereignisse(db, { art: "frage.gestellt", frage_id: String(f.id), grenze: 1 })[0]?.daten ?? "{}")).kurz ?? null, art: f.art, seit: f.gestellt, spaeter_bis: spaeterBis(db, String(f.id), jetzt) || null }));
     const danach = bereit.find((x) => x.verantwortlich === name && x.id !== a?.id);
@@ -88,10 +102,22 @@ export function abgleichJob(db: Register): void {
   }
   for (const m of t.mitarbeiter) for (const h of m.haelt) {
     const a = hole(db, "auftrag", String(h.auftrag_id)), schluessel = `wiedervorlage:${a.id}`;
-    const faellig = a.zustand === "wartet" && ((h.wiedervorlage && !(Number(wert(db, schluessel)?.wert) >= Number(a.geaendert))) || (h.ohne_frage && jetzt - Number(a.geaendert) >= regelMs("halt_ohne_frage_min") && !(Number(wert(db, schluessel)?.wert) >= Number(a.geaendert))));
+    const sofort = h.ohne_frage || !!h.ohne_uebergabe, u = uebergaben(db, a, jetzt).find((x) => x.haengt);
+    const faellig = a.zustand === "wartet" && ((h.wiedervorlage && !(Number(wert(db, schluessel)?.wert) >= Number(a.geaendert))) || (sofort && jetzt - Number(a.geaendert) >= regelMs("halt_ohne_frage_min") && !(Number(wert(db, schluessel)?.wert) >= Number(a.geaendert))));
     if (!faellig) continue;
-    befund(db, { art: "wiedervorlage", auftrag_id: String(a.id), satz: h.ohne_frage ? "Du wartest auf Antonio, hast ihn aber nichts gefragt. Stelle ihm jetzt genau eine Frage (seneca_frage) oder arbeite ohne ihn weiter." : `Dein Haltegrund ist ${dauer(h.alter_min)} alt („${h.grund}“). Prüfe ihn jetzt: Ist er weg, mach weiter. Gilt er noch, schreib ihn mit neuem Stand und neuer Nachfasszeit fort.` });
+    befund(db, { art: "wiedervorlage", auftrag_id: String(a.id), satz: u ? nachfassSatz(a, u, jetzt) : h.ohne_frage ? "Du wartest auf Antonio, hast ihn aber nichts gefragt. Stelle ihm jetzt genau eine Frage (seneca_frage) oder arbeite ohne ihn weiter."
+      : h.ohne_uebergabe ? `Du wartest auf ${anzeigeName(h.ohne_uebergabe)}, hast ${h.ohne_uebergabe === "seneca" ? "Seneca" : "dem Kollegen"} aber nichts übergeben. Gib es jetzt selbst: seneca_auftrag art unterauftrag, an ${h.ohne_uebergabe}, eltern_id dieses Auftrags, mit allem, was er braucht. Oder arbeite ohne ihn weiter.`
+        : `Dein Haltegrund ist ${dauer(h.alter_min)} alt („${h.grund}“). Prüfe ihn jetzt: Ist er weg, mach weiter. Gilt er noch, schreib ihn mit neuem Stand und neuer Nachfasszeit fort.` });
     uebergang(db, "auftrag", String(a.id), "bereit", "wiedervorlage", { naechster_anlass: jetzt });
     wertSetzen(db, schluessel, String(jetzt), "abgleich");
   }
+}
+
+function nachfassSatz(a: Zeile, u: Uebergabe, jetzt: number): string {
+  const wer = anzeigeName(u.an), stufe = u.an === "seneca" ? Math.max(u.nachgefasst, 1) : u.nachgefasst;
+  const tun = stufe === 0 ? `Fass jetzt bei ${wer} nach: seneca_auftrag art nachfassen, auftrag_id ${u.id}, satz = was fehlt und warum es eilt.`
+    : stufe === 1 && u.an !== "seneca" ? `Du hast schon nachgefasst. Gib es jetzt Seneca: seneca_auftrag art unterauftrag, an seneca, eltern_id ${a.id}, mit dem, was hängt.`
+      : "Nachfassen hat nicht geholfen. Sag es Antonio jetzt in einfachen Worten (seneca_frage, mit deiner Empfehlung).";
+  const antonio = a.auftraggeber === "antonio" && stufe < 2 ? " Es ist Antonios Auftrag: sag ihm außerdem jetzt in einfachen Worten, dass es hängt und was du tust (seneca_frage)." : "";
+  return `${uebergabeSatz(u, jetzt)}. Du bleibst dafür verantwortlich, bis ${wer} sie aufgenommen hat und vorankommt. ${tun}${antonio}`;
 }

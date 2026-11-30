@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { SQLInputValue } from "node:sqlite";
 import { lebensbereich, letzteUhrzeit, inMs, naechsteUhrzeit, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
-import { hole, kinder, offeneFrage, revision, uhr, zurueckgenommen, type Tabelle, type Zeile } from "./lesen.ts";
+import { hole, kinder, laeufe, offeneFrage, revision, uhr, zurueckgenommen, type Tabelle, type Zeile } from "./lesen.ts";
 import type { Register } from "./schema.ts";
 import { NEBENWIRKUNGEN, NEU, PFLICHT_BEI, UEBERGAENGE } from "./uebergaenge.ts";
 
@@ -69,6 +69,13 @@ const WIRKUNG: Record<string, (db: Register, id: string, nach: string) => void> 
   eltern_wecken: (db, id) => {
     const e = hole(db, "auftrag", id).eltern_id;
     if (e && hole(db, "auftrag", String(e)).zustand === "wartet") uebergang(db, "auftrag", String(e), "bereit", "kind_fertig", { naechster_anlass: uhr.jetzt() });
+  },
+  uebergabe_wecken: (db, id, nach) => {
+    const k = hole(db, "auftrag", id), e = k.eltern_id ? hole(db, "auftrag", String(k.eltern_id)) : undefined;
+    if (!e || e.zustand !== "wartet" || e.verantwortlich === k.verantwortlich) return;
+    if (nach === "laeuft" && (k.arbeitsart === "pruefen" || laeufe(db, id).length)) return;
+    ereignis(db, { art: "befund", auftrag_id: String(e.id), satz: `${k.verantwortlich} hat deine Übergabe „${k.titel}“ ${{ laeuft: "aufgenommen", geparkt: "angehalten", verworfen: "verworfen" }[nach] ?? nach}.`, daten: { art: "uebergabe", kind: id, nach } });
+    uebergang(db, "auftrag", String(e.id), "bereit", "uebergabe", { naechster_anlass: uhr.jetzt() });
   },
   kinder_verwerfen: (db, id) => {
     for (const k of kinder(db, id)) {

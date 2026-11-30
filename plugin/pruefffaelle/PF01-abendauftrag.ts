@@ -118,7 +118,7 @@ test("PF01 Unterauftrag auf Antonios Wort im Gespräch, sonst nur aus dem Lauf d
   assert.equal(hole(p.db, "auftrag", String(r.auftrag_id)).wortlaut_quelle, "m7");
   p.nachricht("agent:seneca:main", "m8", "Sag Produkt, er soll das prüfen lassen");
   assert.equal(hole(p.db, "auftrag", String((await unter("agent:seneca:main", "seneca")).auftrag_id)).auftraggeber, "produkt");
-  assert.match(String((await unter("agent:seneca:main", "seneca", { an: "branding" })).fehler), /im Mandat nicht erlaubt/);
+  assert.match(String((await unter("agent:seneca:main", "seneca", { an: "antonio" })).fehler), /an einen Kollegen/);
   p.nachricht("agent:recherche:main", "m9", "mach du das", false);
   assert.ok((await unter("agent:recherche:main", "recherche")).fehler);
   p.nachricht("agent:produkt:main", "m10", "Gib Engineer den Auftrag");
