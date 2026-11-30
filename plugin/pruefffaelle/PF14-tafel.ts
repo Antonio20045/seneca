@@ -257,7 +257,7 @@ test("PF14 Seite: die Beispiele im Skill oberflaeche-bauen bestehen die feste Pr
 test("PF14 Leseweg widerlegt zählt Abnahmen des Prüfers, auf die später nachbessern folgte, je Zeitraum", async () => {
   const p = ladePlugin();
   um("09:00");
-  const schritt = (id: string, nach: string, anlass: string, felder: object = {}) => (spaeter(regelMs("ein_tag_tage") / 24), uebergang(p.db, "auftrag", id, nach, anlass, felder));
+  const schritt = (id: string, nach: string, anlass: string, felder: Record<string, string | number> = {}) => (spaeter(regelMs("ein_tag_tage") / 24), uebergang(p.db, "auftrag", id, nach, anlass, felder));
   const abnahme = (titel: string, urteil: string) => {
     const a = auftragVonAntonio(p.db, titel);
     schritt(a, "laeuft", "starteLauf");
