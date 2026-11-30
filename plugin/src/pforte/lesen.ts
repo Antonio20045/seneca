@@ -1,6 +1,6 @@
-import { eintraegeSeit, fragen, fragesteller, hole, wert } from "../register/lesen.ts";
+import { eintraegeSeit, fragen, fragesteller, hole, wert, widerlegteAbnahmen } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { regelListe, regelMs, regelZahl, sekundenAusMs } from "../regeln.ts";
+import { regelListe, regelMs, regelText, regelZahl, sekundenAusMs } from "../regeln.ts";
 import { anzeigeName, mandat } from "../team.ts";
 import { teamJetzt } from "./jetzt.ts";
 import { blaetter, projekte } from "./projekte.ts";
@@ -38,6 +38,7 @@ const WEGE: Record<string, Weg> = {
     return { daten: { zeilen: zeilen.slice(-max).map((e) => ({ art: e.art, zeit: e.zeit, werte: JSON.parse(String(e.werte)) })), mehr: Math.max(0, zeilen.length - max) }, frisch: kennzahlen(db)?.stand };
   },
   verlauf: (db, f, jetzt) => ((g) => ({ daten: verlaufDaten(db, { wer: g.wer, projekt: g.projekt, seit: seitAus(g.seit, jetzt) }, jetzt) }))(nur(f, ["wer", "projekt", "seit"], "verlauf")),
+  widerlegt: (db, f, jetzt) => ((seit) => ({ daten: { von: seit, bis: jetzt, ...widerlegteAbnahmen(db, regelText("pruefer"), seit) } }))(seitAus(nur(f, ["seit"], "widerlegt").seit, jetzt)),
   kennzahlen: (db, f) => (nur(f, [], "kennzahlen"), { daten: kennzahlen(db), frisch: kennzahlen(db)?.stand }),
 };
 

@@ -4,8 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { regelMs } from "../src/regeln.ts";
 import { auftraege, ereignisse, hole } from "../src/register/lesen.ts";
-import { eintragSetzen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
+import { auftragAnlegen, eintragSetzen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { faelligeAuftraegeJob } from "../src/arbeitsdienst/jobs.ts";
 import { auftragVonAntonio, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
 
@@ -251,4 +252,27 @@ test("PF14 Seite: die Beispiele im Skill oberflaeche-bauen bestehen die feste Pr
   assert.ok((await p.werkzeug("seneca_seite", "agent:produkt:x", "produkt", neueSeite(team, { titel: "Team heute", frage: "Wer arbeitet gerade?" }))).seite_id);
   assert.ok((await p.werkzeug("seneca_seite", "agent:trainer:x", "trainer", neueSeite(training, { titel: "Training", frage: "Wie läuft das Training?" }))).seite_id);
   assert.match((await p.werkzeug("seneca_seite", "agent:produkt:x", "produkt", neueSeite(training, { titel: "Training 2", frage: "Wie läuft es?" }))).fehler, /kennzahlen nicht lesen/);
+});
+
+test("PF14 Leseweg widerlegt zählt Abnahmen des Prüfers, auf die später nachbessern folgte, je Zeitraum", async () => {
+  const p = ladePlugin();
+  um("09:00");
+  const schritt = (id: string, nach: string, anlass: string, felder: object = {}) => (spaeter(regelMs("ein_tag_tage") / 24), uebergang(p.db, "auftrag", id, nach, anlass, felder));
+  const abnahme = (titel: string, urteil: string) => {
+    const a = auftragVonAntonio(p.db, titel);
+    schritt(a, "laeuft", "starteLauf");
+    const k = auftragAnlegen(p.db, { art: "unterauftrag", eltern_id: a, wortlaut: "Prüfe", wortlaut_quelle: "t", titel: `Prüfung ${titel}`, ziel: "Prüfen", abnahme: "Urteil", abnahme_durch: "beleg", pruefer_noetig: false, verantwortlich: "pruefer", auftraggeber: "produkt", quelle: "kollege", bereich: "Sundartha", arbeitsart: "pruefen" }).id;
+    schritt(k, "laeuft", "starteLauf");
+    schritt(k, "erledigt", "fertig", { ergebnis: JSON.stringify({ urteil }) });
+    schritt(a, "erledigt", "fertig", { ergebnis: "{}" });
+    return a;
+  };
+  const gut = abnahme("Bleibt gut", "passt"), falsch = abnahme("Später falsch", "passt"), abgelehnt = abnahme("Schon abgelehnt", "nachbessern");
+  schritt(falsch, "bereit", "abnahme.nachbessern", { naechster_anlass: spaeter(0) });
+  const lesen = (seit: string) => (p.methode("seneca.lesen", { geraet: "mac", weg: "widerlegt", filter: { seit } }) as { daten: { abnahmen: number; widerlegt: number; faelle: { auftrag_id: string }[] } }).daten;
+  const alle = lesen("7t");
+  assert.deepEqual([alle.abnahmen, alle.widerlegt, alle.faelle.map((f) => f.auftrag_id)], [2, 1, [falsch]]);
+  assert.notEqual(gut, abgelehnt);
+  assert.deepEqual([lesen("1min").abnahmen, lesen("1min").widerlegt], [0, 0]);
+  assert.throws(() => p.methode("seneca.lesen", { geraet: "mac", weg: "widerlegt", filter: { tage: "7" } }), /tage gibt es nicht/);
 });
