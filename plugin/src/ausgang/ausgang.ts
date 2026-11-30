@@ -24,12 +24,7 @@ function trifft(eintrag: string, a: Aufruf): boolean {
   return trenner < 0 || new RegExp(gross ? muster.slice(4) : muster, gross ? "i" : "").test(ziel);
 }
 
-function gesperrt(a: Aufruf): string | undefined {
-  const regel = regelListe("aussen_gesperrt").find((e) => trifft(e, a));
-  if (regel) return regel;
-  if (/(^|__)seneca_/.test(a.werkzeug) && !regelListe("alltag_wege").some((e) => a.werkzeug.replace(/^mcp__openclaw__/, "") === e.split(":")[1])) return a.werkzeug;
-  return undefined;
-}
+const gesperrt = (a: Aufruf): string | undefined => regelListe("aussen_gesperrt").find((e) => trifft(e, a)) ?? (/(^|__)seneca_/.test(a.werkzeug) && !regelListe("alltag_wege").some((e) => a.werkzeug.replace(/^mcp__openclaw__/, "") === e.split(":")[1]) ? a.werkzeug : undefined);
 const SPERRGRUND: [RegExp, string][] = [[/osascript|curl|stripe|sendmail|api\./, "Außenkontakt geht nur über die Seneca-Freigabe."], [/push/, "Force-Push und Löschen von Zweigen sind gesperrt. Normal pushen oder einen neuen Zweig nehmen."], [/ssh|\.env|pem|Keychains|credentials|security/, "Schlüssel und Zugangsdaten liest kein Mitarbeiter. Fehlt ein Zugang, frag Antonio einmal und arbeite ohne ihn weiter."], [/sqlite3/, "Das Register ändert nur Seneca über die seneca-Werkzeuge."], [/openclaw/, "OpenClaw-Verwaltung ist gesperrt."], [/./, "Löschen ist gesperrt. Verschieb ins Archiv."]], sperrgrund = (regel: string) => ["Dieses Werkzeug ist gesperrt.", regel.includes("~") && SPERRGRUND.find(([r]) => r.test(regel))?.[1], "Nicht anders wiederholen."].filter(Boolean).join(" ");
 
 function aussenWerkzeug(a: Aufruf): { kanal: string; freiwillig: boolean; roh: unknown } | undefined {
