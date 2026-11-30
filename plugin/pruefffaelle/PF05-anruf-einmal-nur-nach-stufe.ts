@@ -207,4 +207,15 @@ test("PF05 k) Die Frage zum Anruf trägt ihren eigenen Grund (wer, wen, wozu), n
   const l = fragen(p.db, "offen").find((x) => x.wirkung_aussen === "live");
   assert.match(`${l?.text} ${l?.was_passiert_ist}`, /^Produkt will PR 6556 bei sundartha\/hermes in den Hauptstand übernehmen\. Freigeben\? .*Das wirkt auf Live: aus dem Hauptstand wird an die Kunden ausgeliefert/);
   assert.match(String((p.methode("seneca.stand", { geraet: "mac" }) as { braucht_dich: { von: string }[] }).braucht_dich[0].von), /Produkt/);
+  const start = (command: string) => p.aufruf(sitzung, "exec", { command });
+  assert.ok(start("~/bin/paket-start 6581 6582")?.block);
+  assert.ok(start("cd ~/x && ./paket.sh 6582")?.block);
+  assert.equal(start("~/bin/paket-start --ablegen 6581 erledigt") ?? start("~/bin/paket-start"), undefined);
+  const k = fragen(p.db, "offen").filter((x) => String(x.ausgang_schluessel).startsWith("paket:"));
+  assert.deepEqual(k.map((x) => x.ausgang_schluessel), ["paket:6581"]);
+  frageBeantworten(p.db, { frage_id: String(k[0].id), antwort: "ja", geraet: "mac", kennung: "pk1" });
+  spaeter(6000);
+  faelligeWirkungenJob(p.db);
+  assert.equal(start("~/bin/paket-start 6581"), undefined);
+  assert.ok(start("~/bin/paket-start 6581 6582")?.block);
 });
