@@ -227,3 +227,15 @@ export function wasGilt(db: Register, wer: string): string {
     `Deine offenen Aufträge:\n${liste(auftraege, (a) => `- ${a.id}: „${a.titel}“ (${a.zustand})`)}`,
     "Dein Verlauf: Fragt Antonio, was du oder das Team seit einer Zeit getan habt (letzte Stunden, gestern, seit Montag), liest du zuerst seneca_lesen was verlauf mit seit (id: du selbst, ein Mitarbeiter, team oder ein Projekt). Deine Sitzung kann neu sein, das Register hält jeden Lauf, jeden fertigen Auftrag, jedes Paket und jeden PR. Antworte daraus knapp mit den Ergebnissen und ihrer Quelle (Auftrag, PR), sag, was noch hält und warum, und rate nie; „meine Sitzung wurde zurückgesetzt“ ist nie die Antwort."].join("\n\n");
 }
+
+export function widerlegteAbnahmen(db: Register, pruefer: string, seit: number): { abnahmen: number; widerlegt: number; faelle: Zeile[] } {
+  const zeilen = alle(db, `SELECT k.id AS auftrag_id, k.titel, k.verantwortlich AS wer, p.id AS pruefung, u.zeit AS passt_um,
+    (SELECT MIN(w.zeit) FROM ereignis w WHERE w.art = 'uebergang' AND w.auftrag_id = k.id AND w.zeit > u.zeit AND json_extract(w.daten, '$.anlass') = 'abnahme.nachbessern'
+      AND NOT EXISTS (SELECT 1 FROM auftrag p2 JOIN ereignis u2 ON u2.auftrag_id = p2.id AND u2.art = 'uebergang' AND json_extract(u2.daten, '$.nach') = 'erledigt'
+        WHERE p2.eltern_id = k.id AND p2.arbeitsart = 'pruefen' AND p2.id <> p.id AND coalesce(json_extract(p2.ergebnis, '$.urteil'), '') <> 'nachbessern' AND u2.zeit > u.zeit AND u2.zeit < w.zeit)) AS widerlegt_um
+    FROM auftrag p JOIN auftrag k ON k.id = p.eltern_id JOIN ereignis u ON u.auftrag_id = p.id AND u.art = 'uebergang' AND json_extract(u.daten, '$.nach') = 'erledigt'
+    WHERE p.arbeitsart = 'pruefen' AND p.verantwortlich = ? AND p.zustand IN ('erledigt') AND coalesce(json_extract(p.ergebnis, '$.urteil'), '') <> 'nachbessern'
+      AND k.verantwortlich NOT LIKE 'probe%' AND u.zeit >= ? ORDER BY u.zeit`, pruefer, seit);
+  const faelle = zeilen.filter((z) => z.widerlegt_um !== null);
+  return { abnahmen: zeilen.length, widerlegt: faelle.length, faelle };
+}
