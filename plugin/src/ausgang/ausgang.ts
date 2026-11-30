@@ -104,6 +104,22 @@ function starten(db: Register, a: Aufruf, schluessel: string, daten: Daten): Urt
   return undefined;
 }
 
+const paketNummern = (a: Aufruf): string[] => [...String(a.params.command ?? "").matchAll(new RegExp(regelText("paket_start_muster"), "g"))].flatMap((m) => m[1].split(/\s+/));
+
+function paketStart(db: Register, a: Aufruf): Urteil {
+  const nr = paketNummern(a).find((n) => freigabeGilt(db, `paket:${n}`) !== "ja");
+  if (!nr) return undefined;
+  const auftragId = bezug(db, a);
+  if (freigabeGilt(db, `paket:${nr}`) === "nein" && !fragen(db, "offen").some((f) => String(f.ausgang_schluessel).startsWith("paket:"))) {
+    frageStellen(db, {
+      auftrag_id: auftragId, von: "ausgang", art: "freigabe", wirkung_aussen: "live", ausgang_schluessel: `paket:${nr}`, text: `Paket ${nr} bauen und in den Hauptstand bringen lassen? Freigeben?`,
+      was_passiert_ist: `${anzeigeName(a.agent)} will Paket ${nr} bauen lassen. Ohne dein Ja wird es weder gebaut noch in den Hauptstand gebracht.`, wenn_nichts: "Das Paket wird nicht gebaut.", empfehlung: "Freigeben, wenn das Paket gebaut werden soll.",
+      optionen: [{ wert: "ja", text: "Freigeben", folge: "Das Paket wird gebaut und geprüft." }, { wert: "nein", text: "Nicht freigeben", folge: "Das Paket bleibt liegen." }],
+    });
+  }
+  return sperre(db, a, `Paket ${nr} hat Antonio nicht freigegeben: Es wird weder gebaut noch in den Hauptstand gebracht. Schreibe fort; nach seinem Ja startet dich der Arbeitsdienst neu.`, auftragId);
+}
+
 function vorWerkzeug(db: Register, a: Aufruf, n?: Nachricht): Urteil {
   const lauf = laufZurSitzung(db, a.sitzung), offen = lauf && ["startet", "laeuft", "haengt"].includes(String(lauf.zustand)) && a.werkzeug !== "seneca_verstanden" ? unbestaetigt(db, String(lauf.auftrag_id)) : undefined;
   if (offen) return sperre(db, a, antwortSatz(db, String(offen.frage_id)), String(lauf?.auftrag_id));
@@ -111,6 +127,8 @@ function vorWerkzeug(db: Register, a: Aufruf, n?: Nachricht): Urteil {
   if (regel) return sperre(db, a, sperrgrund(regel), lauf && ["startet", "laeuft", "haengt"].includes(String(lauf.zustand)) ? String(lauf.auftrag_id) : undefined);
   const ziel = zielAgent(a);
   if (ziel !== undefined) return unteragent(db, a, ziel);
+  const paket = paketStart(db, a);
+  if (paket) return paket;
   const live = liveArt(a);
   if (live?.art === "gateway" && a.agent !== regelText("bausystem")) return sperre(db, a, "Kein Agent startet das Gateway neu. Nur der Bauablauf mit Antonios Ja.");
   if (live && (live.art === "gateway" || mandat(a.agent).befugnisse.live_nur_mit_ja)) return freigeben(db, a, bezug(db, a), { kanal: live.art, empfaenger: [], stufe: "ausfuehrlich", werkzeug: a.werkzeug }, n, live.befehl);
@@ -176,7 +194,7 @@ export function pruefeAufruf(db: Register, a: Aufruf, n?: Nachricht): Urteil {
   try {
     return vorWerkzeug(db, a, n);
   } catch (fehler) {
-    const betroffen = aussenWerkzeug(a) || gesperrt(a) || liveArt(a) || zielAgent(a) !== undefined;
+    const betroffen = aussenWerkzeug(a) || gesperrt(a) || liveArt(a) || paketNummern(a).length > 0 || zielAgent(a) !== undefined;
     return betroffen ? { block: true, blockReason: `Ausgang gesperrt wegen Fehler: ${(fehler as Error).message}` } : undefined;
   }
 }
