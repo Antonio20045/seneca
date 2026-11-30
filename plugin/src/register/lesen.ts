@@ -177,6 +177,11 @@ export function letztesTraining(db: Register, seit: number): number | undefined 
   return z?.zeit === null || z?.zeit === undefined ? undefined : Number(z.zeit);
 }
 
+export const laeufeVon = (db: Register, wer: string[], seit: number): Zeile[] => alle(db, `SELECT * FROM lauf WHERE mitarbeiter IN (${wer.map(() => "?").join(",")}) AND gestartet >= ? ORDER BY gestartet`, ...wer, seit);
+export const bewegteAuftraege = (db: Register, seit: number): Zeile[] => alle(db, "SELECT * FROM auftrag WHERE id IN (SELECT auftrag_id FROM lauf WHERE gestartet >= ? UNION SELECT auftrag_id FROM ereignis WHERE zeit >= ? AND art IN ('uebergang', 'fortschreibung', 'auftrag.angelegt'))", seit, seit);
+export const entscheidungenSeit = (db: Register, wer: string[], seit: number): Zeile[] => alle(db, `SELECT * FROM ereignis WHERE art = 'entscheidung' AND daten IS NOT NULL AND zeit >= ? AND schluessel NOT LIKE '%probe%' AND wer IN (${wer.map(() => "?").join(",")}, 'alle') ORDER BY nr`, seit, ...wer);
+export const fragenSeit = (db: Register, seit: number): Zeile[] => alle(db, "SELECT f.*, a.verantwortlich, a.projekt FROM frage f JOIN auftrag a ON a.id = f.auftrag_id WHERE f.gestellt >= ? ORDER BY f.gestellt", seit);
+
 export function eintraegeSeit(db: Register, seit: number): Zeile[] {
   return alle(db, "SELECT * FROM eintrag WHERE zustand = 'gueltig' AND zeit >= ? ORDER BY zeit", seit);
 }
@@ -207,5 +212,6 @@ export function wasGilt(db: Register, wer: string): string {
   const frage = (f: Zeile) => `- ${f.id}: „${f.text}“ (Auftrag „${f.titel}“, seit ${wann(f.gestellt)}${f.von === "ausgang" ? `; die Ausgang-Sperre hat deinen Aufruf angehalten und fragt Antonio: ${String(f.was_passiert_ist).slice(0, regelZahl("kontext_eltern_zeichen"))}` : ""})`;
   const auftraege = alle(db, "SELECT id, titel, zustand FROM auftrag WHERE verantwortlich = ? AND quelle != 'dauerauftrag' AND zustand IN ('bereit', 'laeuft', 'wartet', 'wartet_auf_abnahme', 'geparkt') ORDER BY erstellt", wer).slice(0, regelZahl("kontext_offene"));
   return [`Was gilt (Antonios Wort, gilt über jede neue Sitzung):\n${liste(geltendeEintraege(db, wer, regelZahl("kontext_gilt")), eintrag)}`, `Deine offenen Fragen an Antonio, auch die der Ausgang-Sperre zu deinen Aufrufen (nur diese, nichts anderes aus dem Gedächtnis):\n${liste(eigeneOffeneFragen(db, wer), frage)}`,
-    `Deine offenen Aufträge:\n${liste(auftraege, (a) => `- ${a.id}: „${a.titel}“ (${a.zustand})`)}`].join("\n\n");
+    `Deine offenen Aufträge:\n${liste(auftraege, (a) => `- ${a.id}: „${a.titel}“ (${a.zustand})`)}`,
+    "Dein Verlauf: Fragt Antonio, was du oder das Team seit einer Zeit getan habt (letzte Stunden, gestern, seit Montag), liest du zuerst seneca_lesen was verlauf mit seit (id: du selbst, ein Mitarbeiter, team oder ein Projekt). Deine Sitzung kann neu sein, das Register hält jeden Lauf, jeden fertigen Auftrag, jedes Paket und jeden PR. Antworte daraus knapp mit den Ergebnissen und ihrer Quelle (Auftrag, PR), sag, was noch hält und warum, und rate nie; „meine Sitzung wurde zurückgesetzt“ ist nie die Antwort."].join("\n\n");
 }

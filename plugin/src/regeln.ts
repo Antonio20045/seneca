@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 
-const EINHEIT_MS: Record<string, number> = { s: 1000, min: 60000, h: 3600000, tage: 86400000 };
+export const EINHEIT_MS: Record<string, number> = { s: 1000, min: 60000, h: 3600000, tage: 86400000 };
 
 function datei(): string {
   return process.env.SENECA_REGELN ?? new URL("../../regeln", import.meta.url).pathname;

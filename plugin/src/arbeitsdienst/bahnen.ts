@@ -7,7 +7,7 @@ import { auftragAnlegen, auftragSetzen, befund, uebergang, wertSetzen } from "..
 import { klartext, regelMs, regelText, regelZahl } from "../regeln.ts";
 import { mandat } from "../team.ts";
 
-type Bahn = { issue: string; ort: "Server" | "Mac"; zustand: "laeuft" | "halt" | "vergessen" | "fertig" | "wartet"; phase: string; grund: string; seit: number; schluessel: string; titel?: string; auf?: string };
+type Bahn = { issue: string; ort: "Server" | "Mac"; zustand: "laeuft" | "halt" | "vergessen" | "fertig" | "wartet"; phase: string; grund: string; seit: number; schluessel: string; titel?: string; auf?: string; gemergt?: { pr: string; um: number }[] };
 
 const lies = (d: string, f: string): string => { try { return readFileSync(join(d, f), "utf8").trim(); } catch { return ""; } };
 const zeit = (d: string, f: string): number => { try { return statSync(join(d, f)).mtimeMs; } catch { return 0; } };
@@ -29,7 +29,8 @@ export function bahnen(ordner: string, jetzt: number, macOrdner: string, mac: st
     let p: { phase?: string; pid?: number; wartet_auf?: string };
     try { p = JSON.parse(lies(d, "phase")); } catch { return []; }
     if (!p.phase) return [];
-    const ort = aufMac ? "Mac" : "Server", titel = lies(s, "titel.txt") ? titelKurz(lies(s, "titel.txt")) : undefined, auf = p.phase === "wartet-pr" ? p.wartet_auf : undefined, bahn = (zustand: Bahn["zustand"], grund: string): Bahn[] => [{ issue, ort, zustand, phase: String(p.phase), grund, seit, schluessel: `${issue}:${p.phase}:${seit}`, titel, auf }];
+    const ort = aufMac ? "Mac" : "Server", titel = lies(s, "titel.txt") ? titelKurz(lies(s, "titel.txt")) : undefined, auf = p.phase === "wartet-pr" ? p.wartet_auf : undefined, gemergt = lies(s, "gemergt.txt").split("\n").map((z) => z.split(" ")).filter(([pr, t]) => /^\d+$/.test(pr) && t).map(([pr, t]) => ({ pr, um: Date.parse(t) })),
+      bahn = (zustand: Bahn["zustand"], grund: string): Bahn[] => [{ issue, ort, zustand, phase: String(p.phase), grund, seit, schluessel: `${issue}:${p.phase}:${seit}`, titel, auf, ...(gemergt.length && { gemergt }) }];
     if (aufMac ? mac?.includes(issue) : p.pid && lebt(p.pid)) return bahn("laeuft", String(p.phase));
     if (jetzt - seit > regelMs("bahnen_alt_tage") || zeit(s, "abgelegt.txt") >= seit) return [];
     if (p.phase === "fertig") return bahn("fertig", "");

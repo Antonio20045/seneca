@@ -12,10 +12,9 @@ import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter
 test("PF13 Antonio entscheidet im Gespräch: Eintrag ohne Werkzeugaufruf, Fragen zurück, Paket hält, gilt Stunden später in neuer Sitzung", async () => {
   const ketten = mkdtempSync(join(tmpdir(), "ketten-")), zurueck = regelnMit({ bahnen_ordner: ketten });
   for (const n of ["6138", "6454"]) mkdirSync(join(ketten, `paket-${n}`));
-  const p = ladePlugin();
-  um("12:40");
+  const p = ladePlugin(), t0 = um("12:40");
   nurWach(p.db, "produkt");
-  wertSetzen(p.db, "bahnen:stand", JSON.stringify({ bahnen: ["6138", "6454"].map((issue) => ({ issue, titel: "Brücke", zustand: "halt" })) }), "test");
+  wertSetzen(p.db, "bahnen:stand", JSON.stringify({ bahnen: [...["6138", "6454"].map((issue) => ({ issue, titel: "Brücke", zustand: "halt", grund: "Brücke" })), { issue: "6200", titel: "Ansage kürzer", zustand: "fertig", seit: t0 - 600000, gemergt: [{ pr: "6201", um: t0 - 660000 }] }] }), "test");
   const a = auftragVonAntonio(p.db, "Server- und Repo-Umbau zu Ende bringen"), b = auftragVonAntonio(p.db, "Anrufbeginn klingt richtig"), c = auftragVonAntonio(p.db, "Wartezeit nach eigener Empfehlung");
   const f = jaNeinFrage(p.db, a, "Darf eine Datenbank-Änderung für die Anruf-Kopie auf den Live-Server?"), g = jaNeinFrage(p.db, b, "Wenn ein Kunde entfernt wird: Soll ein gerade laufender Anruf trotzdem weiterlaufen?");
   const s1 = "agent:produkt:sitzung-s1", wort = "Wieso bauen wir Brücken? Direkt die richtige Architektur.";
@@ -47,6 +46,13 @@ test("PF13 Antonio entscheidet im Gespräch: Eintrag ohne Werkzeugaufruf, Fragen
   assert.match(k, /Was gilt[\s\S]*„Wieso bauen wir Brücken\?[\s\S]*Betrifft: Paket 6138, Paket 6454\. Deswegen erledigt: Frage am Auftrag „Server- und Repo-Umbau zu Ende bringen“; Frage am Auftrag „Anrufbeginn klingt richtig“ zurückgezogen\./);
   assert.match(k, /Deine offenen Fragen an Antonio[^\n]*\nKeine\./);
   assert.doesNotMatch(k, /Kunde entfernt|Datenbank-Änderung|9999/);
+  assert.match(k, /Dein Verlauf: Fragt Antonio, was du[^\n]*seneca_lesen was verlauf/);
+  const v = String(await p.werkzeug("seneca_lesen", s2, "produkt", { was: "verlauf", seit: "12h" }));
+  assert.match(v, /Pakete fertig \(1\):\n- [^\n]*#6200 Ansage kürzer · PR 6201 gemergt/);
+  assert.match(v, /Daran gearbeitet[\s\S]*„Server- und Repo-Umbau zu Ende bringen“ \[Auftrag /);
+  assert.match(v, /Antonios Entscheidungen \(1\):\n[^\n]*Keine Brücken-Pakete\./);
+  assert.match(v, /Fragen an Antonio \(2\)[\s\S]*zurueckgezogen/);
+  assert.match(String((await p.werkzeug("seneca_lesen", s2, "produkt", { was: "verlauf", seit: "irgendwann" })).fehler), /seit verstehe ich nicht/);
   const stellen = (auftrag: string, text: string, urteil: string) => (p.llm.antworten.push(urteil), p.werkzeug("seneca_frage", s2, "produkt", { art: "stellen", auftrag_id: auftrag, text, was_passiert_ist: "Kontext", wenn_nichts: "Es wartet.", empfehlung: "Ja", optionen: [{ wert: "ja", text: "Ja", folge: "Weiter." }, { wert: "nein", text: "Nein", folge: "Stopp." }] }));
   assert.match(String((await stellen(c, "Soll ein gerade laufender Anruf weiterlaufen, wenn ein Kunde entfernt wird?", String(nr))).fehler), /schon entschieden.*Brücken.*nicht noch einmal/);
   assert.ok(!(await stellen(c, "Darfst du die Wartezeit auf zwei Sekunden stellen?", "0")).fehler);
