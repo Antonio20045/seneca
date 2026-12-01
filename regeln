@@ -23,6 +23,8 @@ lauf_wiederholen_max_h 1
 start_fehler_auftrag_ab 3
 start_fehler_schluessel_zeichen 100
 haengt_leise_min 10
+frei_erste_antwort_s 90
+frei_start_schritt_s 5
 haengt_stupsen_min 30
 werkzeug_max_min 30
 gespraech_haengt_hinweis_min 2 app

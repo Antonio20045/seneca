@@ -51,7 +51,7 @@ function startFehlerAnEngineering(db: Register, a: Zeile, grund: string): void {
     abnahme: "Ein Start gelingt wieder, mit Beleg", abnahme_durch: "beleg", verantwortlich: an, auftraggeber: regelText("dauerauftraege_von"), bereich: mandat(an).bereich[0], arbeitsart: "bauen" });
 }
 
-function eskalieren(db: Register, a: Zeile, stufe: string, grund: string): void {
+export function eskalieren(db: Register, a: Zeile, stufe: string, grund: string): void {
   if (!FREI.includes(stufe as never) || a.stufe_fest === "haiku") return;
   auftragSetzen(db, String(a.id), { stufe_fest: "haiku" }, `Lauf auf ${stufe} gescheitert: ein Versuch auf der nächsten Stufe.`);
   befund(db, { art: "eskalation", auftrag_id: String(a.id), satz: `Lauf auf ${stufe} gescheitert, nächster Versuch auf haiku.`, daten: { grund: grund.slice(0, regelZahl("befund_antwort_zeichen")) } });
