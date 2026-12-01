@@ -25,9 +25,13 @@ export function ergebnisAblegen(db: Register): void {
   for (const a of auftraege(db, ["erledigt", "wartet_auf_abnahme"])) {
     const name = String(a.projekt || meetingProjekt(db, a) || a.titel), projekt = wort(name).slice(0, regelZahl("ablage_projekt_zeichen"));
     const bereich = (a.projekt || a.eltern_id ? ordner(ablage).find((d) => existsSync(join(ablage, d, "projekte", projekt))) : undefined) ?? ordner(ablage).find((d) => d === String(a.bereich).toLowerCase());
-    const pfade = new Set([a.ergebnis, ...ereignisse(db, { auftrag_id: String(a.id) }).map((e) => e.beleg)].join("\n").match(/_arbeit\/[^\s"'`)\]]+/g)?.map((p) => p.replace(/[.,;:]+$/, "")));
+    const genannt = [...new Set([a.ergebnis, ...ereignisse(db, { auftrag_id: String(a.id) }).map((e) => e.beleg)].join("\n").match(/_arbeit\/[^\s"'`)\]]+/g)?.map((p) => p.replace(/[.,;:]+$/, "")))].filter((x) => existsSync(join(ablage, x)));
+    const ziel = bereich && projekt ? join(bereich, "projekte", projekt) : "";
     let ergebnis = String(a.ergebnis ?? "");
-    for (const p of bereich && projekt ? [...pfade].filter((x) => existsSync(join(ablage, x)) && statSync(join(ablage, x)).isFile()) : []) ergebnis = ergebnis.replaceAll(p, ablegen(db, p, join(bereich as string, "projekte", projekt), String(a.id)) ?? p);
+    for (const p of ziel ? genannt : []) {
+      if (statSync(join(ablage, p)).isFile()) ergebnis = ergebnis.replaceAll(p, ablegen(db, p, ziel, String(a.id)) ?? p);
+      else if (p.split("/").length > 3) { for (const d of readdirSync(join(ablage, p), { withFileTypes: true }).filter((x) => x.isFile() && !x.name.startsWith("."))) ablegen(db, join(p, d.name), ziel, String(a.id)); ergebnis = ergebnis.replaceAll(p, ziel); }
+    }
     if (ergebnis !== (a.ergebnis ?? "")) auftragSetzen(db, String(a.id), { ergebnis }, "Ergebnis liegt jetzt im Projektordner.");
   }
 }

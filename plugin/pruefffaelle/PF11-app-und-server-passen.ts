@@ -186,8 +186,9 @@ test("PF11 Meeting: die App legt es ab, beide Apps lesen Liste, Suche und Mitsch
 
 test("PF11 Meeting nach Besitz: der Besitzer aus dem Register führt die Aufgabe, Termine plant Seneca selbst, das Ergebnis liegt im Projektordner und der Punkt führt dorthin", async () => {
   const p = ladePlugin(), t = um("14:00", "2026-12-01"), ablage = mkdtempSync(join(tmpdir(), "ablage-")), zurueck = regelnMit({ ablage_pfad: ablage });
-  for (const d of ["vodafone/projekte/ki-workshop", "privat", "_arbeit/trainer/ki-workshop"]) mkdirSync(join(ablage, d), { recursive: true });
+  for (const d of ["vodafone/projekte/ki-workshop", "privat", "_arbeit/trainer/ki-workshop/ergebnis"]) mkdirSync(join(ablage, d), { recursive: true });
   writeFileSync(join(ablage, "_arbeit/trainer/ki-workshop/agenda.md"), "# Agenda");
+  writeFileSync(join(ablage, "_arbeit/trainer/ki-workshop/ergebnis/b.md"), "# B");
   nurWach(p.db, "seneca", "trainer", "produkt");
   ereignis(p.db, { art: "nachlese", wer: "produkt", daten: { gesagt: "die Untertitel der Agenda in der HTML-Präsentation vom KI-Workshop nimm raus", antwort: "Erledigt, die Präsentation hat jetzt keine Untertitel mehr." } });
   ereignis(p.db, { art: "nachlese", wer: "trainer", daten: { gesagt: "wie war der Lauf", antwort: "Fünf Kilometer, Puls 150." } });
@@ -207,9 +208,9 @@ test("PF11 Meeting nach Besitz: der Besitzer aus dem Register führt die Aufgabe
   assert.match(String(((await p.werkzeug("seneca_auftrag", "agent:produkt:main", "produkt", { art: "termin", termin })) as { fehler: string }).fehler), /Seneca|laufenden/);
   const kind = String(((await p.werkzeug("seneca_auftrag", sitzung, "seneca", { art: "unterauftrag", eltern_id: id, an: "trainer", wortlaut: "Agenda ändern", ziel: "Agenda geändert", abnahme: "Datei", bereich: "Privat" })) as { auftrag_id: string }).auftrag_id);
   uebergang(p.db, "auftrag", kind, "laeuft", "starteLauf");
-  uebergang(p.db, "auftrag", kind, "erledigt", "fertig", { ergebnis: JSON.stringify({ satz: "Fertig.", links: ["/home/ubuntu/Ablage/_arbeit/trainer/ki-workshop/agenda.md"] }) });
+  uebergang(p.db, "auftrag", kind, "erledigt", "fertig", { ergebnis: JSON.stringify({ satz: "Fertig.", links: ["/home/ubuntu/Ablage/_arbeit/trainer/ki-workshop/agenda.md", "Dateien in /home/ubuntu/Ablage/_arbeit/trainer/ki-workshop/ergebnis/: b.md"] }) });
   ergebnisAblegen(p.db);
-  assert.ok(existsSync(join(ablage, "vodafone/projekte/ki-workshop/agenda.md")) && !existsSync(join(ablage, "privat/projekte")), "im Projektordner, nicht je Auftragstitel");
+  assert.ok(existsSync(join(ablage, "vodafone/projekte/ki-workshop/agenda.md")) && existsSync(join(ablage, "vodafone/projekte/ki-workshop/b.md")) && !existsSync(join(ablage, "privat/projekte")), "im Projektordner, nicht je Auftragstitel");
   const punkte = (p.methode("seneca.lesen", { geraet: "mac", weg: "meeting", filter: { id: String(meetingZeilen(p.db)[0].id) } }) as { daten: { seneca: { punkte: { ziel: { art: string; pfad: string } }[] } } }).daten.seneca.punkte;
   assert.deepEqual(punkte[0].ziel, { art: "datei", pfad: "vodafone/projekte/ki-workshop/agenda.md" });
   zurueck();
