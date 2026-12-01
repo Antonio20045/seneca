@@ -1,7 +1,8 @@
 import Foundation
 import Combine
 
-struct MeetingSeneca: Decodable, Equatable { var auftrag_id: String; var zustand: String; var satz: String? }
+struct MeetingPunkt: Decodable, Equatable { var art: String; var text: String; var wer: String; var status: String; var satz: String? }
+struct MeetingSeneca: Decodable, Equatable { var auftrag_id: String; var zustand: String; var satz: String?; var punkte: [MeetingPunkt]? }
 struct MeetingBeitrag: Decodable, Equatable, Hashable { var wer: String; var t: Double; var text: String }
 struct MeetingAufgabeZeile: Decodable, Equatable, Hashable { var text: String; var antonio: Bool }
 
@@ -68,6 +69,8 @@ enum MeetingLogik {
         let wer = m.sprecher.filter { $0 != "Du" && !$0.hasPrefix("Du ") }
         return ([f.string(from: datum(m.beginn)), dauer(m.dauer_s)] + (wer.isEmpty ? [] : ["mit " + wer.joined(separator: ", ")])).joined(separator: " · ")
     }
+
+    static func punktZeile(_ p: MeetingPunkt) -> String { "\(p.text) · \(p.wer) · \(p.status)" + (p.satz.map { $0.isEmpty ? "" : " · \($0)" } ?? "") }
 
     static func senecaSatz(_ s: MeetingSeneca?, stand: String) -> String {
         if stand != "vollstaendig" { return "Zusammenfassung fehlt noch" }

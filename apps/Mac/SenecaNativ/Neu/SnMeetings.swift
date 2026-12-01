@@ -187,6 +187,7 @@ struct SnMeetingDetail: View {
                 if !m.worum.isEmpty { titel("WORUM ES GING"); Text(m.worum).font(Schrift.grotesk(15)).lineHeight(.exact(points: 22)).foregroundStyle(TafelFarbe.text).fixedSize(horizontal: false, vertical: true) }
                 punkte("ENTSCHEIDUNGEN", m.entscheidungen)
                 punkte("AUFGABEN", m.aufgaben.map(\.text))
+                punkte("WAS DARAUS WURDE", (m.seneca?.punkte ?? []).map(MeetingLogik.punktZeile))
                 punkte("OFFENE FRAGEN", m.offen)
                 titel("MITSCHRIFT · \(m.mitschrift.count) BEITRÄGE")
                 LazyVStack(alignment: .leading, spacing: 16) {

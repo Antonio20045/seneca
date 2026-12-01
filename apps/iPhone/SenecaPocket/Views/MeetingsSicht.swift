@@ -68,6 +68,7 @@ struct MeetingDetailSicht: View {
                 if !m.worum.isEmpty { titel("WORUM ES GING"); Text(m.worum).font(Sundartha.grotesk(16)).foregroundStyle(TafelFarbe.text).fixedSize(horizontal: false, vertical: true) }
                 punkte("ENTSCHEIDUNGEN", m.entscheidungen)
                 punkte("AUFGABEN", m.aufgaben.map(\.text))
+                punkte("WAS DARAUS WURDE", (m.seneca?.punkte ?? []).map(MeetingLogik.punktZeile))
                 punkte("OFFENE FRAGEN", m.offen)
                 titel("MITSCHRIFT")
                 LazyVStack(alignment: .leading, spacing: 16) {

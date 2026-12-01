@@ -1,12 +1,19 @@
-import { meetingAuswertung, meetingZeilen, type Zeile } from "../register/lesen.ts";
+import { kinder, meetingAuswertung, meetingZeilen, meetingTodos, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { regelZahl } from "../regeln.ts";
+import { anzeigeName } from "../team.ts";
 
 type Beitrag = { wer: string; t: number; text: string };
 type Werte = { aufnahme: string; titel: string; dauer_s: number; sprecher: string[]; stand: string; worum: string; entscheidungen: string[]; aufgaben: { text: string; antonio: boolean }[]; offen: string[]; mitschrift: Beitrag[] };
 
 const werte = (z: Zeile): Werte => ({ sprecher: [], entscheidungen: [], aufgaben: [], offen: [], mitschrift: [], worum: "", ...JSON.parse(String(z.werte)) });
-const auswertung = (db: Register, id: string) => ((a) => a ? { auftrag_id: a.id, zustand: a.zustand, satz: a.ergebnis || a.letzter_stand || null } : null)(meetingAuswertung(db, id));
+const STATUS: Record<string, string> = { bereit: "startet", laeuft: "läuft", wartet: "wartet", wartet_auf_abnahme: "wartet auf Abnahme", erledigt: "fertig", vorgeschlagen: "wartet auf dich", geparkt: "wartet auf dich", verworfen: "verworfen" };
+const kurz = (t: unknown) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, regelZahl("meeting_punkt_zeichen"));
+const punkte = (db: Register, auftragId: string, id: string) => [
+  ...kinder(db, auftragId).map((k) => ({ art: k.zustand === "vorgeschlagen" ? "frage" : "auftrag", text: kurz(k.titel), wer: anzeigeName(String(k.verantwortlich)), zustand: String(k.zustand), status: STATUS[String(k.zustand)] ?? String(k.zustand), satz: kurz(k.ergebnis || k.letzter_stand) || null, auftrag_id: String(k.id) })),
+  ...meetingTodos(db, id).map((t) => ({ art: "todo", text: kurz(t.titel), wer: "Antonio", zustand: String(t.zustand), status: t.zustand === "erledigt" ? "fertig" : "offen", satz: null, auftrag_id: null })),
+];
+const auswertung = (db: Register, id: string) => ((a) => a ? { auftrag_id: a.id, zustand: a.zustand, satz: a.ergebnis || a.letzter_stand || null, punkte: punkte(db, String(a.id), id) } : null)(meetingAuswertung(db, id));
 
 function treffer(w: Werte, q: string): string | null {
   const stellen = [w.titel, w.worum, ...w.entscheidungen, ...w.aufgaben.map((a) => a.text), ...w.offen, ...w.mitschrift.map((b) => b.text)];

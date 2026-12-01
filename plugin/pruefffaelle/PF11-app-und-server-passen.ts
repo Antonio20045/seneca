@@ -5,10 +5,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { bahnenJob } from "../src/arbeitsdienst/bahnen.ts";
 import { faelligeAuftraegeJob, gespraecheJob } from "../src/arbeitsdienst/jobs.ts";
+import { werkzeugAuftrag } from "../src/arbeitsdienst/lauf.ts";
+import { leseRecht } from "../src/pforte/lesen.ts";
+import { lesenWerkzeug } from "../src/pforte/stand.ts";
 import { abgleichJob } from "../src/pforte/jetzt.ts";
 import { auftraege, eintraegeSeit, ereignisse, fragen, hole, laeufe } from "../src/register/lesen.ts";
 import { eingangJob } from "../src/quellen/eingang.ts";
-import { eintragSetzen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
+import { eintragSetzen, todoSetzen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { regelMs, regelZahl } from "../src/regeln.ts";
 import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
 
@@ -167,4 +170,12 @@ test("PF11 Meeting: die App legt es ab, beide Apps lesen Liste, Suche und Mitsch
   assert.equal(lies("meetings", { suche: "gibt es nicht" }).length, 0);
   assert.equal((lies("meeting", { id: liste[0].id }) as unknown as { mitschrift: unknown[] }).mitschrift.length, 1);
   assert.equal(eintraegeSeit(p.db, 0).length, 0);
+  assert.ok(leseRecht("produkt", "meeting") && leseRecht("produkt", "meetings"));
+  assert.match(lesenWerkzeug(p.db, "meeting", liste[0].id, "produkt"), /Wir passen die Agenda an/);
+  assert.match(lesenWerkzeug(p.db, "meetings", undefined, "produkt"), /KI-Workshop: Agenda/);
+  const auswertung = auftraege(p.db, ["bereit"]).find((a) => a.titel === "Meeting auswerten")!;
+  assert.throws(() => werkzeugAuftrag(p.db, { sitzung: "chat", agent: "seneca" }, { art: "erledigt", auftrag_id: String(auswertung.id) }), /nur der eigene Lauf/);
+  todoSetzen(p.db, { aktion: "anlegen", geraet: "seneca", felder: { titel: "Agenda verschicken", herkunft: `meeting:${liste[0].id}` } });
+  const punkte = (lies("meeting", { id: liste[0].id }) as unknown as { seneca: { punkte: { art: string; wer: string; status: string }[] } }).seneca.punkte;
+  assert.deepEqual(punkte.map((x) => [x.art, x.wer, x.status]), [["todo", "Antonio", "offen"]]);
 });

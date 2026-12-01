@@ -10,7 +10,6 @@ import { weg, wochenplan } from "./wochenplan.ts";
 import { fertigHeute, teamJetzt } from "./jetzt.ts";
 import { seitAus, verlaufText } from "./rueckblick.ts";
 import { verlauf } from "./verlauf.ts";
-import { leseRecht } from "./lesen.ts";
 import { meetingText } from "./meetings.ts";
 import { buendelFortschritt, entscheiden, fensterStart, optionenSicht } from "./entscheiden.ts";
 import type { Register } from "../register/schema.ts";
@@ -303,7 +302,7 @@ export function lesenWerkzeug(db: Register, was: string, id?: string, wer?: stri
   if (was === "auftrag" && id) return zeile(hole(db, "auftrag", id));
   if (was === "auftraege") return auftraege(db, ["vorgeschlagen", "geparkt", "bereit", "laeuft", "wartet", "wartet_auf_abnahme"]).filter((a) => a.quelle !== "dauerauftrag" && (a.verantwortlich === wer || a.auftraggeber === wer) && (!id || a.projekt === id)).map(zeile).join("\n") || "Du hast keine offenen Aufträge.";
   const sicht = { tag: tagSicht, koerper: koerperSicht, projekt: () => { const l = projekte(db, false, blaetter(db, jetzt)).liste, p = l.find((x) => x.name === id), wo = (t: number, uhrzeit = true) => new Date(t).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", ...(uhrzeit && { hour: "2-digit", minute: "2-digit" }) }); if (id && !p) throw new Error(`Projekt „${id}“ gibt es nicht oder es ruht. Es gibt: ${l.map((x) => x.name).join(", ") || "keins"}.`); return (p ? [p] : l).map((x) => [`${x.name}: ${x.worum ?? "ohne Worum"}. Stand: ${x.satz ?? "offen"}`, ...(p ? x.phasen.flatMap((ph) => [`Meilenstein „${ph.name}“ (${ph.zustand})${ph.bis ? `, bis ${wo(ph.bis, false)}` : ""}: ${ph.ziel ?? "ohne Ziel"}`, ...(ph.eintraege ?? []).map((e) => `  ${wo(e.wann)} ${e.titel} · ${e.dauer_min ?? "?"} min · ${e.art ?? "frei"} · ${e.erledigt ? "erledigt" : "offen"}${e.details ? ` · ${e.details}` : ""}`)]) : [])].join("\n")).join("\n") || "Keine Projekte."; } }[was]; if (sicht) return sicht(db, jetzt);
-  if (was === "meeting" || was === "meetings") { if (wer && !leseRecht(wer, "meeting")) throw new Error("Meetings liest nur, wer den Zugang meetings hat."); return meetingText(db, id); }
+  if (was === "meeting" || was === "meetings") return meetingText(db, id);
   if (was === "team") return team(db, jetzt).map((t) => `${t.name}: ${t.zustand}${t.satz ? `, ${t.satz}` : ""}`).join("\n");
   if (was === "status" || was === "fragen" || was === "auftrag") return statusSicht(db, jetzt);
   const praefix = { profil: "profil:", fakten: "fakt:", kontakt: "kontakt:" }[was];

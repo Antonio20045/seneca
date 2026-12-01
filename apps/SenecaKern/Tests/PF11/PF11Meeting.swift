@@ -19,6 +19,7 @@ struct PF11Meeting {
         #expect(MeetingLogik.zeile(l[0], kalender: k) == "10:44 · 20 Min. · mit Robert")
         #expect(MeetingLogik.senecaSatz(l[0].seneca, stand: l[0].stand) == "Seneca: 2 To-dos angelegt")
         #expect(MeetingLogik.senecaSatz(nil, stand: "ohne_zusammenfassung") == "Zusammenfassung fehlt noch")
+        #expect(MeetingLogik.punktZeile(MeetingPunkt(art: "auftrag", text: "Agenda ändern", wer: "Produkt", status: "fertig", satz: "Neue Agenda liegt bereit")) == "Agenda ändern · Produkt · fertig · Neue Agenda liegt bereit")
         #expect(MeetingLogik.senecaSatz(MeetingSeneca(auftrag_id: "x", zustand: "bereit"), stand: "vollstaendig") == "Seneca wertet aus …")
         #expect(MeetingLogik.dauer(45) == "45 Sek.")
     }
