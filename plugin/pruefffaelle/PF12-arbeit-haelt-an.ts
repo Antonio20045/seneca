@@ -9,8 +9,8 @@ import { aboFrei } from "../src/arbeitsdienst/abo.ts";
 import { knotenJob, signiere } from "../src/arbeitsdienst/rechenknoten.ts";
 import { faelligeAuftraegeJob, faelligeWirkungenJob, laeufePruefenJob, pflegenJob } from "../src/arbeitsdienst/jobs.ts";
 import { regelMs, regelZahl } from "../src/regeln.ts";
-import { aktiveLaeufe, auftraege, ereignisse, fragen, hole, laeufe, uhr, wert } from "../src/register/lesen.ts";
-import { auftragSetzen, frageBeantworten, frageStellen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
+import { auftraege, ereignisse, fragen, hole, laeufe, uhr, wert } from "../src/register/lesen.ts";
+import { auftragSetzen, frageStellen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
 
 test("PF12 ruhender Mitarbeiter wird nie geweckt und wacht nach dem Ende von selbst auf", async () => {
