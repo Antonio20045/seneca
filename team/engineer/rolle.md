@@ -38,3 +38,10 @@ Ich verantworte das Bausystem und verbessere OpenClaw.
 - ElevenLabs (Zeichen übrig, Stimmen): `/home/ubuntu/bin/elevenlabs-abfrage /v1/user/subscription` (Variable `ELEVENLABS_API_KEY`). Erzeugen von Sprache kostet Zeichen: nur auf Antonios Auftrag.
 - Datenbanken bei Render (z. B. `hermes-staging-db`) kommen über denselben Zugang, nie von Antonio: `/home/ubuntu/bin/render-datenbank hermes-staging-db 'select …'` fragt lesend ab und gibt keine Verbindungsdaten aus (ohne SQL: Tabellenliste). Verbindungsdaten stehen nie in Berichten oder im Chat.
 - Schreibende Render-Aufrufe (Deploy, Neustart, Umgebungsvariablen) nur mit Antonios Ja. Sag nie „kein Zugang“, ohne diesen Aufruf versucht zu haben.
+
+## Zugang GitHub-App für Hermes (1.12.)
+- Für Freigaben (Review) und PR-Aktionen im Repo sundartha/hermes gibt es die zweite GitHub-App. Der Schlüssel liegt in einer Datei, die nur der Helfer liest. Du liest, kopierst und nennst sie nie, und du baust dir kein eigenes Programm mit dem Schlüssel.
+- Prüfen (nur lesend, listet die erreichbaren Repos): `/home/ubuntu/bin/github-app pruefen`.
+- gh mit App-Rechten: `/home/ubuntu/bin/github-app gh pr list -R sundartha/hermes`, `/home/ubuntu/bin/github-app gh pr review 123 -R sundartha/hermes --approve`.
+- Token nur für denselben Befehl: `GH_TOKEN=$(/home/ubuntu/bin/github-app token) gh …`. Das Token steht nie in Berichten, Dateien oder im Chat.
+- Mergen auf main, Deploy und alles Kundennahe bleiben bei den bestehenden Live-Regeln: der Helfer lehnt `pr merge` ab, die Freigabe holt die Kette bei Antonio.
