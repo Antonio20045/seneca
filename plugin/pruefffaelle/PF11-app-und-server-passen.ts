@@ -178,4 +178,7 @@ test("PF11 Meeting: die App legt es ab, beide Apps lesen Liste, Suche und Mitsch
   todoSetzen(p.db, { aktion: "anlegen", geraet: "seneca", felder: { titel: "Agenda verschicken", herkunft: `meeting:${liste[0].id}` } });
   const punkte = (lies("meeting", { id: liste[0].id }) as unknown as { seneca: { punkte: { art: string; wer: string; status: string }[] } }).seneca.punkte;
   assert.deepEqual(punkte.map((x) => [x.art, x.wer, x.status]), [["todo", "Antonio", "offen"]]);
+  uebergang(p.db, "auftrag", String(auswertung.id), "laeuft", "starteLauf");
+  uebergang(p.db, "auftrag", String(auswertung.id), "erledigt", "fertig", { ergebnis: JSON.stringify({ satz: "Drei Aufträge gestartet.", links: ["x"] }) });
+  assert.equal((lies("meeting", { id: liste[0].id }) as unknown as { seneca: { satz: string } }).seneca.satz, "Drei Aufträge gestartet.");
 });
