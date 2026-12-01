@@ -304,3 +304,51 @@ zustaendig_wort_min 6
 zustaendig_treffer_min 3
 zustaendig_gespraech_gewicht 3
 zustaendig_stopp anpassen,machen,erstellen,schicken,senden,vorbereitung,vorbereiten,nächste,nächsten,nächster,mittwoch,donnerstag,montag,dienstag,freitag,klären,prüfen,besprechen,abstimmen,meeting,antonio,wolfgang,robert,oleg,damit,werden,müssen,sollen,wieder,heute,morgen,woche,wochen,termin,nochmal
+frei_modell_gemini_flash gemini-2.5-flash
+frei_modell_gemini_lite gemini-2.5-flash-lite
+frei_modell_groq_oss openai/gpt-oss-120b
+frei_modell_mistral_small mistral-small-latest
+frei_modell_mistral_medium mistral-medium-latest
+frei_grenze_gemini_flash 10,250,250000 zu_messen
+frei_grenze_gemini_lite 15,1000,250000 zu_messen
+frei_grenze_groq_oss 30,1000,8000 zu_messen
+frei_grenze_mistral_small 60,0,500000 zu_messen
+frei_grenze_mistral_medium 60,0,500000 zu_messen
+frei_url_gemini https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+frei_url_groq https://api.groq.com/openai/v1/chat/completions
+frei_url_mistral https://api.mistral.ai/v1/chat/completions
+frei_kette_nachlese gemini-flash,groq-oss,gemini-lite,mistral-small
+frei_kette_sperre gemini-lite,gemini-flash,groq-oss,mistral-small
+frei_kette_sache gemini-lite,gemini-flash,groq-oss,mistral-small
+frei_kette_orchestrator gemini-flash,mistral-medium,gemini-lite,groq-oss
+frei_kette_lauf gemini-flash,mistral-medium,gemini-lite
+frei_aus_nachlese ja
+frei_aus_sperre ja
+frei_aus_sache ja
+frei_aus_orchestrator ja
+frei_aus_lauf ja
+frei_parallel 2
+frei_takt_ms 200
+frei_streuung_ms 150
+frei_warte_max_s 120
+frei_zeit_s 100
+frei_zeichen_je_token 3
+frei_aus_schaetzung 500
+frei_max_aus 2048
+frei_max_aus_kurz 400
+frei_max_aus_max 16384
+frei_max_aus_orchestrator 4096
+frei_temperatur 0.2
+frei_sperre_429_s 60
+frei_sperre_5xx_s 30
+frei_sperre_auth_min 60
+frei_fehler_fenster_h 24
+frei_stichprobe_min 20
+frei_fehler_max_pct 15
+frei_fehler_zeichen 300
+frei_ordner /home/ubuntu/.openclaw/seneca/frei
+frei_stueck_zeichen 300000
+gegenwert_ein_cent_je_mio 200
+gegenwert_aus_cent_je_mio 1000
+mio_token 1000000
+prozent 100

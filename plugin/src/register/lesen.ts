@@ -246,3 +246,16 @@ export function wasGilt(db: Register, wer: string): string {
     "Meetings: Jedes Meeting Antonios (Zusammenfassung, Entscheidungen, Aufgaben, ganze Mitschrift) liest du mit seneca_lesen was meetings (Liste, jüngstes zuerst) und was meeting mit id. Sagt Antonio „das Meeting“, „heute im Meeting“ oder „was ich gesagt habe“, liest du zuerst die Liste, nimmst das passende (meist das jüngste von heute) und liest es ganz, bevor du antwortest oder fragst. Du hast dafür immer Zugriff; „kein Zugang“ ist nie die Antwort.",
     "Dein Verlauf: Fragt Antonio, was du oder das Team seit einer Zeit getan habt (letzte Stunden, gestern, seit Montag), liest du zuerst seneca_lesen was verlauf mit seit (id: du selbst, ein Mitarbeiter, team oder ein Projekt). Deine Sitzung kann neu sein, das Register hält jeden Lauf, jeden fertigen Auftrag, jedes Paket und jeden PR. Antworte daraus knapp mit den Ergebnissen und ihrer Quelle (Auftrag, PR), sag, was noch hält und warum, und rate nie; „meine Sitzung wurde zurückgesetzt“ ist nie die Antwort."].join("\n\n");
 }
+
+export function modellVerbrauch(db: Register, alias: string, seit: number): number {
+  return Number(db.prepare("SELECT count(*) AS n FROM modellaufruf WHERE alias = ? AND zeit >= ? AND status != 'auth'").get(alias, seit)?.n);
+}
+
+export function modellFehlerrate(db: Register, zweck: string, seit: number): { n: number; schlecht: number } {
+  const z = db.prepare("SELECT count(*) AS n, COALESCE(SUM(status = 'keine'), 0) AS schlecht FROM modellaufruf WHERE zweck = ? AND zeit >= ? AND (status = 'keine' OR (status = 'ok' AND anbieter != 'claude'))").get(zweck, seit);
+  return { n: Number(z?.n), schlecht: Number(z?.schlecht) };
+}
+
+export function modellBericht(db: Register, seit: number): Zeile[] {
+  return alle(db, "SELECT zweck, anbieter, modell, status, count(*) AS n, SUM(tokens_ein) AS ein, SUM(tokens_aus) AS aus, CAST(AVG(latenz_ms) AS INTEGER) AS latenz, SUM(gegenwert_cent) AS cent FROM modellaufruf WHERE zeit >= ? GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4", seit);
+}

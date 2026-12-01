@@ -449,3 +449,10 @@ export function korrekturZuruecknehmen(db: Register, nr: number): string {
     return "angenommen";
   });
 }
+
+type Modellaufruf = { zweck: string; anbieter: string; modell: string; alias: string; tokens_ein: number; tokens_aus: number; latenz_ms: number; wartezeit_ms: number; status: string; fehler?: string; rueckfall_von?: string; gegenwert_cent?: number; wer?: string; lauf_id?: string };
+
+export function modellaufrufSchreiben(db: Register, m: Modellaufruf): void {
+  db.prepare("INSERT INTO modellaufruf (zeit, zweck, anbieter, modell, alias, tokens_ein, tokens_aus, latenz_ms, wartezeit_ms, status, fehler, rueckfall_von, gegenwert_cent, wer, lauf_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(uhr.jetzt(), m.zweck, m.anbieter, m.modell, m.alias, m.tokens_ein, m.tokens_aus, m.latenz_ms, m.wartezeit_ms, m.status, m.fehler?.slice(0, regelZahl("frei_fehler_zeichen")) ?? null, m.rueckfall_von ?? null, m.gegenwert_cent ?? 0, m.wer ?? null, m.lauf_id ?? null);
+}

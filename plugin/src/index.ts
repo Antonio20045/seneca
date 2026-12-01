@@ -21,6 +21,7 @@ import { pushSender } from "./pforte/push.ts";
 import { zustellenJob, type Poster } from "./pforte/zustellen.ts";
 import { nachWerkzeug, pruefeAufruf, unklarePruefen, unteragentEnde, unteragentMerken } from "./ausgang/ausgang.ts";
 import { anlaesseJob, statistikAnlass, type Anlass } from "./lernen/anlass.ts";
+import { modellMethode, ueberVerteiler } from "./modelle/verteiler.ts";
 import { nachlese, nachleseJob, ueberUnteragent, widerspricht, type Modell } from "./lernen/nachlese.ts";
 import { dateiVorschau } from "./quellen/ablage.ts";
 import { eingangJob } from "./quellen/eingang.ts";
@@ -153,7 +154,7 @@ export default {
     const kalender = geheim(api, "kalender");
     const senden = pushSender(geheim(api, "push"));
     const befehl: Befehl = (argv, ms) => api.runtime.system.runCommandWithTimeout(argv, ms).then((r) => ({ code: r.code, stderr: r.stderr }));
-    const modell = ueberUnteragent(api.runtime.subagent);
+    const haiku = ueberUnteragent(api.runtime.subagent), modell = ueberVerteiler(db, haiku);
     const alle: typeof WERKZEUGE = [...WERKZEUGE, ["seneca_kalender", "Kalender lesen (aktion lesen: alle Termine von start bis ende, beides in Millisekunden; ohne ende nur der Tag von start); Seneca: anlegen, verschieben, loeschen. start und ende in Millisekunden. Mit Teilnehmern fragt der Ausgang.",
       Type.Object({ aktion: S, uid: O(S), titel: O(S), start: O(Z), ende: O(Z), ort: O(S), teilnehmer: O(Type.Array(S)), trotzdem: O(Type.Boolean()) }),
       (db, k, p) => kalenderWerkzeug(db, kalender, k.agent, p as Parameters<typeof kalenderWerkzeug>[3], k.sitzung)],
@@ -226,6 +227,7 @@ export default {
     route("/seneca/uhr/v1/abholen", (roh) => uhrAbholen(db, roh));
     route("/seneca/github", (roh, kopf) => ({ status: githubEingang(db, roh, kopf, geheim(api, "github").geheimnis) }));
     api.registerGatewayMethod("seneca.handeln", ({ params }) => handeln(db, params as Parameters<typeof handeln>[1]), { scope: "operator.write" });
+    api.registerGatewayMethod("seneca.modell", ({ params }) => modellMethode(db, params, haiku), { scope: "operator.write" });
     api.registerGatewayMethod("seneca.verstehen", ({ params }) => verstehen(db, String(params.satz ?? ""), uhr.jetzt()), { scope: "operator.read" });
     api.registerGatewayMethod("seneca.lesen", ({ params }) => lesen(db, params, uhr.jetzt()), { scope: "operator.read" });
     api.registerGatewayMethod("seneca.stand", ({ params }) => params.sicht === "datei" ? dateiVorschau(String(params.pfad ?? "")) : params.sicht === "gespraech" ? gespraechAnzeigen(db, String(params.sitzung)) : params.sicht === "tafel" ? tafelnSicht(db, uhr.jetzt()) : params.sicht === "seiten" ? seitenSicht(db, (params.bekannt ?? {}) as Record<string, unknown>, uhr.jetzt()) : params.sicht === "eintraege" ? tag(db, uhr.jetzt()) : params.sicht === "statistik" ? { woche: woche(db, uhr.jetzt()), lauf: lauf(db, params.lauf as string | undefined), tag: tag(db, uhr.jetzt()), monat: monat(db, uhr.jetzt()), jahr: jahr(db, uhr.jetzt()), uebung: uebung(db, uhr.jetzt(), params.uebung as string | undefined), buch: buch(db, uhr.jetzt(), params.buch as string | undefined), kennzahlen: ((k: { statistiken?: { titel: string; grund?: string; bereich?: string }[] } | null) => k && { ...k, statistiken: (k.statistiken ?? []).map((s) => ({ ...s, bereich: lebensbereich(`${s.titel} ${s.grund ?? ""}`, s.bereich) })) })(JSON.parse(wert(db, "statistik:kennzahlen")?.wert ?? "null")) }
