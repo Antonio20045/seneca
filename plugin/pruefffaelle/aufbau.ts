@@ -71,7 +71,7 @@ export function ladePlugin(ordner = mkdtempSync(join(tmpdir(), "seneca-plugin-")
   const db = oeffne(join(ordner, "register.sqlite"));
   const starte = (p: { sessionKey: string; message: string; model: string; idempotencyKey: string; werkzeuge: string[] }) => api.runtime.subagent.run(p);
   return {
-    db, starts, starte, ordner, llm, unteragent, befehle,
+    db, starts, starte, ordner, llm, unteragent, befehle, namen: () => [...werkzeuge.keys()],
     aufruf: (sitzung: string, toolName: string, params: Record<string, unknown>, toolCallId = `t-${Math.random()}`, agentId = "produkt") =>
       vorWerkzeug.map((h) => h({ toolName, params, toolCallId }, { sessionKey: sitzung, toolName, agentId })).find(Boolean) as { block: true; blockReason: string } | undefined,
     nachAufruf: (toolCallId: string) => haken.get("after_tool_call")?.({ toolName: "x", params: {}, toolCallId }, {}),
