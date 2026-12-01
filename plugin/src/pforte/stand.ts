@@ -3,6 +3,7 @@ import { istFokus } from "./planen.ts";
 import { aufgaben } from "./aufgaben.ts";
 import { berichte, rueckblick, tagesZahlen } from "./berichte.ts";
 import { erinnernUm, istSport, kalender, terminSicht } from "./kalender.ts";
+import { uhrErinnerungen, wegeVorlauf } from "./erinnern.ts";
 import { buendelText, heute, koerper, projektVon, restMin, stundeAlsWort, ungefaehr, uhrzeit, ZAHLWORT } from "./heute.ts";
 import { blaetter, projekte } from "./projekte.ts";
 import { weg, wochenplan } from "./wochenplan.ts";
@@ -229,6 +230,7 @@ export function stand(db: Register, eingabe: { geraet: string; revision?: number
     heute_erledigt: fertigHeute(db, tagBeginn).map((a) => ({ id: a.id, titel: klartext(String(a.titel)), ergebnis: JSON.parse(String(a.ergebnis ?? "null")),
       wer: anzeigeName(String(a.verantwortlich)), pruefer: !!a.pruefer_noetig, um: a.geaendert, min: Math.round((Number(a.geaendert) - Number(a.erstellt)) / 60000), kosten_cent: kostenSeit(db, 0, { auftrag_id: String(a.id) }) })),
     termine: termineAm(db, jetzt).map((t) => ({ ...terminSicht(db, t), weg: weg(db, t).kurz })),
+    wege: wegeVorlauf(db, jetzt),
     wochenplan: wochenplan(db, jetzt),
     verlauf: verlauf(db, tagBeginn, jetzt),
     aufgaben: aufg,
@@ -283,6 +285,7 @@ export function uhrStand(db: Register, jetzt: number) {
     tm: uhrTeam(db, jetzt),
     tg: termineAm(db, jetzt).filter((t) => !t.ganztag && t.ende > jetzt).slice(0, regelZahl("uhr_termine"))
       .map((t) => [sekundenAusMs(t.start), sekundenAusMs(t.ende), t.titel, t.ort ?? null, istSport(t.titel) ? "s" : istFokus(t) ? "f" : "t", weg(db, t).los_ms === null ? null : sekundenAusMs(Number(weg(db, t).los_ms))]),
+    er: uhrErinnerungen(db, jetzt),
     z: r ? { g: r.grund, b: sekundenAusMs(r.bis) } : null,
     st: (start?.gueltig_bis ?? 0) > jetzt ? [start?.wert, sekundenAusMs(Number(start?.gueltig_bis))] : null,
     koerper: { schlaf: koerper(db, letzteUhrzeit(regelText("tag_grenze"), jetzt), r)?.schlaf ?? null },

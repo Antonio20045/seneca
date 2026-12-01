@@ -186,11 +186,11 @@ export function kurzFrage(f: NeueFrage): NeueFrage {
   return f;
 }
 
-export type Eintrag = { wer: string; geraet: string; kennung: string; wortlaut: string; art?: "entscheidung" | "vorliebe" | "korrektur" | "regel"; bezug?: string[]; ersetzt?: number; kern?: string; auftrag_id?: string; frage_id?: string };
+export type Eintrag = { wer: string; geraet: string; kennung: string; wortlaut: string; art?: "entscheidung" | "vorliebe" | "korrektur" | "regel"; bezug?: string[]; ersetzt?: number; kern?: string; weg?: object; auftrag_id?: string; frage_id?: string };
 
 export function entscheidungFesthalten(db: Register, e: Eintrag): number {
   return schritt(db, () => {
-    const bezug = e.bezug ?? [], nr = ereignis(db, { art: "entscheidung", wer: e.wer, geraet: e.geraet, schluessel: e.kennung, auftrag_id: e.auftrag_id, frage_id: e.frage_id, satz: e.wortlaut, daten: { text: e.wortlaut, art: e.art ?? "entscheidung", bezug, ersetzt: e.ersetzt, kern: e.kern } });
+    const bezug = e.bezug ?? [], nr = ereignis(db, { art: "entscheidung", wer: e.wer, geraet: e.geraet, schluessel: e.kennung, auftrag_id: e.auftrag_id, frage_id: e.frage_id, satz: e.wortlaut, daten: { text: e.wortlaut, art: e.art ?? "entscheidung", bezug, ersetzt: e.ersetzt, kern: e.kern, weg: e.weg } });
     const grund = `Erledigt, weil Antonio um ${new Date(uhr.jetzt()).toTimeString().slice(0, 5)} entschieden hat: „${e.wortlaut.slice(0, regelZahl("titel_zeichen"))}“ (Eintrag ${nr}).`;
     for (const b of bezug) {
       const id = b.slice(b.indexOf(":") + 1), offen = b.startsWith("frage:") ? db.prepare("SELECT id FROM frage WHERE id = ? AND zustand = 'offen'").get(id) : b.startsWith("auftrag:") ? offeneFrage(db, id) : undefined;

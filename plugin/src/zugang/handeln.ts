@@ -1,4 +1,4 @@
-import { auftraege, hole, laeufe, laufZurSitzung, revision, spaeterBis, termineAm, uhr, wert } from "../register/lesen.ts";
+import { auftraege, ereignisse, hole, laeufe, laufZurSitzung, revision, spaeterBis, termineAm, uhr, wert } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import {
   anzeigeEntfernen, anzeigeGesehen, auftragAnlegen, auftragSetzen, entscheidungFesthalten, ereignis, eintragAendern, eintragSetzen, korrekturZuruecknehmen, frageBeantworten, frageVertagen, frageZuruecknehmen, handlung, todoSetzen, uebergang, wertSetzen,
@@ -49,6 +49,7 @@ const setze = (schluessel: (h: Handlung) => string, dauer?: () => number) => ja(
 });
 
 function wegSetzen(db: Register, uid: string, w: Wert, geraet: string): void {
+  if (geraet !== "iphone" && ereignisse(db, { art: "wert.gesetzt", schluessel: `wegzeit:${uid}`, grenze: 1 })[0]?.wer === "iphone") return;
   wertSetzen(db, `wegzeit:${uid}`, String(Math.round(Number(w.weg_min))), geraet);
   wertSetzen(db, `entfernung:${uid}`, String(Math.round(Number(w.entfernung_m))), geraet);
   if (w.art) wertSetzen(db, `wegart:${uid}`, String(w.art), geraet);

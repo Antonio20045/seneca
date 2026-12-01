@@ -129,6 +129,10 @@ frage_antworten_max 4
 frage_sperrwoerter Kette|Register|Mandant|Kennung|Auftrags-?ID|A-\d{3,}|Lauf-?(Nr|Nummer|ID)
 uhr_todos 3
 uhr_termine 4
+uhr_vorlauf_h 12
+uhr_erinnern_min 10,5
+uhr_wecken_abstand_min 5
+uhr_erinnerungen 12
 uhr_kurz_zeichen 9
 bereich_wachstum training|\blauf|gym|kraft|\brad\b|schwimm|yoga|\bsport|spanisch|kurs|lernen|lesen|meditat|mental|gewicht|körper|physio|arzt|schlaf
 bereich_soziales geburtstag|abendessen|mittagessen|eltern|mama|papa|familie|freund|party|kino|kaffee|besuch|privat
@@ -176,6 +180,8 @@ kal_suche_schritte 3
 weg_erinnern_vor_min 6 app
 weg_neu_min 5 app
 weg_zu_fuss_bis_min 20 vorschlag app
+weg_rad_bis_min 30 vorschlag app
+weg_eintraege 60
 kal_raster_min 15 app
 kal_raster_fein_min 5 app
 kal_bb_gut_ab 60 vorschlag app
@@ -205,7 +211,7 @@ luecke_faktor 1.5
 fokus_worte Fokus,Seneca-Block
 sport_worte Gym,Training,Laufen,Lauf,Trail,Yoga,Schwimmen,Rad
 wegzeit_vorlauf_min 60 app
-ankunft_puffer_min 0
+ankunft_puffer_min 3 app
 aufgaben_block_min 15
 team_schritte 3
 antwortet_max_min 45

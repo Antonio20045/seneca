@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { nachleseJob, ueberUnteragent } from "../src/lernen/nachlese.ts";
 import { ruhe, uhrStand } from "../src/pforte/stand.ts";
 import { ereignisse } from "../src/register/lesen.ts";
 import { wertSetzen } from "../src/register/schreiben.ts";
@@ -83,4 +84,24 @@ test("PF08 Lauf-Ruhe: Trail-Datenfeld hält Seneca still, die App im Hintergrund
   senden("leer");
   assert.equal(ruhe(p.db, um("10:05"))?.grund, "trail");
   assert.equal(ruhe(p.db, um("10:13")), undefined);
+});
+
+test("PF08 Termine von selbst: Weg aus Antonios Satz, Los vom iPhone, Uhr erinnert 10 und 5 Min vorher über Mitternacht, nachts nie", async () => {
+  const p = ladePlugin(), satz = "Zum Campus fahre ich mit dem Rad.", sitzung = "agent:seneca:main";
+  um("20:00");
+  const termin = (uid: string, tag: string, von: string, titel: string, ort?: string) => ({ uid, start: um(von, tag), ende: um(von, tag) + 3600000, titel, ort, teilnehmer: [], ganztag: false });
+  wertSetzen(p.db, "kalender:2026-11-27", JSON.stringify([termin("n", "2026-11-27", "23:30", "Spät")]), "kalender");
+  wertSetzen(p.db, "kalender:2026-11-28", JSON.stringify([termin("c", "2026-11-28", "07:30", "Workshop", "Ferdinand-Braun-Platz 1, 40549 Düsseldorf")]), "kalender");
+  um("20:00");
+  p.nachricht(sitzung, "w-1", satz);
+  p.llm.antworten.push(JSON.stringify({ eintraege: [{ art: "vorliebe", wortlaut: satz, kern: "Zum Campus mit dem Rad.", weg: { ziel: "Campus, Ferdinand-Braun-Platz", wohin: "zum Campus", art: "rad" } }] }));
+  p.haken("agent_end", { messages: [{ role: "assistant", content: "Gemerkt." }], success: true }, { sessionKey: sitzung });
+  await nachleseJob(p.db, ueberUnteragent(p.unteragent as never));
+  const stand = () => (p.methode("seneca.stand", { geraet: "iphone" }) as { wege: { uid: string; weg_soll: { art: string } | null }[] }).wege;
+  assert.equal(stand().find((t) => t.uid === "c")?.weg_soll?.art, "rad");
+  p.methode("seneca.handeln", { kennung: "w1", geraet: "iphone", art: "termin.weg", ziel: "c", wert: { weg_min: 14, entfernung_m: 3900, art: "rad" } });
+  p.methode("seneca.handeln", { kennung: "w2", geraet: "mac", art: "termin.weg", ziel: "c", wert: { weg_min: 40, entfernung_m: 3900, art: "fuss" } });
+  const er = (uhrStand(p.db, um("20:00")).er as [number, string, string, string][]).map(([t, titel, text, k]) => [new Date(t * 1000).toTimeString().slice(0, 5), titel, text, k]);
+  assert.deepEqual(er, [["07:13", "Jetzt los mit dem Rad", "14 Min zum Campus (an 07:30)", "li"], ["07:20", "In 10 Min: Workshop", "07:30 · Ferdinand-Braun-Platz 1, 40549 Düsseldorf", "e"], ["07:25", "In 5 Min: Workshop", "07:30 · Ferdinand-Braun-Platz 1, 40549 Düsseldorf", "e"]]);
+  assert.match(p.kontext(sitzung) ?? "", /Die Uhr meldet sich 10 und 5 Minuten vor jedem Termin/);
 });
