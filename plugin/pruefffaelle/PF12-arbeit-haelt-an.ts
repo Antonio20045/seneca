@@ -321,3 +321,13 @@ test("PF12 Ablage: Fertiges wandert in den Projektordner, Unbekanntes bleibt; Ei
   assert.deepEqual(hinweise.sort(), ["Gesellschaftsvertrag.md habe ich nach sundartha/allgemein gelegt.", "Vodafone Services-Review.md habe ich nach vodafone/projekte/services-review gelegt."]);
   zurueck();
 });
+
+test("PF12 Gateway startet gerade neu: der Start zählt nicht als Fehlversuch, kein Auftrag an Engineering, nach kurzer Wartezeit klappt er", async () => {
+  const p = ladePlugin(); um("09:00");
+  const id = auftragVonAntonio(p.db, "Etwas bauen"), aus = async () => { throw new Error("Abo-Reihenfolge nicht gesetzt: Gateway not reachable at ws://127.0.0.1:18789 (ECONNREFUSED)."); };
+  spaeter(6000);
+  for (let i = 0; i < regelZahl("start_fehler_auftrag_ab") + 1; i++) { await faelligeAuftraegeJob(p.db, aus); spaeter(regelMs("gateway_neustart_warten_min") + 1000); }
+  assert.deepEqual([hole(p.db, "auftrag", id).fehlversuche, auftraege(p.db, ["bereit"]).filter((x) => String(x.titel).startsWith("Start scheitert")).length], [0, 0]);
+  await faelligeAuftraegeJob(p.db, p.starte);
+  assert.equal(p.starts.length, 1);
+});
