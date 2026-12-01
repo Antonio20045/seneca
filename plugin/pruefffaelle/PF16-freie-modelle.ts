@@ -28,7 +28,7 @@ function aufbau(urls: { gemini: string; groq: string }, mehr: Record<string, str
   delete process.env.MISTRAL_API_KEY;
   verteilerZuruecksetzen();
   um("10:00");
-  return regelnMit({ frei_url_gemini: urls.gemini, frei_url_groq: urls.groq, frei_aus_nachlese: "nein", frei_warte_max_s: "1", frei_takt_ms: "20", frei_streuung_ms: "1", ...mehr });
+  return regelnMit({ frei_url_gemini: urls.gemini, frei_url_groq: urls.groq, frei_aus_nachlese: "nein", frei_schluesseldatei: "/nicht/da", frei_warte_max_s: "1", frei_takt_ms: "20", frei_streuung_ms: "1", ...mehr });
 }
 
 test("PF16 429 sperrt den Anbieter bis Retry-After, der nächste antwortet, das Protokoll nennt beide", async () => {

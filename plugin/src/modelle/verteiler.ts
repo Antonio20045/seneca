@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as schlafe } from "node:timers/promises";
 import { EINHEIT_MS, regelListe, regelMs, regelText, regelZahl } from "../regeln.ts";
@@ -44,6 +44,10 @@ const GUELTIG: Record<string, (t: string) => boolean> = {
   sperre: (t) => /0m[a-z0-9]{10,}|\d+/.test(t),
   sache: (t) => /^\s*(ja|nein)/i.test(t),
 };
+function schluessel(name: string): string | undefined {
+  const datei = regelText("frei_schluesseldatei"), z = process.env[name] ?? (existsSync(datei) ? readFileSync(datei, "utf8").split("\n").find((l) => l.startsWith(`${name}=`)) : undefined);
+  return z?.replace(/^[^=]*=/, "").replace(/^["']|["']$/g, "") || undefined;
+}
 const zustand = new Map<string, Zustand>();
 const zu = (alias: string): Zustand => zustand.get(alias) ?? (zustand.set(alias, { starts: [], laufend: 0, bis: 0, wartend: [0, 0, 0] }), zustand.get(alias) as Zustand);
 
@@ -91,7 +95,7 @@ async function sende(s: Stelle, a: Anfrage, kurz: boolean): Promise<Antwort> {
   const an = ANBIETER[s.anbieter], aus = Math.min(a.max_aus ?? (kurz ? regelZahl("frei_max_aus_kurz") : regelZahl("frei_max_aus")), regelZahl("frei_max_aus_max"));
   const r = await fetch(an.url(), {
     method: "POST", signal: AbortSignal.timeout(regelMs("frei_zeit_s")),
-    headers: { "content-type": "application/json", authorization: `Bearer ${process.env[an.schluessel]}` },
+    headers: { "content-type": "application/json", authorization: `Bearer ${schluessel(an.schluessel)}` },
     body: JSON.stringify({ model: s.modell, temperature: regelZahl("frei_temperatur"), max_tokens: aus, ...(DENKEN[s.alias ?? ""] ?? {}), ...(a.zweck === "nachlese" ? { response_format: { type: "json_object" } } : {}),
       messages: [{ role: "system", content: a.system }, { role: "user", content: a.text }] }),
   });
@@ -122,7 +126,7 @@ export async function frei(db: Register, a: Anfrage): Promise<Ergebnis> {
   let von: string | undefined;
   for (const [alias, bis] of [regelMs("frei_warte_kurz_s"), regelMs("frei_warte_max_s")].flatMap((w) => (a.kette ?? KETTE[z]?.() ?? []).map((x) => [x, t0 + w] as const))) {
     const s = STELLEN[alias]?.(); if (s) s.alias = alias;
-    if (versucht.has(alias) || !s || !process.env[ANBIETER[s.anbieter].schluessel] || zu(alias).bis > bis || !(await platz(db, alias, s, tokens, PRIO[z] ?? 2, bis))) continue;
+    if (versucht.has(alias) || !s || !schluessel(ANBIETER[s.anbieter].schluessel) || zu(alias).bis > bis || !(await platz(db, alias, s, tokens, PRIO[z] ?? 2, bis))) continue;
     versucht.add(alias);
     const start = Date.now(), zeile = { zweck: a.zweck, anbieter: s.anbieter, modell: s.modell, alias, wer: a.wer, lauf_id: a.lauf_id, wartezeit_ms: start - t0, rueckfall_von: von };
     let r: Antwort | undefined, fehler = "";
