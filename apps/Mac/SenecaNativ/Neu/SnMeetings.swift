@@ -73,6 +73,10 @@ struct SnMeetingsSeite: View {
         .background { Button("") { modell.zurueckGehen() }.keyboardShortcut(.cancelAction).opacity(0).disabled(modell.blattId != nil) }
         .task { await liste.lade(); waehle(); await dienst.gleicheAb() }
         .task(id: store.stand?.revision ?? 0) { await liste.lade() }
+        .task(id: modell.route.pfad) {
+            if let q = modell.route.q["suche"] { liste.suche = q }
+            if let a = modell.route.id { await liste.lade(); if let k = eintraege.first(where: { $0.aufnahme == a }) { oeffne(k) } }
+        }
         .onChange(of: dienst.abgeglichen) { Task { await liste.lade(); waehle() } }
         .accessibilityIdentifier("seite-meetings")
     }
@@ -115,7 +119,7 @@ struct SnMeetingsSeite: View {
                 }
                 .padding(.bottom, 140)
             }
-            .snRandAus().padding(.top, 8)
+            .snRandAus(oben: 24, obenFrei: 0).padding(.top, 8)
         }
     }
 
@@ -182,7 +186,7 @@ struct SnMeetingDetail: View {
                 aktionen.padding(.top, 16)
                 if !m.worum.isEmpty { titel("WORUM ES GING"); Text(m.worum).font(Schrift.grotesk(15)).lineHeight(.exact(points: 22)).foregroundStyle(TafelFarbe.text).fixedSize(horizontal: false, vertical: true) }
                 punkte("ENTSCHEIDUNGEN", m.entscheidungen)
-                punkte("AUFGABEN", m.aufgaben.map { ($0.antonio ? "Du: " : "") + $0.text })
+                punkte("AUFGABEN", m.aufgaben.map(\.text))
                 punkte("OFFENE FRAGEN", m.offen)
                 titel("MITSCHRIFT · \(m.mitschrift.count) BEITRÄGE")
                 LazyVStack(alignment: .leading, spacing: 16) {
@@ -199,7 +203,7 @@ struct SnMeetingDetail: View {
             }
             .padding(.bottom, 140)
         }
-        .snRandAus()
+        .snRandAus(oben: 24, obenFrei: 0)
         .task { spieler.lade(aufnahme?.name) }
         .onDisappear { spieler.halt() }
         .accessibilityIdentifier("meeting-detail")
