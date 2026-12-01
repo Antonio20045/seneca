@@ -5,7 +5,7 @@ import { unklarePruefen } from "../src/ausgang/ausgang.ts";
 import { ereignisse, fragen, hole, kinder, laeufe } from "../src/register/lesen.ts";
 import { auftragSetzen, frageBeantworten, frageStellen, frageZuruecknehmen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { zustellenJob } from "../src/pforte/zustellen.ts";
-import { auftragVonAntonio, jaNeinFrage, ladePlugin, spaeter, um } from "./aufbau.ts";
+import { auftragVonAntonio, jaNeinFrage, ladePlugin, prAntwort, spaeter, um } from "./aufbau.ts";
 
 const ANRUF = "hermes__place_call";
 const MAIL = "mcp__zoho-mail__zoho_mail_send_mail";
@@ -210,6 +210,23 @@ test("PF05 l) Live fragt nur, was wirklich ausliefert, je Auftrag und Art einmal
   frageBeantworten(q.db, { frage_id: String(freigabe(q, "ausfuehrliches_ja")?.id), antwort: "nein", geraet: "mac", kennung: "l3" });
   assert.match(String(q.aufruf(s2, "exec", { command: "gh pr merge 124 --rebase" })?.blockReason), /abgelehnt/);
   assert.equal(freigabe(q, "ausfuehrliches_ja"), undefined);
+  const gut = { state: "OPEN", baseRefName: "master", mergeStateStatus: "CLEAN", headRefOid: "k2", reviews: [{ author: { login: "sundartha-pruefer" }, state: "APPROVED", commit: { oid: "k1" } }, { author: { login: "sundartha-pruefer" }, state: "APPROVED", commit: { oid: "k2" } }, { author: { login: "sundartha-pruefer" }, state: "COMMENTED", commit: { oid: "k2" } }] };
+  const hermes = (nr: number) => ({ command: `cd /tmp && gh pr merge ${nr} -R sundartha/hermes --rebase --auto 2>&1 | tail -5` });
+  const t = ladePlugin();
+  const s3 = (await imLauf(t)).sitzung;
+  prAntwort(gut);
+  assert.equal(t.aufruf(s3, "exec", hermes(6893)), undefined);
+  assert.equal(t.aufruf(s3, "exec", hermes(6616)), undefined);
+  assert.equal(fragen(t.db, "offen").filter((f) => f.wirkung_aussen === "live").length, 0);
+  assert.ok(t.aufruf(s3, "exec", { command: "gh pr merge 6893 --rebase" })?.block);
+  assert.ok(t.aufruf(s3, "exec", { command: "gh pr merge 68 -R sundartha/seneca --squash" })?.block);
+  assert.ok(t.aufruf(s3, "exec", { command: "gh pr merge 6893 -R sundartha/hermes --delete-branch" })?.block);
+  assert.ok(t.aufruf(s3, "exec", { command: "gh pr merge 6893 -R sundartha/hermes && npm publish" })?.block);
+  for (const ungueltig of [{ ...gut, mergeStateStatus: "BLOCKED" }, { ...gut, state: "MERGED" }, { ...gut, baseRefName: "dev" }, { ...gut, headRefOid: "k3" }, { ...gut, reviews: [...gut.reviews, { author: { login: "sundartha-pruefer" }, state: "CHANGES_REQUESTED", commit: { oid: "k2" } }] }, { ...gut, reviews: [{ author: { login: "Antonio20045" }, state: "APPROVED", commit: { oid: "k2" } }] }, undefined]) {
+    prAntwort(ungueltig);
+    assert.ok(t.aufruf(s3, "exec", hermes(6883))?.block, JSON.stringify(ungueltig));
+  }
+  prAntwort(undefined);
   const r = ladePlugin();
   const b = (await imLauf(r)).a;
   const falsch = jaNeinFrage(r.db, b, "Engineer will eine neue Fassung live ausliefern. Freigeben?", { von: "ausgang", art: "ausfuehrliches_ja", wirkung_aussen: "live", roh: JSON.stringify({ command: harmlos[0] }) });
