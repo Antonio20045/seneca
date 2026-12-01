@@ -5,6 +5,7 @@ import { auftragAnlegen, befund, ereignis, frageBeantworten, frageStellen, ueber
 import { regelListe, regelText, regelZahl } from "../regeln.ts";
 import { anzeigeName, mandat } from "../team.ts";
 import { ausgefuehrt } from "./befehle.ts";
+import { mergeOhneFrage } from "./hauptstand.ts";
 import { normalisiere, stufe } from "./kontakte.ts";
 
 type Aufruf = { werkzeug: string; params: Record<string, unknown>; sitzung: string; agent: string; aufrufId?: string; ruhe: () => { grund: string; durchbruch: boolean } | undefined };
@@ -113,6 +114,8 @@ function vorWerkzeug(db: Register, a: Aufruf, n?: Nachricht): Urteil {
   if (ziel !== undefined) return unteragent(db, a, ziel);
   const live = liveArt(a);
   if (live?.art === "gateway" && a.agent !== regelText("bausystem")) return sperre(db, a, "Kein Agent startet das Gateway neu. Nur der Bauablauf mit Antonios Ja.");
+  const gruen = live?.art === "live" && a.werkzeug === "exec" && typeof a.params.command === "string" ? mergeOhneFrage(a.params.command) : undefined;
+  if (gruen) return starten(db, a, `merge:${gruen.join(",")}:${a.aufrufId ?? uhr.jetzt()}`, { kanal: "live", empfaenger: gruen, stufe: "frei", werkzeug: a.werkzeug });
   if (live && (live.art === "gateway" || mandat(a.agent).befugnisse.live_nur_mit_ja)) return freigeben(db, a, bezug(db, a), { kanal: live.art, empfaenger: [], stufe: "ausfuehrlich", werkzeug: a.werkzeug }, n, live.befehl);
   const w = aussenWerkzeug(a);
   if (!w) return undefined;
