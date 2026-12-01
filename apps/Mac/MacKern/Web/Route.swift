@@ -1,9 +1,9 @@
 import Foundation
 
 enum Seite: String, CaseIterable {
-    case heute, entscheidungen, projekte, kalender, chat, statistik, team
+    case heute, entscheidungen, projekte, kalender, chat, statistik, team, meetings
 
-    static let leiste: [Seite] = [.heute, .projekte, .entscheidungen, .kalender, .statistik, .chat, .team]
+    static let leiste: [Seite] = [.heute, .projekte, .entscheidungen, .kalender, .meetings, .statistik, .chat, .team]
 
     var titel: String {
         switch self {
@@ -14,6 +14,7 @@ enum Seite: String, CaseIterable {
         case .projekte: return "Projekte"
         case .statistik: return "Übersichten"
         case .team: return "Team"
+        case .meetings: return "Meetings"
         }
     }
 

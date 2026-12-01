@@ -291,4 +291,6 @@ lesen_antwort_kb 1024
 verlauf_standard 24h
 verlauf_zeilen 25
 bahnen_projekt Hermes
-lese_zugang eintraege/garmin,kennzahlen/garmin
+lese_zugang eintraege/garmin,kennzahlen/garmin,meeting/meetings,meetings/meetings
+meeting_kb 600
+meeting_treffer_zeichen 60

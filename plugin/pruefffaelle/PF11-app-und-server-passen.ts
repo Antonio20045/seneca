@@ -6,7 +6,8 @@ import { test } from "node:test";
 import { bahnenJob } from "../src/arbeitsdienst/bahnen.ts";
 import { faelligeAuftraegeJob, gespraecheJob } from "../src/arbeitsdienst/jobs.ts";
 import { abgleichJob } from "../src/pforte/jetzt.ts";
-import { ereignisse, fragen, hole, laeufe } from "../src/register/lesen.ts";
+import { auftraege, eintraegeSeit, ereignisse, fragen, hole, laeufe } from "../src/register/lesen.ts";
+import { eingangJob } from "../src/quellen/eingang.ts";
 import { eintragSetzen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { regelMs, regelZahl } from "../src/regeln.ts";
 import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
@@ -146,4 +147,24 @@ test("PF11 Bauplätze: nur die Phase bau belegt einen Platz, CI und Merge zähle
   const z = p.methode("seneca.stand", { geraet: "mac" }) as { uebersicht: { plaetze: string }; mitarbeiter: { id: string; pakete: { satz: string; plaetze: { bau: number; max: number } } | null }[] };
   assert.match(z.uebersicht.plaetze, /^baut 1 von 5 · wartet 4 · Mac aus/);
   assert.deepEqual([z.mitarbeiter.find((m) => m.id === "produkt")?.pakete?.satz, z.mitarbeiter.find((m) => m.id === "produkt")?.pakete?.plaetze], ["1 bauen, 2 in Prüfung, 1 warten", { bau: 1, max: 5, mac_bau: 0, mac_max: 0 }]);
+});
+
+test("PF11 Meeting: die App legt es ab, beide Apps lesen Liste, Suche und Mitschrift, Seneca wertet es genau einmal aus", () => {
+  const p = ladePlugin(), t = um("10:44"), handle = (k: string, wert: object) => (p.methode("seneca.handeln", { kennung: k, geraet: "mac", art: "meeting.ablegen", wert }) as { ergebnis: string }).ergebnis;
+  const m = { aufnahme: "20261201-104453", titel: "KI-Workshop", beginn: t, dauer_s: 1203, sprecher: ["Du"], stand: "vollstaendig", worum: "Agenda", entscheidungen: ["Agenda an Robert"],
+    aufgaben: [{ text: "Agenda erstellen", antonio: true }], offen: [], mitschrift: [{ wer: "Du", t: 6, text: "Wir passen die Agenda an und schicken sie an Robert." }] };
+  assert.match(handle("m0", { ...m, aufnahme: "kaputt" }), /meeting_unvollstaendig/);
+  assert.equal(handle("m1", m), "angenommen");
+  assert.equal(handle("m2", { ...m, titel: "KI-Workshop: Agenda" }), "angenommen");
+  assert.equal(handle("m3", { ...m, aufnahme: "20261118-152753", beginn: t - 1, nachgetragen: true }), "angenommen");
+  eingangJob(p.db);
+  const lies = (weg: string, filter: object) => (p.methode("seneca.lesen", { geraet: "iphone", weg, filter }) as { daten: { id: string; titel: string; treffer: string | null; seneca: { zustand: string } | null; mitschrift: unknown[] }[] }).daten;
+  const liste = lies("meetings", {});
+  assert.deepEqual(liste.map((x) => x.titel), ["KI-Workshop: Agenda", "KI-Workshop"]);
+  assert.equal(auftraege(p.db, ["bereit"]).filter((a) => a.titel === "Meeting auswerten").length, 1);
+  assert.ok(liste[0].seneca && !liste[1].seneca);
+  assert.match(String(lies("meetings", { suche: "robert" })[0].treffer), /an Robert/);
+  assert.equal(lies("meetings", { suche: "gibt es nicht" }).length, 0);
+  assert.equal((lies("meeting", { id: liste[0].id }) as unknown as { mitschrift: unknown[] }).mitschrift.length, 1);
+  assert.equal(eintraegeSeit(p.db, 0).length, 0);
 });

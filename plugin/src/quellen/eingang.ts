@@ -27,9 +27,10 @@ function sensor(db: Register, e: Zeile, s: Sensor): void {
 }
 
 function auswerten(db: Register, e: Zeile, quelle: string, verweis: unknown): void {
-  const wer = regelText("dauerauftraege_von");
+  const wer = regelText("dauerauftraege_von"), meeting = quelle === "meeting" && (verweis as { meeting?: string })?.meeting ? verweis as { meeting: string; titel: string } : null;
   auftragAnlegen(db, {
-    art: "system", wortlaut: `Neuer Eingang (${quelle}): ${JSON.stringify(verweis)}. Ordne ihn in Bereich und Projekt ein. Beschlüsse und Zusagen werden Vorschläge an Antonio.`,
+    art: "system", wortlaut: meeting ? `Neues Meeting „${meeting.titel}“ (meeting ${meeting.meeting}). Lies es mit seneca_lesen was meeting id ${meeting.meeting} und ordne es in Bereich und Projekt ein. Antonios eigene Aufgaben werden To-dos, Aufgaben für Mitarbeiter Aufträge an den zuständigen, Termine Vorschläge mit termin. Schreib ins Ergebnis einen Satz, was daraus geworden ist; Antonio sieht ihn beim Meeting.`
+      : `Neuer Eingang (${quelle}): ${JSON.stringify(verweis)}. Ordne ihn in Bereich und Projekt ein. Beschlüsse und Zusagen werden Vorschläge an Antonio.`,
     wortlaut_quelle: `eingang:${e.nr}`, titel: quelle === "meeting" ? "Meeting auswerten" : "Eingang einordnen", ziel: "Eingang eingeordnet, Zusagen als Vorschlag", abnahme: "Fortschreibung mit Beleg",
     abnahme_durch: "beleg", pruefer_noetig: false, verantwortlich: wer, auftraggeber: wer, quelle: "eigene_idee", bereich: mandat(wer).bereich[0], arbeitsart: "eingang", naechster_anlass: uhr.jetzt(),
   });

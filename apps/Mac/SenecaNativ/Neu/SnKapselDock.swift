@@ -2,14 +2,14 @@ import SwiftUI
 import Combine
 
 enum SnOrt: CaseIterable {
-    case heute, team, projekte, fragen, kalender, statistik, gespraeche
+    case heute, team, projekte, fragen, kalender, meetings, statistik, gespraeche
 
     var titel: String {
-        switch self { case .heute: "Heute"; case .team: "Team"; case .projekte: "Projekte"; case .fragen: "Entscheiden"; case .kalender: "Kalender"; case .statistik: "Übersichten"; case .gespraeche: "Gespräche" }
+        switch self { case .heute: "Heute"; case .team: "Team"; case .projekte: "Projekte"; case .fragen: "Entscheiden"; case .kalender: "Kalender"; case .meetings: "Meetings"; case .statistik: "Übersichten"; case .gespraeche: "Gespräche" }
     }
 
     var seite: Seite {
-        switch self { case .heute: .heute; case .team: .team; case .projekte: .projekte; case .fragen: .entscheidungen; case .kalender: .kalender; case .statistik: .statistik; case .gespraeche: .chat }
+        switch self { case .heute: .heute; case .team: .team; case .projekte: .projekte; case .fragen: .entscheidungen; case .kalender: .kalender; case .meetings: .meetings; case .statistik: .statistik; case .gespraeche: .chat }
     }
 
     static func fragen(_ s: SenecaStand?) -> Int { s?.offeneFragen.count ?? 0 }
@@ -21,6 +21,7 @@ enum SnOrt: CaseIterable {
         case .projekte: .projekte
         case .entscheidungen: .fragen
         case .kalender: .kalender
+        case .meetings: .meetings
         case .statistik: .statistik
         case .chat: .gespraeche
         }

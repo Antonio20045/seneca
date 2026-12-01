@@ -189,6 +189,9 @@ struct SenecaNativApp: App {
         meeting.stand = { [weak modell] in modell?.store.stand }
         meeting.handle = { [weak modell] a, z, w in modell?.store.handle(a, ziel: z, wert: w) }
         meeting.oeffneFenster = { openWindow(id: "meeting") }
+        meeting.zeigeMeetings = { [weak modell] in modell?.zeigeFenster(Route(.meetings)) }
+        meeting.rufe = { [weak modell] f, p in guard let modell else { throw SenecaError.offline }; return try await modell.store.rufe(f, params: p) }
+        modell.meetings.lesen = { [weak modell] p in guard let modell else { throw SenecaError.offline }; return try await modell.store.rufe("seneca.lesen", params: p) }
         meeting.melde = { [weak modell] k, t, x, kn in Task { await modell?.dienste.mitteilungen.zeigeMeeting(k, t, x, kn) } }
         if !MacPfade.nebenher { meeting.starteWache() }
         #if DEBUG

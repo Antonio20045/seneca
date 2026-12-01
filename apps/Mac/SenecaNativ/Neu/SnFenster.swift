@@ -428,7 +428,6 @@ struct SnHeuteMitFenster: View {
     @ObservedObject private var notizen: NotizblockModell
     @ObservedObject private var uebersicht: OverviewStore
     @ObservedObject private var store: SenecaStore
-    @ObservedObject private var meeting = MeetingDienst.gemeinsam
     @State private var zeiger = SnZeigerKasten()
     @State private var wieder: Int?
     @State private var vorher: Set<String> = []
@@ -459,10 +458,7 @@ struct SnHeuteMitFenster: View {
             let quelle = SnQuelleMitEntscheidungen(basis: daten, entschieden: daten.istEcht ? [] : Set(fenster.entschieden.keys))
             ZStack(alignment: .top) {
                 Group {
-                    if modell.meetingOffen, let a = meeting.ablage {
-                        SnMeetingErgebnis(e: a.ergebnis, datei: a.datei, dienst: meeting, zurueck: { modell.meetingOffen = false }, todos: store.stand?.todos ?? [])
-                            .background { Button("") { modell.meetingOffen = false }.keyboardShortcut(.cancelAction).opacity(0) }
-                    } else if let t = store.stand?.termine?.first(where: { $0.uid == modell.meetingTermin }), t.meeting != nil {
+                    if let t = store.stand?.termine?.first(where: { $0.uid == modell.meetingTermin }), t.meeting != nil {
                         SnMeetingEcht(modell: modell, store: store, termin: t)
                             .onDisappear { modell.meetingTermin = nil }
                     } else if let s = store.stand {

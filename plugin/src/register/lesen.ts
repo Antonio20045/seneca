@@ -195,8 +195,10 @@ export const entscheidungenSeit = (db: Register, wer: string[], seit: number): Z
 export const fragenSeit = (db: Register, seit: number): Zeile[] => alle(db, "SELECT f.*, a.verantwortlich, a.projekt FROM frage f JOIN auftrag a ON a.id = f.auftrag_id WHERE f.gestellt >= ? ORDER BY f.gestellt", seit);
 
 export function eintraegeSeit(db: Register, seit: number): Zeile[] {
-  return alle(db, "SELECT * FROM eintrag WHERE zustand = 'gueltig' AND zeit >= ? ORDER BY zeit", seit);
+  return alle(db, "SELECT * FROM eintrag WHERE zustand = 'gueltig' AND art != 'meeting' AND zeit >= ? ORDER BY zeit", seit);
 }
+export const meetingZeilen = (db: Register): Zeile[] => alle(db, "SELECT * FROM eintrag WHERE art = 'meeting' AND zustand = 'gueltig' ORDER BY zeit DESC");
+export const meetingAuswertung = (db: Register, id: string): Zeile | undefined => alle(db, "SELECT * FROM auftrag WHERE titel = 'Meeting auswerten' AND wortlaut LIKE ? ORDER BY erstellt DESC LIMIT 1", `%${id}%`)[0];
 
 const GILT = `e.art = 'entscheidung' AND e.daten IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ereignis x WHERE x.art = 'entscheidung' AND x.daten IS NOT NULL AND json_extract(x.daten, '$.ersetzt') = e.nr)`;
 const wann = (t: unknown) => new Date(Number(t)).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });

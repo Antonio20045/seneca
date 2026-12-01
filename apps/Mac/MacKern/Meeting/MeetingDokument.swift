@@ -157,4 +157,33 @@ enum MeetingDokument {
         try FileManager.default.moveItem(at: datei, to: ziel)
         return ziel
     }
+    static func inhalt(_ md: String, aufnahme: String, beginn: Date, dauer: Double) -> [String: Any] {
+        let teile = md.components(separatedBy: "\n## ")
+        let kopf = teile.first ?? ""
+        func abschnitt(_ name: String) -> [String] {
+            guard let t = teile.first(where: { $0.hasPrefix(name + "\n") }) else { return [] }
+            return t.components(separatedBy: "\n").dropFirst().map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.hasPrefix("_") }
+        }
+        let punkte = { (n: String) in abschnitt(n).filter { $0.hasPrefix("- ") }.map { String($0.dropFirst(2)).replacingOccurrences(of: "**", with: "") } }
+        let sprecherZeile = kopf.components(separatedBy: "\n").first { $0.hasPrefix("- **Sprecher:** ") }.map { String($0.dropFirst("- **Sprecher:** ".count)) } ?? ""
+        var sprecher: [String] = [], tiefe = 0, jetzt = ""
+        for c in sprecherZeile {
+            if c == "(" { tiefe += 1 } else if c == ")" { tiefe -= 1 }
+            if c == ",", tiefe == 0 { sprecher.append(jetzt.trimmingCharacters(in: .whitespaces)); jetzt = "" } else { jetzt.append(c) }
+        }
+        if !jetzt.trimmingCharacters(in: .whitespaces).isEmpty { sprecher.append(jetzt.trimmingCharacters(in: .whitespaces)) }
+        let muster = try? NSRegularExpression(pattern: #"^\*\*(.+?)\*\* \[([0-9:]+)\] (.*)$"#)
+        let mitschrift: [[String: Any]] = abschnitt("Mitschrift").compactMap { z in
+            let ns = z as NSString
+            guard let m = muster?.firstMatch(in: z, range: NSRange(location: 0, length: ns.length)) else { return nil }
+            let t = ns.substring(with: m.range(at: 2)).split(separator: ":").reduce(0.0) { $0 * 60 + (Double($1) ?? 0) }
+            return ["wer": ns.substring(with: m.range(at: 1)), "t": t, "text": ns.substring(with: m.range(at: 3)).replacingOccurrences(of: " ▮ gemerkt", with: "")]
+        }
+        return ["aufnahme": aufnahme, "titel": (kopf.components(separatedBy: "\n").first ?? "").replacingOccurrences(of: "# ", with: ""),
+                "beginn": (beginn.timeIntervalSince1970 * 1000).rounded(), "dauer_s": dauer.rounded(), "sprecher": sprecher,
+                "stand": MeetingArchiv.hatZusammenfassung(md) ? "vollstaendig" : "ohne_zusammenfassung", "worum": abschnitt("Worum es ging").joined(separator: "\n"),
+                "entscheidungen": punkte("Entscheidungen"), "offen": punkte("Offene Fragen"),
+                "aufgaben": punkte("Aufgaben").map { ["text": $0.hasPrefix("[ ] ") || $0.hasPrefix("[x] ") ? String($0.dropFirst(4)) : $0, "antonio": $0.hasPrefix("[") ] },
+                "mitschrift": mitschrift]
+    }
 }
