@@ -1,5 +1,5 @@
 #!/bin/bash
-# frei "Frage" [Datei ...]   Material aus Dateien und/oder stdin; Antwort eines freien Modells auf stdout.
+# FREI_KETTE=groq-oss frei "Frage" [Datei ...]  (Kette sonst automatisch)   Material aus Dateien und/oder stdin; Antwort eines freien Modells auf stdout.
 set -eu
 export PATH="$HOME/.npm-global/bin:$PATH"
 [ $# -ge 1 ] || { echo 'Aufruf: frei "Frage" [Datei ...]  (Material auch über stdin)' >&2; exit 2; }
@@ -9,7 +9,7 @@ paket="$ordner/$(date +%s)-$$.txt"
 for f in "$@"; do printf '=== Datei: %s ===\n' "$f" >> "$paket"; cat "$f" >> "$paket"; printf '\n' >> "$paket"; done
 [ -t 0 ] || cat >> "$paket"
 [ -s "$paket" ] || printf '(kein Material)\n' >> "$paket"
-params=$(PAKET="$paket" FRAGE="$frage" python3 -c 'import json,os;print(json.dumps({"datei":os.environ["PAKET"],"frage":os.environ["FRAGE"]}))')
+params=$(PAKET="$paket" FRAGE="$frage" KETTE="${FREI_KETTE:-}" python3 -c 'import json,os;d={"datei":os.environ["PAKET"],"frage":os.environ["FRAGE"]};k=os.environ["KETTE"];d.update({"kette":k} if k else {});print(json.dumps(d))')
 antwort=$(openclaw gateway call seneca.modell --json --timeout 900000 --params "$params")
 rm -f "$paket"
 printf '%s' "$antwort" | python3 -c '

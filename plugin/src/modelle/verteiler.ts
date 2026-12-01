@@ -162,7 +162,7 @@ export async function modellMethode(db: Register, p: Record<string, unknown>, ha
   if (pfad && !pfad.startsWith(`${ordner}/`)) throw new Error("Datei nur aus dem Ordner der freien Modelle");
   const daten = pfad ? readFileSync(pfad, "utf8") : String(p.text ?? ""), aufgabe = String(p.frage ?? "Fasse zusammen."), stueck = regelZahl("frei_stueck_zeichen");
   const teile = Array.from({ length: Math.max(1, Math.ceil(daten.length / stueck)) }, (_, i) => daten.slice(i * stueck, (i + 1) * stueck));
-  const eins = (system: string, text: string): Promise<Ergebnis> => frei(db, { zweck: "orchestrator", system, text, max_aus: regelZahl("frei_max_aus_orchestrator") })
+  const eins = (system: string, text: string): Promise<Ergebnis> => frei(db, { zweck: "orchestrator", system, text, kette: p.kette ? String(p.kette).split(",") : undefined, max_aus: regelZahl("frei_max_aus_orchestrator") })
     .catch(async (f: Error) => ({ text: await haiku(system, text), alias: "haiku", modell: `${regelText("modell_haiku")} (${f.message})` }));
   const system = "Du liest Material für den Orchestrator eines Entwicklungsteams und antwortest knapp, sachlich und auf Deutsch. Nenne nur, was im Material steht; erfinde keine Zahlen, Namen oder Pfade. Fehlt etwas, sag es.";
   const r = teile.length === 1 ? await eins(system, `Aufgabe: ${aufgabe}\n\nMaterial:\n${daten}`)
