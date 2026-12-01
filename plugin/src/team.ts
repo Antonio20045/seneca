@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 
-export type Stufe = "lokal" | "haiku" | "sonnet" | "opus" | "fable";
+export type Stufe = "lokal" | "haiku" | "sonnet" | "opus" | "fable" | "gemini" | "mistral" | "groq";
 export type Ort = "server" | "mac" | "rechenknoten";
 
 export type Mandat = {

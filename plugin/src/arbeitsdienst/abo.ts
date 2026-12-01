@@ -8,11 +8,12 @@ import { wochenbeginn } from "./kosten.ts";
 
 const LIMIT = /limit\b.{0,40}?resets (?:([A-Z][a-z]{2} \d{1,2}), )?(\d{1,2})(?::(\d\d))?\s*(am|pm)/i, OHNE_ZEIT = /hit your (?:\w+ )?limit|usage limit|rate_limit_error/i, ZUGANG = /authentication_error|invalid (?:api key|bearer token|x-api-key)|oauth token (?:has )?(?:expired|been revoked)|not logged in|please run \/login|invalid_grant/i;
 const pause = (db: Register, abo: string) => Number(wert(db, `abo_pause:${abo}`)?.gueltig_bis ?? 0), konto = (abo: string) => regelListe("abo_konten").indexOf(abo) + 1, lies = (f: string): string => { try { return readFileSync(f, "utf8"); } catch { return ""; } };
+const sperre = (db: Register, a: string, wer: string): number => Math.max(pause(db, a), wer ? Math.max(pause(db, `${a}:${wer}`), pause(db, `eigen:${wer}`)) : 0);
 const zeit = (t: number) => new Date(t).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 let kettenGelesen = 0;
 
 export function aboReihenfolge(db: Register, jetzt: number, probe = false, wer = ""): string[] {
-  const verbraucht = tokensJeAbo(db, wochenbeginn(jetzt)), alle = regelListe("abos"), p = (a: string) => Math.max(pause(db, a), wer ? pause(db, `${a}:${wer}`) : 0), rest = (abo: string) => Number(wert(db, `abo_limit:${abo}`)?.wert ?? regelZahl("abo_limit_start_tokens")) - (verbraucht.get(abo) ?? 0);
+  const verbraucht = tokensJeAbo(db, wochenbeginn(jetzt)), alle = regelListe("abos"), p = (a: string) => sperre(db, a, wer), rest = (abo: string) => Number(wert(db, `abo_limit:${abo}`)?.wert ?? regelZahl("abo_limit_start_tokens")) - (verbraucht.get(abo) ?? 0);
   const frei = alle.filter((a) => p(a) <= jetzt).sort((a, b) => rest(b) - rest(a)), naechste = alle.filter((a) => Number(wert(db, `abo_probe:${a}${wer && `:${wer}`}`)?.wert ?? 0) + regelMs("abo_pruefen_h") <= jetzt).sort((a, b) => p(a) - p(b))[0];
   return frei.length || !probe || !naechste ? frei : (wertSetzen(db, `abo_probe:${naechste}${wer && `:${wer}`}`, String(jetzt), "arbeitsdienst"), [naechste]);
 }
@@ -22,19 +23,25 @@ export function aboFehler(db: Register, abo: string, text: string, jetzt: number
   if (!art || !abo) return undefined;
   if (m) t.setHours((Number(m[2]) % 12) + (m[4].toLowerCase() === "pm" ? 12 : 0), Number(m[3] ?? 0), 0, 0);
   if (m && t.getTime() <= jetzt) m[1] ? t.setFullYear(t.getFullYear() + 1) : t.setDate(t.getDate() + 1);
-  const bis = m ? t.getTime() : jetzt + regelMs("abo_pruefen_h"), andere = [...werte(db, `abo_pause:${abo}:`).keys()].some((k) => k !== `abo_pause:${abo}:${wer}` && Number(wert(db, k)?.gueltig_bis ?? 0) > jetzt);
+  const bis = m ? t.getTime() : jetzt + regelMs("abo_pruefen_h"), andere = [...werte(db, `abo_pause:${abo}:`)].some(([k, v]) => k !== `abo_pause:${abo}:${wer}` && v !== "frei" && Number(wert(db, k)?.gueltig_bis ?? 0) > jetzt);
+  const echt = m && wer ? regelListe("abos").find((a) => a !== abo && pause(db, a) > jetzt && pause(db, a) === bis) : undefined;
+  if (echt) return (wertSetzen(db, `abo_pause:eigen:${wer}`, `Konto ${konto(echt)} am Limit`, "arbeitsdienst", bis), `Konto ${konto(echt)} am Limit`);
   for (const k of [...(wer ? [`${abo}:${wer}`] : []), ...(!wer || andere ? [abo] : [])]) { wertSetzen(db, `abo_pause:${k}`, art, "arbeitsdienst", bis); wertSetzen(db, `abo_probe:${k}`, String(jetzt), "arbeitsdienst"); }
   return (aboStand(db, uhr.jetzt()), `Konto ${konto(abo)} ${art}`);
 }
 
-export const aboFrei = (db: Register, abo: string, jetzt: number, wer: string): void => void [`${abo}:${wer}`, abo].filter((k) => pause(db, k) > jetzt).map((k) => (wertSetzen(db, `abo_pause:${k}`, "frei", "arbeitsdienst", jetzt), aboStand(db, jetzt)));
+export const aboFrei = (db: Register, abo: string, jetzt: number, wer: string): void => void [`${abo}:${wer}`, abo, `eigen:${wer}`].filter((k) => pause(db, k) > jetzt).map((k) => (wertSetzen(db, `abo_pause:${k}`, "frei", "arbeitsdienst", jetzt), aboStand(db, jetzt)));
 
-export const aboHalt = (db: Register, jetzt: number, wer: string, bis = Math.min(...regelListe("abos").map((a) => Math.max(pause(db, a), pause(db, `${a}:${wer}`))))): string =>
-  aboStand(db, jetzt) || (bis > jetzt && !aboReihenfolge(db, jetzt, false, wer).length ? `alle Konten am Limit bis ${zeit(bis)}` : "");
+export const aboHalt = (db: Register, jetzt: number, wer: string, bis = Math.min(...regelListe("abos").map((a) => sperre(db, a, wer)))): string =>
+  aboStand(db, jetzt) || (bis > jetzt && !aboReihenfolge(db, jetzt, false, wer).length ? (pause(db, `eigen:${wer}`) > jetzt ? `${wert(db, `abo_pause:eigen:${wer}`)?.wert} bis ${zeit(bis)} (eigene Konto-Reihenfolge)` : `alle Konten am Limit bis ${zeit(bis)}`) : "");
 
 export function aboStand(db: Register, jetzt: number): string {
+  for (const a of regelListe("abos")) for (const [k, v] of werte(db, `abo_pause:${a}:`)) {
+    const bis = pause(db, k.slice("abo_pause:".length)), echt = regelListe("abos").find((b) => b !== a && pause(db, b) > jetzt && pause(db, b) === bis);
+    if (v !== "frei" && bis > jetzt && pause(db, a) <= jetzt && echt) (wertSetzen(db, k, "frei", "arbeitsdienst", jetzt), wertSetzen(db, `abo_pause:eigen:${k.slice(`abo_pause:${a}:`.length)}`, `Konto ${konto(echt)} am Limit`, "arbeitsdienst", bis));
+  }
   const voll = regelListe("abos").filter((a) => pause(db, a) > jetzt).sort((a, b) => pause(db, a) - pause(db, b)), frei = aboReihenfolge(db, jetzt), bis = pause(db, voll[0] ?? ""), grund = (a: string) => `Konto ${konto(a)} ${wert(db, `abo_pause:${a}`)?.wert === "ohne gültige Anmeldung" ? "ohne gültige Anmeldung" : "am Limit"} bis ${zeit(pause(db, a))}`;
-  const pruefbar = voll.some((a) => Number(wert(db, `abo_probe:${a}`)?.wert ?? 0) + regelMs("abo_pruefen_h") <= jetzt) || aktiveLaeufe(db).some((l) => voll.includes(String(l.abo))), halt = frei.length || pruefbar ? "" : `alle Konten am Limit bis ${zeit(bis)}`, satz = !voll.length ? "" : frei.length ? `${voll.map(grund).join(", ")}; Läufe und Ketten nutzen Konto ${frei.map(konto).join(", ")}.` : `Alle Claude-Konten sind am Limit (${voll.map(grund).join(", ")}). Die Mitarbeiter machen ab ${zeit(bis)} von selbst weiter.`;
+  const pruefbar = voll.some((a) => Number(wert(db, `abo_probe:${a}`)?.wert ?? 0) + regelMs("abo_pruefen_h") <= jetzt) || aktiveLaeufe(db).some((l) => voll.includes(String(l.abo))), halt = frei.length || pruefbar ? "" : `alle Konten am Limit bis ${zeit(bis)}`, satz = !voll.length ? "" : frei.length ? `${regelListe("abos").sort((x, y) => konto(x) - konto(y)).map((a) => (voll.includes(a) ? grund(a) : `Konto ${konto(a)} frei`)).join(", ")}; Läufe und Ketten nutzen Konto ${frei.map(konto).join(", ")}.` : `Alle Claude-Konten sind am Limit (${voll.map(grund).join(", ")}). Die Mitarbeiter machen ab ${zeit(bis)} von selbst weiter.`;
   if ((wert(db, "hinweis:abos")?.wert ?? "") !== satz) wertSetzen(db, "hinweis:abos", satz, "arbeitsdienst", voll.length ? pause(db, voll.at(-1) ?? "") : undefined);
   const datei = regelText("konto_wahl_datei"), wahl = `bestes=${konto(frei[0] ?? voll[0])}\nmeiden=${voll.map(konto).join(" ")}\n`, gemeldet = wert(db, "abos:gemeldet")?.wert ?? "", s = regelText("dauerauftraege_von");
   if (existsSync(dirname(datei)) && !lies(datei).endsWith(wahl)) writeFileSync(datei, `# Seneca ${new Date(jetzt).toISOString()}: aus den echten Fehlern der Läufe und Ketten\n${wahl}`);

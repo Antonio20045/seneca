@@ -244,5 +244,41 @@ export function wasGilt(db: Register, wer: string): string {
     `Deine offenen Aufträge:\n${liste(auftraege, (a) => `- ${a.id}: „${a.titel}“ (${a.zustand})`)}`,
     "Termine und Wege macht das System selbst, ohne dass Antonio es sagen muss: Die Uhr meldet sich 10 und 5 Minuten vor jedem Termin mit Uhrzeit (nachts nie), bei Terminen mit Ort kommt auf Uhr und iPhone „Jetzt los“ mit der Wegzeit vom Ort, an dem Antonio gerade ist, und mit seinem üblichen Weg (Rad, Bahn, zu Fuß). Sagt Antonio, wie er wohin kommt, merkt die Nachlese es sich; frag ihn nie nach Erinnerungen oder danach, wie er hinkommt.",
     "Meetings: Jedes Meeting Antonios (Zusammenfassung, Entscheidungen, Aufgaben, ganze Mitschrift) liest du mit seneca_lesen was meetings (Liste, jüngstes zuerst) und was meeting mit id. Sagt Antonio „das Meeting“, „heute im Meeting“ oder „was ich gesagt habe“, liest du zuerst die Liste, nimmst das passende (meist das jüngste von heute) und liest es ganz, bevor du antwortest oder fragst. Du hast dafür immer Zugriff; „kein Zugang“ ist nie die Antwort.",
+    "Modellwahl: Wer einen Auftrag anlegt, wählt dafür das Modell (seneca_auftrag, modell): das billigste, das die Arbeit gut kann. gemini, mistral und groq sind kostenlos und gut für Zusammenfassen, Entwürfe, Sortieren, Stand und einfache Recherche. Claude (haiku, sonnet) nur, wo Qualität zählt: wichtige Recherche, Code, Entscheidungen mit Wirkung; opus selten. Live-Kundendaten von Hermes gehen nie an ein freies Modell. Scheitert ein Lauf auf einem freien Modell, geht ein Versuch auf haiku.",
     "Dein Verlauf: Fragt Antonio, was du oder das Team seit einer Zeit getan habt (letzte Stunden, gestern, seit Montag), liest du zuerst seneca_lesen was verlauf mit seit (id: du selbst, ein Mitarbeiter, team oder ein Projekt). Deine Sitzung kann neu sein, das Register hält jeden Lauf, jeden fertigen Auftrag, jedes Paket und jeden PR. Antworte daraus knapp mit den Ergebnissen und ihrer Quelle (Auftrag, PR), sag, was noch hält und warum, und rate nie; „meine Sitzung wurde zurückgesetzt“ ist nie die Antwort."].join("\n\n");
+}
+
+export function modellVerbrauch(db: Register, alias: string, seit: number): number {
+  return Number(db.prepare("SELECT count(*) AS n FROM modellaufruf WHERE alias = ? AND zeit >= ? AND status != 'auth'").get(alias, seit)?.n);
+}
+
+export function modellFehlerrate(db: Register, zweck: string, seit: number): { n: number; schlecht: number } {
+  const z = db.prepare("SELECT count(*) AS n, COALESCE(SUM(status = 'keine'), 0) AS schlecht FROM modellaufruf WHERE zweck = ? AND zeit >= ? AND (status = 'keine' OR (status = 'ok' AND anbieter != 'claude'))").get(zweck, seit);
+  return { n: Number(z?.n), schlecht: Number(z?.schlecht) };
+}
+
+const FREIE_STUFEN = "('gemini', 'mistral', 'groq')";
+
+export function freiStandard(db: Register): string[] {
+  return (wert(db, "frei:standard")?.wert ?? regelText("frei_standard_arbeitsarten")).split(",");
+}
+
+function modellAnteile(db: Register, seit: number): { wer: string; frei: boolean; laeufe: number; tokens: number }[] {
+  return alle(db, `SELECT mitarbeiter AS wer, stufe IN ${FREIE_STUFEN} AS frei, count(*) AS laeufe, COALESCE(SUM(tokens_ein + tokens_aus), 0) AS tokens FROM lauf WHERE gestartet >= ? AND zustand IN ('beendet', 'abgebrochen') GROUP BY 1, 2 ORDER BY 1, 2`, seit)
+    .map((z) => ({ wer: String(z.wer), frei: z.frei === 1, laeufe: Number(z.laeufe), tokens: Number(z.tokens) }));
+}
+
+export function modellSicht(db: Register, jetzt: number): { stunden: number; frei_laeufe: number; claude_laeufe: number; anteil_laeufe_pct: number; anteil_tokens_pct: number; je_mitarbeiter: { wer: string; frei: number; claude: number; tokens_frei: number; tokens_claude: number }[] } {
+  const z = modellAnteile(db, jetzt - regelMs("frei_anteil_pruefen_h")), summe = (f: (x: (typeof z)[number]) => number, frei: boolean) => z.filter((x) => x.frei === frei).reduce((n, x) => n + f(x), 0);
+  const pct = (a: number, b: number) => (a + b ? Math.round((a * regelZahl("prozent")) / (a + b)) : 0);
+  return { stunden: regelZahl("frei_anteil_pruefen_h"), frei_laeufe: summe((x) => x.laeufe, true), claude_laeufe: summe((x) => x.laeufe, false), anteil_laeufe_pct: pct(summe((x) => x.laeufe, true), summe((x) => x.laeufe, false)), anteil_tokens_pct: pct(summe((x) => x.tokens, true), summe((x) => x.tokens, false)),
+    je_mitarbeiter: [...new Set(z.map((x) => x.wer))].map((wer) => { const m = z.filter((x) => x.wer === wer), s = (frei: boolean, f: (x: (typeof z)[number]) => number) => m.filter((x) => x.frei === frei).reduce((n, x) => n + f(x), 0); return { wer, frei: s(true, (x) => x.laeufe), claude: s(false, (x) => x.laeufe), tokens_frei: s(true, (x) => x.tokens), tokens_claude: s(false, (x) => x.tokens) }; }) };
+}
+
+export function claudeLaeufeNachArt(db: Register, seit: number): { art: string; n: number }[] {
+  return alle(db, `SELECT a.arbeitsart AS art, count(*) AS n FROM lauf l JOIN auftrag a ON a.id = l.auftrag_id WHERE l.gestartet >= ? AND l.stufe NOT IN ${FREIE_STUFEN} AND a.stufe_fest IS NULL GROUP BY 1 ORDER BY 2 DESC`, seit).map((z) => ({ art: String(z.art), n: Number(z.n) }));
+}
+
+export function modellBericht(db: Register, seit: number): Zeile[] {
+  return alle(db, "SELECT zweck, anbieter, modell, status, count(*) AS n, SUM(tokens_ein) AS ein, SUM(tokens_aus) AS aus, CAST(AVG(latenz_ms) AS INTEGER) AS latenz, SUM(gegenwert_cent) AS cent FROM modellaufruf WHERE zeit >= ? GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4", seit);
 }

@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { aboFrei } from "../src/arbeitsdienst/abo.ts";
+import { aboFehler, aboFrei, kontenJob } from "../src/arbeitsdienst/abo.ts";
 import { knotenJob, signiere } from "../src/arbeitsdienst/rechenknoten.ts";
 import { faelligeAuftraegeJob, faelligeWirkungenJob, laeufePruefenJob, pflegenJob } from "../src/arbeitsdienst/jobs.ts";
 import { regelMs, regelZahl } from "../src/regeln.ts";
@@ -85,10 +85,10 @@ test("PF12 Aufwachen zum Nachfassen zieht Antonios Frage nicht zurück, Verwerfe
 test("PF12 Konto am Limit: sofort das nächste Konto; alle voll: ein Satz an Antonio, Team jetzt zeigt den Grund", async () => {
   const datei = join(mkdtempSync(join(tmpdir(), "konto-")), "konto-wahl"), zurueck = regelnMit({ konto_wahl_datei: datei }), p = ladePlugin(), auf = (i: number) => p.starts[i].model.split("@")[1];
   um("09:00"); const id = auftragVonAntonio(p.db, "Etwas bauen"), zwei = auftragVonAntonio(p.db, "Etwas prüfen", { verantwortlich: "engineer" }), job = () => faelligeAuftraegeJob(p.db, p.starte);
-  const limit = (...i: number[]) => i.forEach((n) => p.haken("agent_end", { messages: [], success: false, error: "All models failed (2): anthropic/claude-sonnet-5-5: You've hit your weekly limit · resets Dec 6, 12am (Europe/Berlin) (rate_limit)" }, { sessionKey: p.starts[n].sessionKey }));
+  const limit = (...i: number[]) => i.forEach((n) => p.haken("agent_end", { messages: [], success: false, error: `All models failed (2): anthropic/claude-sonnet-5-5: You've hit your weekly limit · resets Dec ${6 + ["anthropic:antonio", "anthropic:sundartha", "anthropic:regius"].indexOf(auf(n))}, 12am (Europe/Berlin) (rate_limit)` }, { sessionKey: p.starts[n].sessionKey }));
   spaeter(6000); await job(); limit(0); assert.deepEqual([wert(p.db, "hinweis:abos")?.wert ?? "", readFileSync(datei, "utf8").split("\n").slice(1).join(" ")], ["", "bestes=1 meiden= "]);
   limit(1); await job(); assert.deepEqual([0, 1, 2, 3].map(auf), ["anthropic:antonio", "anthropic:antonio", "anthropic:sundartha", "anthropic:sundartha"]);
-  assert.equal(wert(p.db, "hinweis:abos")?.wert, "Konto 1 am Limit bis So., 6.12., 00:00; Läufe und Ketten nutzen Konto 3, 2.");
+  assert.equal(wert(p.db, "hinweis:abos")?.wert, "Konto 1 am Limit bis So., 6.12., 00:00, Konto 2 frei, Konto 3 frei; Läufe und Ketten nutzen Konto 3, 2.");
   assert.match(readFileSync(datei, "utf8"), /\nbestes=3\nmeiden=1\n$/);
   limit(2, 3); await job(); limit(4, 5); spaeter(regelMs("team_luecke_s") + 1000); await job();
   assert.deepEqual([p.starts.length, laeufe(p.db, id).map((l) => l.grund), hole(p.db, "auftrag", zwei).fehlversuche], [6, ["Konto 1 am Limit", "Konto 3 am Limit", "Konto 2 am Limit"], 0]);
@@ -97,7 +97,24 @@ test("PF12 Konto am Limit: sofort das nächste Konto; alle voll: ein Satz an Ant
   assert.deepEqual(["produkt", "engineer"].map((n) => team.mitarbeiter.find((m) => m.id === n)?.haelt[0]?.satz), Array(2).fill("hält: alle Konten am Limit bis So., 6.12., 00:00"));
   assert.match(readFileSync(datei, "utf8"), /\nmeiden=1 3 2\n$/);
   spaeter(regelMs("abo_pruefen_h")); await job(); assert.deepEqual([p.starts.length, auf(6), fragen(p.db, "offen").length], [8, "anthropic:antonio", 1]);
-  aboFrei(p.db, "anthropic:antonio", uhr.jetzt(), "produkt"); assert.deepEqual([fragen(p.db, "offen").length, wert(p.db, "hinweis:abos")?.wert], [0, "Konto 3 am Limit bis So., 6.12., 00:00, Konto 2 am Limit bis So., 6.12., 00:00; Läufe und Ketten nutzen Konto 1."]); zurueck();
+  aboFrei(p.db, "anthropic:antonio", uhr.jetzt(), "produkt"); assert.deepEqual([fragen(p.db, "offen").length, wert(p.db, "hinweis:abos")?.wert], [0, "Konto 1 frei, Konto 2 am Limit bis Di., 8.12., 00:00, Konto 3 am Limit bis Mo., 7.12., 00:00; Läufe und Ketten nutzen Konto 1."]); zurueck();
+});
+
+test("PF12 Fremde Konto-Reihenfolge: Limit von Konto 2 trifft nur Konto 2, falsche Sperren von 1 und 3 verschwinden, Antonio hört nichts", async () => {
+  const datei = join(mkdtempSync(join(tmpdir(), "konto-")), "konto-wahl"), zurueck = regelnMit({ konto_wahl_datei: datei }), p = ladePlugin(), s = (a: string) => wert(p.db, `abo_pause:${a}`)?.wert, bis = Date.UTC(2026, 11, 5, 23);
+  um("09:00");
+  auftragVonAntonio(p.db, "Etwas bauen"); spaeter(6000);
+  for (const k of ["regius", "sundartha:pruefer", "antonio:pruefer", "regius:pruefer"]) wertSetzen(p.db, `abo_pause:anthropic:${k}`, "am Limit", "arbeitsdienst", bis);
+  spaeter(1000); kontenJob(p.db, dirname(datei));
+  const echt = "You've hit your weekly limit · resets Dec 6, 12am (Europe/Berlin)";
+  aboFehler(p.db, "anthropic:regius", echt, uhr.jetzt()); wertSetzen(p.db, "abo_pause:eigen:pruefer", "frei", "arbeitsdienst", uhr.jetzt());
+  assert.equal(aboFehler(p.db, "anthropic:antonio", echt, uhr.jetzt(), "pruefer"), "Konto 2 am Limit", "derselbe Reset-Zeitpunkt gehört zu Konto 2, nicht zum gewählten Konto 1");
+  assert.deepEqual([s("anthropic:antonio:pruefer"), s("anthropic:antonio")], ["frei", undefined]);
+  assert.deepEqual(["sundartha:pruefer", "antonio:pruefer", "regius:pruefer", "eigen:pruefer"].map((k) => s(k.startsWith("eigen") ? k : `anthropic:${k}`)), ["frei", "frei", "am Limit", "Konto 2 am Limit"]);
+  assert.match(readFileSync(datei, "utf8"), /\nbestes=[13]\nmeiden=2\n$/);
+  assert.equal(fragen(p.db, "offen").length, 0);
+  assert.match(String(wert(p.db, "hinweis:abos")?.wert), /^Konto 1 frei, Konto 2 am Limit bis So\., 6\.12\., 00:00, Konto 3 frei;/);
+  zurueck();
 });
 
 test("PF12 Dauerauftrag läuft 10 Tage ohne Rahmen-Frage", async () => {

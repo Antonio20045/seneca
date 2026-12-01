@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync, statfsSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { aktiveLaeufe, auftraege, ereignisse, faelligeAuftraege, faelligeWirkungen, fragen, hole, naechsteFaelligkeit, termineAm, todos, uhr, vorschlagDaten, wert, werte, type Zeile } from "../register/lesen.ts";
+import { aktiveLaeufe, auftraege, claudeLaeufeNachArt, freiStandard, modellSicht, ereignisse, faelligeAuftraege, faelligeWirkungen, fragen, hole, naechsteFaelligkeit, termineAm, todos, uhr, vorschlagDaten, wert, werte, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { sichern } from "../register/sichern.ts";
 import { anzeigeEntfernen, auftragAnlegen, auftragSetzen, befund, ereignis, frageBeantworten, frageStellen, frageWirkt, vorschlagAnlegen, laufEnde, todoSetzen, uebergang, wertSetzen, type Wirkung } from "../register/schreiben.ts";
@@ -237,4 +237,12 @@ export async function pflegenJob(db: Register, sicherungsOrdner: string, befehl?
   }
   for (const [art, wortlaut] of Object.entries(DAUERAUFTRAEGE)) dauerauftrag(db, regelText("dauerauftraege_von"), art, wortlaut);
   if (befehl) await tagesSicherung(db, tag, befehl);
+}
+
+export function freiAnteilJob(db: Register): void {
+  const jetzt = uhr.jetzt(), s = modellSicht(db, jetzt);
+  if (s.frei_laeufe + s.claude_laeufe < regelZahl("frei_anteil_min_laeufe") || s.anteil_laeufe_pct >= regelZahl("frei_anteil_ziel_pct")) return;
+  const aktuell = freiStandard(db), nie = regelListe("frei_nie_arbeitsarten"), art = claudeLaeufeNachArt(db, jetzt - regelMs("frei_anteil_pruefen_h")).find((x) => !aktuell.includes(x.art) && !nie.includes(x.art))?.art;
+  if (art) wertSetzen(db, "frei:standard", [...aktuell, art].join(","), "frei_anteil");
+  befund(db, { art: "frei_anteil", satz: art ? `Nur ${s.anteil_laeufe_pct} % der Läufe liefen frei (Ziel ${regelZahl("frei_anteil_ziel_pct")} %). „${art}“ lief ohne Not auf Claude und läuft jetzt standardmäßig frei.` : `Nur ${s.anteil_laeufe_pct} % der Läufe liefen frei, aber keine weitere Arbeitsart ist unbedenklich frei möglich.`, daten: s });
 }

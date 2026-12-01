@@ -306,3 +306,71 @@ zustaendig_gespraech_gewicht 3
 zustaendig_stopp anpassen,machen,erstellen,schicken,senden,vorbereitung,vorbereiten,nächste,nächsten,nächster,mittwoch,donnerstag,montag,dienstag,freitag,klären,prüfen,besprechen,abstimmen,meeting,antonio,wolfgang,robert,oleg,damit,werden,müssen,sollen,wieder,heute,morgen,woche,wochen,termin,nochmal
 anstoss_min 30 kette
 anstoss_max 3 kette
+frei_modell_gemini_flash gemini-2.5-flash
+frei_modell_gemini_lite gemini-flash-lite-latest
+frei_modell_gemini_3 gemini-3-flash-preview
+frei_modell_groq_oss openai/gpt-oss-120b
+frei_modell_groq_oss20 openai/gpt-oss-20b
+frei_modell_groq_qwen qwen/qwen3.8-27b
+frei_modell_mistral_small mistral-small-latest
+frei_modell_mistral_medium mistral-medium-latest
+frei_grenze_gemini_flash 5,20,250000 zu_messen
+frei_grenze_gemini_lite 15,0,250000 zu_messen
+frei_grenze_groq_oss 30,1000,8000 zu_messen
+frei_grenze_groq_oss20 30,1000,8000 zu_messen
+frei_grenze_groq_qwen 30,1000,6000 zu_messen
+frei_grenze_gemini_3 5,20,250000 zu_messen
+frei_grenze_mistral_small 60,0,500000 zu_messen
+frei_grenze_mistral_medium 60,0,500000 zu_messen
+frei_url_gemini https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+frei_url_groq https://api.groq.com/openai/v1/chat/completions
+frei_url_mistral https://api.mistral.ai/v1/chat/completions
+frei_kette_nachlese gemini-lite,groq-oss,groq-qwen,groq-oss20,gemini-flash,gemini-3
+frei_kette_sperre gemini-lite,groq-oss20,groq-oss,groq-qwen,gemini-flash,gemini-3
+frei_kette_sache gemini-lite,groq-oss20,groq-oss,groq-qwen,gemini-flash,gemini-3
+frei_kette_orchestrator gemini-3,gemini-flash,gemini-lite,groq-oss,groq-qwen
+frei_kette_lauf gemini-3,gemini-flash,gemini-lite,groq-oss
+frei_aus_nachlese ja
+frei_aus_sperre ja
+frei_aus_sache ja
+frei_aus_orchestrator ja
+frei_aus_lauf ja
+frei_parallel 2
+frei_takt_ms 200
+frei_streuung_ms 150
+frei_warte_max_s 120
+frei_zeit_s 100
+frei_zeichen_je_token 3
+frei_aus_schaetzung 500
+frei_max_aus 2048
+frei_max_aus_kurz 400
+frei_max_aus_max 16384
+frei_max_aus_orchestrator 4096
+frei_temperatur 0.2
+frei_sperre_429_s 60
+frei_sperre_5xx_s 30
+frei_sperre_auth_min 60
+frei_fehler_fenster_h 24
+frei_stichprobe_min 20
+frei_fehler_max_pct 15
+frei_fehler_zeichen 300
+frei_ordner /home/ubuntu/.openclaw/seneca/frei
+frei_stueck_zeichen 300000
+gegenwert_ein_cent_je_mio 200
+gegenwert_aus_cent_je_mio 1000
+mio_token 1000000
+prozent 100
+frei_sperre_tag_h 6
+modell_gemini google/gemini-3-flash-preview
+modell_mistral mistral/mistral-medium-latest
+modell_groq groq/openai/gpt-oss-120b
+frei_werkzeuge nein
+frei_verboten_mitarbeiter produkt
+frei_verboten_wort hermes|kunde|render-datenbank|zoho|produktionslog
+frei_standard_arbeitsarten rundgang,morgenbericht,briefing,rueckblick,statistik_anlegen,tafel_bauen,eingang,recherche
+frei_anteil_ziel_pct 50
+frei_anteil_pruefen_h 24
+frei_anteil_min_laeufe 10
+gegenwert_lauf_ein_cent_je_mio 37
+frei_nie_arbeitsarten bauen,pruefen,steuern,bahnen,bau,code,oberflaeche_bauen,standard
+modell_wahl opus,sonnet,haiku,gemini,mistral,groq

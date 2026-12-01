@@ -1,0 +1,9 @@
+#!/bin/bash
+# frei "Frage" [Datei ...]   Liest Dateien und/oder stdin lokal, schickt sie über den Server an die freien Modelle (ohne Claude-Token).
+set -eu
+[ $# -ge 1 ] || { echo 'Aufruf: frei "Frage" [Datei ...]  (Material auch über stdin: cat log | frei "Was ist schiefgegangen?")' >&2; exit 2; }
+frage="$1"; shift
+{
+  for f in "$@"; do printf '=== Datei: %s ===\n' "$f"; cat "$f"; printf '\n'; done
+  [ -t 0 ] || cat
+} | ssh -o BatchMode=yes -i "$HOME/.ssh/openclaw-aws_ed25519" ubuntu@51.21.195.32 "bash ~/seneca/plugin/frei/frei-server $(printf '%q' "$frage")"

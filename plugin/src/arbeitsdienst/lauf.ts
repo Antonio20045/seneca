@@ -1,11 +1,11 @@
-import { aktiveLaeufe, antwortSatz, auftraege, ereignisse, fragtAntonio, hole, kinder, kostenSeit, laeufe, laufZurSitzung, offeneFrage, ruht, uebergaben, uhr, unbestaetigt, wartetAufAntonio, wasGilt, wert, type Zeile } from "../register/lesen.ts";
+import { aktiveLaeufe, antwortSatz, freiStandard, auftraege, ereignisse, fragtAntonio, hole, kinder, kostenSeit, laeufe, laufZurSitzung, offeneFrage, ruht, uebergaben, uhr, unbestaetigt, wartetAufAntonio, wasGilt, wert, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { auftragAnlegen, auftragSetzen, befund, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, wertSetzen, type NeueFrage } from "../register/schreiben.ts";
+import { auftragAnlegen, auftragSetzen, befund, modellaufrufSchreiben, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, wertSetzen, type NeueFrage } from "../register/schreiben.ts";
 import { naechsteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { bauregeln, mandat, mitarbeiter, rolle } from "../team.ts";
 import { aboFehler, aboFrei, aboReihenfolge } from "./abo.ts";
 import { euro, kostenCent } from "./kosten.ts";
-import { waehle } from "./modell.ts";
+import { FREI, freiGrund, waehle } from "./modell.ts";
 import { knoten } from "./rechenknoten.ts";
 import { nachfassen, rundgangSicht, rundgangVorbereiten } from "./rundgang.ts";
 
@@ -51,6 +51,12 @@ function startFehlerAnEngineering(db: Register, a: Zeile, grund: string): void {
     abnahme: "Ein Start gelingt wieder, mit Beleg", abnahme_durch: "beleg", pruefer_noetig: false, verantwortlich: an, auftraggeber: regelText("dauerauftraege_von"), bereich: mandat(an).bereich[0], arbeitsart: "bauen" });
 }
 
+function eskalieren(db: Register, a: Zeile, stufe: string, grund: string): void {
+  if (!FREI.includes(stufe as never) || a.stufe_fest === "haiku") return;
+  auftragSetzen(db, String(a.id), { stufe_fest: "haiku" }, `Lauf auf ${stufe} gescheitert: ein Versuch auf der nächsten Stufe.`);
+  befund(db, { art: "eskalation", auftrag_id: String(a.id), satz: `Lauf auf ${stufe} gescheitert, nächster Versuch auf haiku.`, daten: { grund: grund.slice(0, regelZahl("befund_antwort_zeichen")) } });
+}
+
 export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promise<string> {
   const jetzt = uhr.jetzt(), wer = String(a.verantwortlich), ruht = wert(db, `ruht:${wer}`);
   if (ruht?.wert === "ja" && (ruht.gueltig_bis ?? Infinity) > jetzt) {
@@ -59,23 +65,24 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
   }
   const m = mandat(wer);
   if (aktiveLaeufe(db).length >= regelZahl("parallel_max")) return "voll";
+  const { stufe, modell, ort, lokal } = waehle(a, m, freiStandard(db)), frei = FREI.includes(stufe);
   const abos = aboReihenfolge(db, jetzt, true, wer);
-  if (!abos.length) return "abos";
-  const { stufe, modell, ort, lokal } = waehle(a, m);
+  if (!abos.length && !frei) return "abos";
   const verbunden = knoten(db), name = regelText("rechenknoten_name");
   if (ort === "mac" || (ort === "rechenknoten" && !verbunden.some((k) => k.name === name))) return "ort";
   const ollama = lokal && verbunden.some((k) => k.ollama);
   const zusatz = [ollama ? " Textarbeit über node_inference (discover, dann run) auf dem lokalen Modell." : "", ort === "rechenknoten" ? ` Schwere Befehle mit exec host=${name}.` : ""].join("");
-  const laufId = laufAnlegen(db, { auftrag_id: String(a.id), mitarbeiter: wer, anlass: String(a.anlass ?? "neu"), art: "werkzeug", ort, stufe, modell, abo: abos[0] });
+  const laufId = laufAnlegen(db, { auftrag_id: String(a.id), mitarbeiter: wer, anlass: String(a.anlass ?? "neu"), art: "werkzeug", ort, stufe, modell, abo: frei ? undefined : abos[0] });
   const lauf = hole(db, "lauf", laufId);
   if (a.arbeitsart === "rundgang") rundgangVorbereiten(db, a, jetzt);
   try {
     const { runId } = await starte({
-      sessionKey: String(lauf.sitzung), message: `Arbeite am Auftrag „${a.titel}“. Der Auftrag steht oben im Kontext.${zusatz}`, model: `${modell}@${abos[0]}`, idempotencyKey: laufId, werkzeuge: ollama ? ["node_inference"] : [], abos,
+      sessionKey: String(lauf.sitzung), message: `Arbeite am Auftrag „${a.titel}“. Der Auftrag steht oben im Kontext.${zusatz}`, model: frei ? modell : `${modell}@${abos[0]}`, idempotencyKey: laufId, werkzeuge: ollama ? ["node_inference"] : [], abos,
     });
     laufSchritt(db, laufId, `arbeitet an ${a.titel}`, { run_id: runId });
   } catch (fehler) {
-    const abo = aboFehler(db, abos[0], String(fehler), uhr.jetzt(), wer), grund = abo ?? `Start abgelehnt: ${String(fehler)}`, wieder = !abo && laeufe(db, String(a.id)).at(-2)?.grund === grund;
+    if (frei) eskalieren(db, a, stufe, String(fehler));
+    const abo = frei ? undefined : aboFehler(db, abos[0], String(fehler), uhr.jetzt(), wer), grund = abo ?? `Start abgelehnt: ${String(fehler)}`, wieder = !abo && laeufe(db, String(a.id)).at(-2)?.grund === grund;
     laufEnde(db, laufId, "abgebrochen", { grund });
     zurueckMitWartezeit(db, hole(db, "auftrag", String(a.id)), "start_abgelehnt", !!abo);
     if (wieder) startFehlerAnEngineering(db, hole(db, "auftrag", String(a.id)), grund);
@@ -128,7 +135,7 @@ export function kontext(db: Register, sitzung: string, skill: SkillLeser): strin
 export type AuftragEingabe = {
   art: "auftrag" | "unterauftrag" | "vorschlag" | "idee" | "eigener" | "nachfassen" | "abnahme" | "verwerfen" | "fortsetzen" | "erledigt" | "anhalten" | "aendern" | "termin";
   nachricht_kennung?: string; wortlaut?: string; titel?: string; ziel?: string; abnahme?: string; abnahme_durch?: string; pruefer_noetig?: boolean;
-  an?: string; bereich?: string; projekt?: string; frist?: number; arbeitsart?: string; schaetzung_min?: number; eltern_id?: string;
+  an?: string; bereich?: string; projekt?: string; frist?: number; arbeitsart?: string; modell?: string; schaetzung_min?: number; eltern_id?: string;
   auftrag_id?: string; urteil?: "passt" | "nachbessern"; zustand?: string; wartet_auf?: string; folge?: string; nachfass_um?: number; satz?: string; herkunft?: string; termin?: { titel: string; start: number; ende: number; ort?: string };
 };
 
@@ -136,6 +143,14 @@ function laufender(db: Register, sitzung: string): Zeile {
   const l = laufZurSitzung(db, sitzung);
   if (!l || !AKTIV.includes(String(l.zustand))) throw new Error("Das geht nur in einem laufenden Seneca-Lauf.");
   return l;
+}
+
+function modellWahl(wahl: string | undefined, verantwortlich: string, text: string): string | undefined {
+  if (!wahl) return undefined;
+  if (!regelListe("modell_wahl").includes(wahl)) throw new Error(`modell: ${regelListe("modell_wahl").join(", ")}.`);
+  const grund = freiGrund(wahl, verantwortlich, text);
+  if (grund) throw new Error(grund);
+  return wahl;
 }
 
 export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: string }, p: AuftragEingabe): { auftrag_id: string; satz: string } {
@@ -177,7 +192,7 @@ export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: str
     wortlaut: String(p.wortlaut), wortlaut_quelle: n?.kennung ?? `lauf:${lauf?.id ?? ctx.sitzung}`, titel: p.titel ?? String(p.wortlaut).slice(0, regelZahl("titel_zeichen")),
     ziel: String(p.ziel), abnahme: String(p.abnahme), abnahme_durch: p.abnahme_durch ?? (p.art === "eigener" ? "beleg" : "antonio"), pruefer_noetig: !!p.pruefer_noetig, verantwortlich,
     auftraggeber: p.art === "auftrag" ? "antonio" : geber, bereich: p.bereich ?? mandat(verantwortlich).bereich[0], projekt: p.projekt, frist: p.frist,
-    arbeitsart: p.arbeitsart ?? "standard", schaetzung_min: p.schaetzung_min, eltern_id: p.eltern_id,
+    arbeitsart: p.arbeitsart ?? "standard", schaetzung_min: p.schaetzung_min, eltern_id: p.eltern_id, stufe_fest: modellWahl(p.modell, verantwortlich, `${p.wortlaut} ${p.ziel} ${p.projekt ?? ""}`),
   };
   if (p.art === "vorschlag") {
     if (p.termin && wert(db, `vorschlag:lassen:${new Date(p.termin.start).getDay()}:${p.termin.titel}`)) throw new Error("Antonio will diesen Vorschlag an diesem Wochentag nicht mehr.");
@@ -271,8 +286,10 @@ export function agentEnde(db: Register, sitzung: string, letzteAntwort: string, 
   const l = laufZurSitzung(db, sitzung);
   if (!l || !AKTIV.includes(String(l.zustand))) return;
   const a = hole(db, "auftrag", String(l.auftrag_id)), jetzt = uhr.jetzt();
-  const verbrauch = { tokens_ein: tokens.ein, tokens_aus: tokens.aus, kosten_cent: tokens.cent ?? kostenCent(tokens.ein, tokens.aus) };
-  if (!l.fortgeschrieben) { const abo = aboFehler(db, String(l.abo ?? ""), letzteAntwort, jetzt, String(l.mitarbeiter));
+  const frei = FREI.includes(String(l.stufe) as never), verbrauch = { tokens_ein: tokens.ein, tokens_aus: tokens.aus, kosten_cent: frei ? 0 : tokens.cent ?? kostenCent(tokens.ein, tokens.aus) };
+  modellaufrufSchreiben(db, { zweck: `lauf:${a.arbeitsart}`, anbieter: frei ? String(l.modell).split("/")[0] : "claude", modell: String(l.modell), alias: String(l.stufe), tokens_ein: tokens.ein, tokens_aus: tokens.aus, latenz_ms: jetzt - Number(l.gestartet), wartezeit_ms: 0,
+    status: l.fortgeschrieben ? "ok" : "ohne_stand", gegenwert_cent: frei ? (tokens.ein * regelZahl("gegenwert_lauf_ein_cent_je_mio") + tokens.aus * regelZahl("gegenwert_aus_cent_je_mio")) / regelZahl("mio_token") : 0, wer: String(l.mitarbeiter), lauf_id: String(l.id) });
+  if (!l.fortgeschrieben) { if (frei) eskalieren(db, a, String(l.stufe), "ohne Fortschreibung"); const abo = frei ? undefined : aboFehler(db, String(l.abo ?? ""), letzteAntwort, jetzt, String(l.mitarbeiter));
     laufEnde(db, String(l.id), "abgebrochen", { grund: abo ?? "ohne Stand", ...verbrauch });
     befund(db, { art: "ohne_stand", auftrag_id: String(a.id), lauf_id: String(l.id), satz: "Der Lauf endete ohne Fortschreibung.", daten: { letzte_antwort: letzteAntwort.slice(0, regelZahl("befund_antwort_zeichen")) } });
     return zurueckMitWartezeit(db, a, "ohne_stand", !!abo);
