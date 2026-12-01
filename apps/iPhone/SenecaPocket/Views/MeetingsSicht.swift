@@ -44,6 +44,7 @@ struct MeetingsSicht: View {
 
 struct MeetingDetailSicht: View {
     @ObservedObject var liste: MeetingListeModell
+    @State private var offenePunkt: Int?
     @Environment(\.dismiss) private var zu
 
     var body: some View {
@@ -68,7 +69,7 @@ struct MeetingDetailSicht: View {
                 if !m.worum.isEmpty { titel("WORUM ES GING"); Text(m.worum).font(Sundartha.grotesk(16)).foregroundStyle(TafelFarbe.text).fixedSize(horizontal: false, vertical: true) }
                 punkte("ENTSCHEIDUNGEN", m.entscheidungen)
                 punkte("AUFGABEN", m.aufgaben.map(\.text))
-                punkte("WAS DARAUS WURDE", (m.seneca?.punkte ?? []).map(MeetingLogik.punktZeile))
+                ergebnisse(m.seneca?.punkte ?? [])
                 punkte("OFFENE FRAGEN", m.offen)
                 titel("MITSCHRIFT")
                 LazyVStack(alignment: .leading, spacing: 16) {
@@ -86,6 +87,20 @@ struct MeetingDetailSicht: View {
 
     private func titel(_ t: String) -> some View {
         Text(t).font(Sundartha.grotesk(12, .medium)).kerning(1.2).foregroundStyle(TafelFarbe.leise).padding(.top, 28).padding(.bottom, 8)
+    }
+
+    @ViewBuilder private func ergebnisse(_ l: [MeetingPunkt]) -> some View {
+        if !l.isEmpty {
+            titel("WAS DARAUS WURDE")
+            ForEach(Array(l.enumerated()), id: \.offset) { i, p in
+                Button { offenePunkt = offenePunkt == i ? nil : i } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .top, spacing: 10) { Text("–").foregroundStyle(TafelFarbe.leise); Text(MeetingLogik.punktZeile(p)).foregroundStyle(TafelFarbe.text).fixedSize(horizontal: false, vertical: true) }
+                        if offenePunkt == i, let z = p.ziel { Text(z.art == "datei" ? "Liegt am Mac in der Ablage: \(z.pfad ?? "")" : "Siehe den Auftrag in Team und Projekte.").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.himmel).padding(.leading, 20) }
+                    }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }.buttonStyle(.plain).font(Sundartha.grotesk(16)).padding(.vertical, 3)
+            }
+        }
     }
 
     @ViewBuilder private func punkte(_ t: String, _ l: [String]) -> some View {

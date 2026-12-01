@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -9,9 +9,10 @@ import { werkzeugAuftrag } from "../src/arbeitsdienst/lauf.ts";
 import { leseRecht } from "../src/pforte/lesen.ts";
 import { lesenWerkzeug } from "../src/pforte/stand.ts";
 import { abgleichJob } from "../src/pforte/jetzt.ts";
-import { auftraege, eintraegeSeit, ereignisse, fragen, hole, laeufe } from "../src/register/lesen.ts";
+import { auftraege, eintraegeSeit, ereignisse, fragen, hole, laeufe, meetingZeilen, uhr, wert } from "../src/register/lesen.ts";
 import { eingangJob } from "../src/quellen/eingang.ts";
-import { eintragSetzen, todoSetzen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
+import { ergebnisAblegen } from "../src/arbeitsdienst/ablage.ts";
+import { eintragSetzen, ereignis, todoSetzen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { regelMs, regelZahl } from "../src/regeln.ts";
 import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
 
@@ -181,4 +182,35 @@ test("PF11 Meeting: die App legt es ab, beide Apps lesen Liste, Suche und Mitsch
   uebergang(p.db, "auftrag", String(auswertung.id), "laeuft", "starteLauf");
   uebergang(p.db, "auftrag", String(auswertung.id), "erledigt", "fertig", { ergebnis: JSON.stringify({ satz: "Drei Aufträge gestartet.", links: ["x"] }) });
   assert.equal((lies("meeting", { id: liste[0].id }) as unknown as { seneca: { satz: string } }).seneca.satz, "Drei Aufträge gestartet.");
+});
+
+test("PF11 Meeting nach Besitz: der Besitzer aus dem Register führt die Aufgabe, Termine plant Seneca selbst, das Ergebnis liegt im Projektordner und der Punkt führt dorthin", async () => {
+  const p = ladePlugin(), t = um("14:00", "2026-12-01"), ablage = mkdtempSync(join(tmpdir(), "ablage-")), zurueck = regelnMit({ ablage_pfad: ablage });
+  for (const d of ["vodafone/projekte/ki-workshop", "privat", "_arbeit/trainer/ki-workshop"]) mkdirSync(join(ablage, d), { recursive: true });
+  writeFileSync(join(ablage, "_arbeit/trainer/ki-workshop/agenda.md"), "# Agenda");
+  nurWach(p.db, "seneca", "trainer", "produkt");
+  ereignis(p.db, { art: "nachlese", wer: "produkt", daten: { gesagt: "die Untertitel der Agenda in der HTML-Präsentation vom KI-Workshop nimm raus", antwort: "Erledigt, die Präsentation hat jetzt keine Untertitel mehr." } });
+  ereignis(p.db, { art: "nachlese", wer: "trainer", daten: { gesagt: "wie war der Lauf", antwort: "Fünf Kilometer, Puls 150." } });
+  const m = { aufnahme: "20261201-140000", titel: "KI-Workshop: Agenda", beginn: t, dauer_s: 600, sprecher: ["Du"], stand: "vollstaendig", worum: "Agenda", entscheidungen: [], aufgaben: [{ text: "Agenda für Tag 1 und Tag 2 in der Präsentation ändern", antonio: false }], offen: [], mitschrift: [] };
+  p.methode("seneca.handeln", { kennung: "b1", geraet: "mac", art: "meeting.ablegen", wert: m });
+  eingangJob(p.db);
+  const eltern = auftraege(p.db, ["bereit"]).find((a) => a.titel === "Meeting auswerten")!, id = String(eltern.id);
+  assert.match(String(eltern.wortlaut), /Agenda für Tag 1 und Tag 2[^\n]* → produkt \(/);
+  assert.doesNotMatch(String(eltern.wortlaut), /→ trainer/);
+  assert.equal(String(auftraege(p.db, ["bereit"])[0].id), id, "Eingänge starten vor älterer Arbeit");
+  spaeter(6000);
+  await faelligeAuftraegeJob(p.db, p.starte);
+  const sitzung = String(laeufe(p.db, id)[0].sitzung), termin = { titel: "Agenda mit Wolfgang", start: uhr.jetzt() + 86400000, ende: uhr.jetzt() + 90000000 };
+  assert.equal(((await p.werkzeug("seneca_auftrag", sitzung, "seneca", { art: "termin", eltern_id: id, termin })) as { auftrag_id: string }).auftrag_id, id);
+  assert.equal(JSON.parse(String(wert(p.db, `kalender:schreiben:${id}:${termin.start}`)?.wert)).titel, "Agenda mit Wolfgang");
+  assert.equal(fragen(p.db, "offen").length, 0, "kein Ja nötig");
+  assert.match(String(((await p.werkzeug("seneca_auftrag", "agent:produkt:main", "produkt", { art: "termin", termin })) as { fehler: string }).fehler), /Seneca|laufenden/);
+  const kind = String(((await p.werkzeug("seneca_auftrag", sitzung, "seneca", { art: "unterauftrag", eltern_id: id, an: "trainer", wortlaut: "Agenda ändern", ziel: "Agenda geändert", abnahme: "Datei", bereich: "Privat" })) as { auftrag_id: string }).auftrag_id);
+  uebergang(p.db, "auftrag", kind, "laeuft", "starteLauf");
+  uebergang(p.db, "auftrag", kind, "erledigt", "fertig", { ergebnis: JSON.stringify({ satz: "Fertig.", links: ["/home/ubuntu/Ablage/_arbeit/trainer/ki-workshop/agenda.md"] }) });
+  ergebnisAblegen(p.db);
+  assert.ok(existsSync(join(ablage, "vodafone/projekte/ki-workshop/agenda.md")) && !existsSync(join(ablage, "privat/projekte")), "im Projektordner, nicht je Auftragstitel");
+  const punkte = (p.methode("seneca.lesen", { geraet: "mac", weg: "meeting", filter: { id: String(meetingZeilen(p.db)[0].id) } }) as { daten: { seneca: { punkte: { ziel: { art: string; pfad: string } }[] } } }).daten.seneca.punkte;
+  assert.deepEqual(punkte[0].ziel, { art: "datei", pfad: "vodafone/projekte/ki-workshop/agenda.md" });
+  zurueck();
 });

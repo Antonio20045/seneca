@@ -1,6 +1,8 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { kinder, meetingAuswertung, meetingZeilen, meetingTodos, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { regelZahl } from "../regeln.ts";
+import { regelText, regelZahl } from "../regeln.ts";
 import { anzeigeName } from "../team.ts";
 
 type Beitrag = { wer: string; t: number; text: string };
@@ -10,9 +12,13 @@ const werte = (z: Zeile): Werte => ({ sprecher: [], entscheidungen: [], aufgaben
 const STATUS: Record<string, string> = { bereit: "startet", laeuft: "läuft", wartet: "wartet", wartet_auf_abnahme: "wartet auf Abnahme", erledigt: "fertig", vorgeschlagen: "wartet auf dich", geparkt: "wartet auf dich", verworfen: "verworfen" };
 const kurz = (t: unknown) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, regelZahl("meeting_punkt_zeichen"));
 const satzVon = (a: Zeile) => ((e) => /^\s*\{/.test(e) ? String(JSON.parse(e).satz ?? "") : e)(String(a.ergebnis || a.letzter_stand || ""));
+const ziel = (a: Zeile): { art: "datei"; pfad: string } | { art: "auftrag"; id: string } | null => {
+  const pfad = [...String(a.ergebnis ?? "").matchAll(/Ablage\/([^\s,;()"“”\\]+)/g)].map((m) => m[1].replace(/[.:]+$/, "")).find((p) => existsSync(join(regelText("ablage_pfad"), p)));
+  return pfad ? { art: "datei", pfad } : a.zustand === "vorgeschlagen" ? null : { art: "auftrag", id: String(a.id) };
+};
 const punkte = (db: Register, auftragId: string, id: string) => [
-  ...kinder(db, auftragId).map((k) => ({ art: k.zustand === "vorgeschlagen" ? "frage" : "auftrag", text: kurz(k.titel), wer: anzeigeName(String(k.verantwortlich)), zustand: String(k.zustand), status: STATUS[String(k.zustand)] ?? String(k.zustand), satz: kurz(satzVon(k)) || null, auftrag_id: String(k.id) })),
-  ...meetingTodos(db, id).map((t) => ({ art: "todo", text: kurz(t.titel), wer: "Antonio", zustand: String(t.zustand), status: t.zustand === "erledigt" ? "fertig" : "offen", satz: null, auftrag_id: null })),
+  ...kinder(db, auftragId).map((k) => ({ art: k.zustand === "vorgeschlagen" ? "frage" : "auftrag", text: kurz(k.titel), wer: anzeigeName(String(k.verantwortlich)), zustand: String(k.zustand), status: STATUS[String(k.zustand)] ?? String(k.zustand), satz: kurz(satzVon(k)) || null, auftrag_id: String(k.id), ziel: ziel(k) })),
+  ...meetingTodos(db, id).map((t) => ({ art: "todo", text: kurz(t.titel), wer: "Antonio", zustand: String(t.zustand), status: t.zustand === "erledigt" ? "fertig" : "offen", satz: null, auftrag_id: null, ziel: null })),
 ];
 const auswertung = (db: Register, id: string) => ((a) => a ? { auftrag_id: a.id, zustand: a.zustand, satz: satzVon(a) || null, punkte: punkte(db, String(a.id), id) } : null)(meetingAuswertung(db, id));
 

@@ -187,7 +187,7 @@ struct SnMeetingDetail: View {
                 if !m.worum.isEmpty { titel("WORUM ES GING"); Text(m.worum).font(Schrift.grotesk(15)).lineHeight(.exact(points: 22)).foregroundStyle(TafelFarbe.text).fixedSize(horizontal: false, vertical: true) }
                 punkte("ENTSCHEIDUNGEN", m.entscheidungen)
                 punkte("AUFGABEN", m.aufgaben.map(\.text))
-                punkte("WAS DARAUS WURDE", (m.seneca?.punkte ?? []).map(MeetingLogik.punktZeile))
+                ergebnisse(m.seneca?.punkte ?? [])
                 punkte("OFFENE FRAGEN", m.offen)
                 titel("MITSCHRIFT · \(m.mitschrift.count) BEITRÄGE")
                 LazyVStack(alignment: .leading, spacing: 16) {
@@ -224,6 +224,28 @@ struct SnMeetingDetail: View {
 
     private func titel(_ t: String) -> some View {
         Text(t).font(Schrift.mono(11, .medium)).kerning(1.3).foregroundStyle(TafelFarbe.leise).padding(.top, 30).padding(.bottom, 10)
+    }
+
+    @Environment(\.blattOeffnen) private var blattOeffnen
+
+    private func oeffne(_ z: MeetingZiel) {
+        if z.art == "datei", let p = z.pfad { AppActions.dateiOeffnen(NSHomeDirectory() + "/Ablage/" + p) }
+        else if let id = z.id { blattOeffnen(id) }
+    }
+
+    @ViewBuilder private func ergebnisse(_ l: [MeetingPunkt]) -> some View {
+        if !l.isEmpty {
+            titel("WAS DARAUS WURDE")
+            ForEach(Array(l.enumerated()), id: \.offset) { _, p in
+                Button { if let z = p.ziel { oeffne(z) } } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        Text("–").foregroundStyle(TafelFarbe.leise)
+                        Text(MeetingLogik.punktZeile(p)).foregroundStyle(TafelFarbe.text).fixedSize(horizontal: false, vertical: true)
+                        if let z = p.ziel { Text(z.art == "datei" ? "Datei öffnen →" : "Auftrag öffnen →").foregroundStyle(TafelFarbe.himmel).fixedSize() }
+                    }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(p.ziel == nil).font(Schrift.grotesk(15)).lineHeight(.exact(points: 22)).padding(.vertical, 3)
+            }
+        }
     }
 
     @ViewBuilder private func punkte(_ t: String, _ l: [String]) -> some View {

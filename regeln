@@ -299,3 +299,8 @@ lese_zugang eintraege/garmin,kennzahlen/garmin
 meeting_kb 600
 meeting_treffer_zeichen 60
 meeting_punkt_zeichen 200
+zustaendig_h 168
+zustaendig_wort_min 6
+zustaendig_treffer_min 2
+zustaendig_gespraech_gewicht 3
+zustaendig_stopp anpassen,machen,erstellen,schicken,senden,vorbereitung,vorbereiten,nächste,nächsten,nächster,mittwoch,donnerstag,montag,dienstag,freitag,klären,prüfen,besprechen,abstimmen,meeting,antonio,wolfgang,robert,oleg,damit,werden,müssen,sollen,wieder,heute,morgen,woche,wochen,termin,nochmal

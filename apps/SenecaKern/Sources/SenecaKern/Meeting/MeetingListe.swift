@@ -1,7 +1,8 @@
 import Foundation
 import Combine
 
-struct MeetingPunkt: Decodable, Equatable { var art: String; var text: String; var wer: String; var status: String; var satz: String? }
+struct MeetingZiel: Decodable, Equatable { var art: String; var pfad: String?; var id: String? }
+struct MeetingPunkt: Decodable, Equatable { var art: String; var text: String; var wer: String; var status: String; var satz: String?; var ziel: MeetingZiel? }
 struct MeetingSeneca: Decodable, Equatable { var auftrag_id: String; var zustand: String; var satz: String?; var punkte: [MeetingPunkt]? }
 struct MeetingBeitrag: Decodable, Equatable, Hashable { var wer: String; var t: Double; var text: String }
 struct MeetingAufgabeZeile: Decodable, Equatable, Hashable { var text: String; var antonio: Bool }

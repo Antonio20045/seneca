@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
-BUDGET=("plugin/src/register|737" "plugin/src/arbeitsdienst|882" "plugin/src/pforte|1791" "plugin/src/ausgang|300" "plugin/src/mitarbeiter|50"
-  "plugin/src/lernen|138" "plugin/src/zugang|313" "plugin/src/quellen|400" "plugin/src/index.ts plugin/src/regeln.ts plugin/src/team.ts|371"
-  "plugin/src|4976" "plugin/pruefffaelle|2180" ".github/pruefen.sh|150" ".github/workflows|150"
-  "apps/Mac|23150" "apps/iPhone|20658" "apps/SenecaKern|11348")
+BUDGET=("plugin/src/register|750" "plugin/src/arbeitsdienst|893" "plugin/src/pforte|1797" "plugin/src/ausgang|300" "plugin/src/mitarbeiter|50"
+  "plugin/src/lernen|138" "plugin/src/zugang|313" "plugin/src/quellen|403" "plugin/src/index.ts plugin/src/regeln.ts plugin/src/team.ts|371"
+  "plugin/src|5011" "plugin/pruefffaelle|2211" ".github/pruefen.sh|150" ".github/workflows|150"
+  "apps/Mac|23150" "apps/iPhone|20658" "apps/SenecaKern|11349")
 TRY_BESTAND=602
 ERLAUBT=" openclaw typescript @types/node typebox yaml "
 PF_MAX=15

@@ -1,6 +1,6 @@
 import type { SQLInputValue, SQLOutputValue } from "node:sqlite";
 import type { Register } from "./schema.ts";
-import { letzteUhrzeit, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
+import { letzteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 
 export type Zeile = Record<string, SQLOutputValue>;
 export type Tabelle = "auftrag" | "lauf" | "frage" | "todo" | "eintrag" | "anzeige";
@@ -44,7 +44,7 @@ export function auftraege(db: Register, zustaende: string[]): Zeile[] {
 }
 
 export function faelligeAuftraege(db: Register, jetzt: number): Zeile[] {
-  return alle(db, "SELECT * FROM auftrag a WHERE (zustand IN ('bereit','wartet','wartet_auf_abnahme') AND naechster_anlass <= ?) OR (zustand = 'wartet' AND coalesce(wartet_auf, '') NOT LIKE 'frage:%' AND geaendert < (SELECT MAX(geaendert) FROM auftrag WHERE eltern_id = a.id AND zustand = 'wartet' AND wartet_auf LIKE 'frage:%')) ORDER BY naechster_anlass", jetzt);
+  return alle(db, "SELECT * FROM auftrag a WHERE (zustand IN ('bereit','wartet','wartet_auf_abnahme') AND naechster_anlass <= ?) OR (zustand = 'wartet' AND coalesce(wartet_auf, '') NOT LIKE 'frage:%' AND geaendert < (SELECT MAX(geaendert) FROM auftrag WHERE eltern_id = a.id AND zustand = 'wartet' AND wartet_auf LIKE 'frage:%')) ORDER BY arbeitsart = 'eingang' DESC, naechster_anlass", jetzt);
 }
 
 export function aktiveLaeufe(db: Register): Zeile[] {
@@ -200,6 +200,21 @@ export function eintraegeSeit(db: Register, seit: number): Zeile[] {
 export const meetingZeilen = (db: Register): Zeile[] => alle(db, "SELECT * FROM eintrag WHERE art = 'meeting' AND zustand = 'gueltig' ORDER BY zeit DESC");
 export const meetingTodos = (db: Register, id: string): Zeile[] => alle(db, "SELECT * FROM todo WHERE herkunft = ? ORDER BY id", `meeting:${id}`);
 export const meetingAuswertung = (db: Register, id: string): Zeile | undefined => alle(db, "SELECT * FROM auftrag WHERE titel = 'Meeting auswerten' AND wortlaut LIKE ? ORDER BY erstellt DESC LIMIT 1", `%${id}%`)[0];
+
+const woerter = (t: string): Set<string> => new Set((t.toLowerCase().match(/[\p{L}\d]+/gu) ?? []).filter((w) => w.length >= regelZahl("zustaendig_wort_min") && !regelListe("zustaendig_stopp").includes(w)));
+const gemeinsam = (q: Set<string>, t: unknown): number => [...woerter(String(t ?? ""))].filter((w) => q.has(w)).length;
+
+export function zustaendig(db: Register, text: string, kandidaten: string[]): { wer: string; punkte: number; beleg: string }[] {
+  const q = woerter(text), seit = uhr.jetzt() - regelMs("zustaendig_h"), min = regelZahl("zustaendig_treffer_min"), stand = new Map<string, { punkte: number; zeit: number; beleg: string }>();
+  const zaehle = (wer: unknown, treffer: number, gewicht: number, zeit: unknown, beleg: string) => {
+    if (treffer < min || !kandidaten.includes(String(wer))) return;
+    const alt = stand.get(String(wer)) ?? { punkte: 0, zeit: 0, beleg: "" };
+    stand.set(String(wer), { punkte: alt.punkte + treffer * gewicht, zeit: Math.max(alt.zeit, Number(zeit)), beleg: Number(zeit) >= alt.zeit ? beleg : alt.beleg });
+  };
+  for (const e of alle(db, "SELECT wer, zeit, daten FROM ereignis WHERE art IN ('nachlese', 'entscheidung') AND zeit >= ?", seit)) zaehle(e.wer, gemeinsam(q, e.daten), regelZahl("zustaendig_gespraech_gewicht"), e.zeit, `zuletzt im Gespräch ${wann(e.zeit)}`);
+  for (const a of alle(db, "SELECT verantwortlich, titel, ziel, projekt, ergebnis, geaendert FROM auftrag WHERE geaendert >= ? AND quelle != 'dauerauftrag' AND arbeitsart != 'eingang' AND coalesce(eltern_id, '') NOT IN (SELECT id FROM auftrag WHERE arbeitsart = 'eingang')", seit)) zaehle(a.verantwortlich, gemeinsam(q, `${a.titel} ${a.ziel} ${a.projekt} ${a.ergebnis}`), 1, a.geaendert, `Auftrag „${String(a.titel).slice(0, regelZahl("titel_zeichen"))}“ ${wann(a.geaendert)}`);
+  return [...stand].map(([wer, s]) => ({ wer, punkte: s.punkte, beleg: s.beleg })).sort((x, y) => y.punkte - x.punkte);
+}
 
 const GILT = `e.art = 'entscheidung' AND e.daten IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ereignis x WHERE x.art = 'entscheidung' AND x.daten IS NOT NULL AND json_extract(x.daten, '$.ersetzt') = e.nr)`;
 const wann = (t: unknown) => new Date(Number(t)).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });

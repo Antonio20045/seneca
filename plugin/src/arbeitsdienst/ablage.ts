@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { dirname, extname, join, relative } from "node:path";
-import { auftraege, ereignisse, uhr } from "../register/lesen.ts";
+import { auftraege, ereignisse, hole, uhr, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { auftragSetzen, ereignis, wertSetzen } from "../register/schreiben.ts";
 import { regelListe, regelMs, regelText, regelZahl } from "../regeln.ts";
@@ -18,10 +18,13 @@ function ablegen(db: Register, von: string, zielDir: string, auftrag?: string): 
   return nach;
 }
 
+const meetingProjekt = (db: Register, a: Zeile): string => /^Neues Meeting „([^“:]+)/.exec(String(a.eltern_id ? hole(db, "auftrag", String(a.eltern_id)).wortlaut : ""))?.[1].trim() ?? "";
+
 export function ergebnisAblegen(db: Register): void {
   const ablage = regelText("ablage_pfad");
   for (const a of auftraege(db, ["erledigt", "wartet_auf_abnahme"])) {
-    const bereich = ordner(ablage).find((d) => d === String(a.bereich).toLowerCase()), projekt = wort(String(a.projekt || a.titel)).slice(0, regelZahl("ablage_projekt_zeichen"));
+    const name = String(a.projekt || meetingProjekt(db, a) || a.titel), projekt = wort(name).slice(0, regelZahl("ablage_projekt_zeichen"));
+    const bereich = (a.projekt || a.eltern_id ? ordner(ablage).find((d) => existsSync(join(ablage, d, "projekte", projekt))) : undefined) ?? ordner(ablage).find((d) => d === String(a.bereich).toLowerCase());
     const pfade = new Set([a.ergebnis, ...ereignisse(db, { auftrag_id: String(a.id) }).map((e) => e.beleg)].join("\n").match(/_arbeit\/[^\s"'`)\]]+/g)?.map((p) => p.replace(/[.,;:]+$/, "")));
     let ergebnis = String(a.ergebnis ?? "");
     for (const p of bereich && projekt ? [...pfade].filter((x) => existsSync(join(ablage, x)) && statSync(join(ablage, x)).isFile()) : []) ergebnis = ergebnis.replaceAll(p, ablegen(db, p, join(bereich as string, "projekte", projekt), String(a.id)) ?? p);

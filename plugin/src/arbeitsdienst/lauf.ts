@@ -1,6 +1,6 @@
 import { aktiveLaeufe, antwortSatz, auftraege, ereignisse, fragtAntonio, hole, kinder, kostenSeit, laeufe, laufZurSitzung, offeneFrage, ruht, uebergaben, uhr, unbestaetigt, wartetAufAntonio, wasGilt, wert, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { auftragAnlegen, auftragSetzen, befund, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, type NeueFrage } from "../register/schreiben.ts";
+import { auftragAnlegen, auftragSetzen, befund, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, wertSetzen, type NeueFrage } from "../register/schreiben.ts";
 import { naechsteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { bauregeln, mandat, mitarbeiter, rolle } from "../team.ts";
 import { aboFehler, aboFrei, aboReihenfolge } from "./abo.ts";
@@ -126,7 +126,7 @@ export function kontext(db: Register, sitzung: string, skill: SkillLeser): strin
 }
 
 export type AuftragEingabe = {
-  art: "auftrag" | "unterauftrag" | "vorschlag" | "idee" | "eigener" | "nachfassen" | "abnahme" | "verwerfen" | "fortsetzen" | "erledigt" | "anhalten" | "aendern";
+  art: "auftrag" | "unterauftrag" | "vorschlag" | "idee" | "eigener" | "nachfassen" | "abnahme" | "verwerfen" | "fortsetzen" | "erledigt" | "anhalten" | "aendern" | "termin";
   nachricht_kennung?: string; wortlaut?: string; titel?: string; ziel?: string; abnahme?: string; abnahme_durch?: string; pruefer_noetig?: boolean;
   an?: string; bereich?: string; projekt?: string; frist?: number; arbeitsart?: string; schaetzung_min?: number; eltern_id?: string;
   auftrag_id?: string; urteil?: "passt" | "nachbessern"; zustand?: string; wartet_auf?: string; folge?: string; nachfass_um?: number; satz?: string; herkunft?: string; termin?: { titel: string; start: number; ende: number; ort?: string };
@@ -152,6 +152,15 @@ export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: str
     return { auftrag_id: id, satz: `Auftrag ist jetzt ${nach}.` };
   }
   if (p.art === "nachfassen") return { auftrag_id: String(p.auftrag_id), satz: nachfassen(db, laufender(db, ctx.sitzung), ctx.agent, String(p.auftrag_id), String(p.satz)) };
+  if (p.art === "termin") {
+    const t = p.termin, l = laufender(db, ctx.sitzung);
+    if (ctx.agent !== "seneca") throw new Error("Termine für Antonio plant Seneca selbst; gib das Thema Seneca.");
+    if (!t || !(t.start > 0) || !(t.ende > t.start)) throw new Error("Ein Termin braucht termin mit titel, start und ende (ms).");
+    const id = String(p.eltern_id ?? l.auftrag_id);
+    wertSetzen(db, `kalender:schreiben:${id}:${t.start}`, JSON.stringify({ aktion: "anlegen", uid: `${id}-${t.start}-seneca`, kalender: regelText("kalender_seneca"), ...t }), "seneca");
+    befund(db, { art: "teilergebnis", auftrag_id: id, satz: `Termin „${t.titel}“ in Senecas Planung gelegt.` });
+    return { auftrag_id: id, satz: "Termin steht in Senecas Planung." };
+  }
   const n = antonios(ctx.sitzung, p.nachricht_kennung), lauf = p.art === "auftrag" ? undefined : laufZurSitzung(db, ctx.sitzung);
   if (p.art === "auftrag" && !n) throw new Error("Ein Auftrag entsteht nur aus Antonios Nachricht in diesem Gespräch.");
   let geber = ctx.agent;
