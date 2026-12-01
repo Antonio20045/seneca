@@ -6,7 +6,7 @@ import { sichern } from "../register/sichern.ts";
 import { anzeigeEntfernen, auftragAnlegen, auftragSetzen, befund, ereignis, frageBeantworten, frageStellen, frageWirkt, vorschlagAnlegen, laufEnde, todoSetzen, uebergang, wertSetzen, type Wirkung } from "../register/schreiben.ts";
 import { regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { mandat, mitarbeiter } from "../team.ts";
-import { aboStand } from "./abo.ts";
+import { aboHalt, aboStand } from "./abo.ts";
 import { eingangEinsortieren, ergebnisAblegen } from "./ablage.ts";
 import { naechsterTermin, starteLauf, imWerkzeug, zurueckMitWartezeit, type Starter } from "./lauf.ts";
 
@@ -31,7 +31,7 @@ export function wahrheitPruefen(db: Register, jetzt: number): void {
 }
 
 export async function faelligeAuftraegeJob(db: Register, starte: Starter, sperre = ""): Promise<number | undefined> {
-  const jetzt = uhr.jetzt(), gesperrt = !!sperre && existsSync(sperre) && Number(readFileSync(sperre, "utf8")) > jetzt, frei = { voll: false, halt: gesperrt ? `Startsperre bis ${new Date(Number(readFileSync(sperre, "utf8"))).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : "" };
+  const jetzt = uhr.jetzt(), gesperrt = !!sperre && existsSync(sperre) && Number(readFileSync(sperre, "utf8")) > jetzt, frei = { voll: false, halt: gesperrt ? `Startsperre bis ${new Date(Number(readFileSync(sperre, "utf8"))).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : "", wer: new Map<string, string>() };
   wahrheitPruefen(db, jetzt);
   for (const f of fragen(db, "offen").filter((f) => f.von === "arbeitsdienst:kostenrahmen")) {
     uebergang(db, "frage", String(f.id), "zurueckgezogen", "kosten_ohne_grenze", { grund: "Kosten halten keinen Auftrag mehr an." });
@@ -39,11 +39,12 @@ export async function faelligeAuftraegeJob(db: Register, starte: Starter, sperre
   }
   for (const a of faelligeAuftraege(db, jetzt)) {
     const id = String(a.id);
-    if (a.zustand === "bereit") { if (!frei.halt && !frei.voll) ({ abos: () => (frei.halt = aboStand(db, jetzt)), voll: () => (frei.voll = true) } as Record<string, () => unknown>)[await starteOderBefund(db, a, starte)]?.(); }
+    const wer = String(a.verantwortlich), halt = () => (aboStand(db, jetzt) ? (frei.halt = aboHalt(db, jetzt, wer)) : frei.wer.set(wer, aboHalt(db, jetzt, wer)));
+    if (a.zustand === "bereit") { if (!frei.halt && !frei.voll && !frei.wer.has(wer)) ({ abos: halt, voll: () => (frei.voll = true) } as Record<string, () => unknown>)[await starteOderBefund(db, a, starte)]?.(); }
     else if (a.zustand === "wartet") uebergang(db, "auftrag", id, "bereit", Number(a.naechster_anlass) <= jetzt ? "nachfassen" : "kind_haengt", { naechster_anlass: jetzt });
     else auftragSetzen(db, id, { naechster_anlass: regelUhrzeitNach("fenster", jetzt) }, "Abnahme rutscht ins nächste Fenster.");
   }
-  if ((wert(db, "start:halt")?.wert ?? "") !== frei.halt) wertSetzen(db, "start:halt", frei.halt, "arbeitsdienst");
+  for (const [k, v] of [["start:halt", frei.halt], ...mitarbeiter().map((m) => [`start:halt:${m}`, frei.wer.get(m) ?? ""])]) if ((wert(db, k)?.wert ?? "") !== v) wertSetzen(db, k, v, "arbeitsdienst");
   return frei.halt ? jetzt + regelMs("takt_s") : naechsteFaelligkeit(db);
 }
 

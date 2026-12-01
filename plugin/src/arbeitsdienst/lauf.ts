@@ -59,7 +59,7 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
   }
   const m = mandat(wer);
   if (aktiveLaeufe(db).length >= regelZahl("parallel_max")) return "voll";
-  const abos = aboReihenfolge(db, jetzt, true);
+  const abos = aboReihenfolge(db, jetzt, true, wer);
   if (!abos.length) return "abos";
   const { stufe, modell, ort, lokal } = waehle(a, m);
   const verbunden = knoten(db), name = regelText("rechenknoten_name");
@@ -75,7 +75,7 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
     });
     laufSchritt(db, laufId, `arbeitet an ${a.titel}`, { run_id: runId });
   } catch (fehler) {
-    const abo = aboFehler(db, abos[0], String(fehler), uhr.jetzt()), grund = abo ?? `Start abgelehnt: ${String(fehler)}`, wieder = !abo && laeufe(db, String(a.id)).at(-2)?.grund === grund;
+    const abo = aboFehler(db, abos[0], String(fehler), uhr.jetzt(), wer), grund = abo ?? `Start abgelehnt: ${String(fehler)}`, wieder = !abo && laeufe(db, String(a.id)).at(-2)?.grund === grund;
     laufEnde(db, laufId, "abgebrochen", { grund });
     zurueckMitWartezeit(db, hole(db, "auftrag", String(a.id)), "start_abgelehnt", !!abo);
     if (wieder) startFehlerAnEngineering(db, hole(db, "auftrag", String(a.id)), grund);
@@ -214,7 +214,7 @@ export const imWerkzeug = new Map<string, number>();
 
 export function werkzeugBeginn(db: Register, sitzung: string): void {
   const l = laufZurSitzung(db, sitzung);
-  if (l && AKTIV.includes(String(l.zustand))) { imWerkzeug.set(sitzung, uhr.jetzt()); laufSchritt(db, String(l.id), String(l.letzter_schritt ?? "")); aboFrei(db, String(l.abo ?? ""), uhr.jetzt()); }
+  if (l && AKTIV.includes(String(l.zustand))) { imWerkzeug.set(sitzung, uhr.jetzt()); laufSchritt(db, String(l.id), String(l.letzter_schritt ?? "")); aboFrei(db, String(l.abo ?? ""), uhr.jetzt(), String(l.mitarbeiter)); }
 }
 
 export function werkzeugProtokoll(db: Register, sitzung: string, werkzeug: string, params: Record<string, unknown>, ms?: number): void {
@@ -262,12 +262,12 @@ export function agentEnde(db: Register, sitzung: string, letzteAntwort: string, 
   if (!l || !AKTIV.includes(String(l.zustand))) return;
   const a = hole(db, "auftrag", String(l.auftrag_id)), jetzt = uhr.jetzt();
   const verbrauch = { tokens_ein: tokens.ein, tokens_aus: tokens.aus, kosten_cent: tokens.cent ?? kostenCent(tokens.ein, tokens.aus) };
-  if (!l.fortgeschrieben) { const abo = aboFehler(db, String(l.abo ?? ""), letzteAntwort, jetzt);
+  if (!l.fortgeschrieben) { const abo = aboFehler(db, String(l.abo ?? ""), letzteAntwort, jetzt, String(l.mitarbeiter));
     laufEnde(db, String(l.id), "abgebrochen", { grund: abo ?? "ohne Stand", ...verbrauch });
     befund(db, { art: "ohne_stand", auftrag_id: String(a.id), lauf_id: String(l.id), satz: "Der Lauf endete ohne Fortschreibung.", daten: { letzte_antwort: letzteAntwort.slice(0, regelZahl("befund_antwort_zeichen")) } });
     return zurueckMitWartezeit(db, a, "ohne_stand", !!abo);
   }
-  laufEnde(db, String(l.id), "beendet", verbrauch); aboFrei(db, String(l.abo ?? ""), jetzt);
+  laufEnde(db, String(l.id), "beendet", verbrauch); aboFrei(db, String(l.abo ?? ""), jetzt, String(l.mitarbeiter));
   const f = JSON.parse(String(ereignisse(db, { art: "fortschreibung", auftrag_id: String(a.id), grenze: 1 })[0].daten)) as Fortschreibung, id = String(a.id);
   if (a.quelle === "dauerauftrag") return uebergang(db, "auftrag", id, "bereit", "termin", { naechster_anlass: naechsterTermin(a, jetzt), fehlversuche: 0 });
   if (f.ergebnis === "weiter" && regelListe("wache_arbeitsarten").includes(String(a.arbeitsart))) return uebergang(db, "auftrag", id, "wartet", "wache", { wartet_auf: "Seneca weckt bei der nächsten Änderung, die eine Entscheidung braucht", folge: f.naechster_schritt || null, naechster_anlass: jetzt + regelMs("halt_wiedervorlage_min"), fehlversuche: 0 }); if (f.ergebnis === "weiter") return uebergang(db, "auftrag", id, "bereit", "weiter", { naechster_anlass: jetzt, fehlversuche: 0 });
