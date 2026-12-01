@@ -55,7 +55,9 @@ final class Abfahrt: NSObject, CLLocationManagerDelegate {
         self.store = store
         ort.delegate = self
         ort.desiredAccuracy = kCLLocationAccuracyHundredMeters
-        if Self.probe { Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) } }
+        #if DEBUG
+        if Self.probe { Task { await probeLaufen() } }
+        #endif
         if ort.authorizationStatus == .authorizedAlways { ort.startMonitoringSignificantLocationChanges() }
         abo = store.$stand.compactMap { $0 }.sink { _ in Task { @MainActor in await Abfahrt.shared.rechnen() } }
     }
@@ -79,7 +81,7 @@ final class Abfahrt: NSObject, CLLocationManagerDelegate {
             let los = AbfahrtLogik.los(w, min: min, pufferMin: regel("ankunft_puffer_min", 3))
             await melden(w, art: art, min: min, um: los)
             geplant.insert(AbfahrtLogik.kennung + w.uid)
-            log.info("Abfahrt \(w.uid, privacy: .public): \(art, privacy: .public) \(min) Min, los \(HeuteTafelLogik.uhr(los.timeIntervalSince1970 * 1000), privacy: .public)")
+            log.notice("Abfahrt \(w.uid, privacy: .public): \(art, privacy: .public) \(min) Min, los \(HeuteTafelLogik.uhr(los.timeIntervalSince1970 * 1000), privacy: .public)")
         }
         let mitte = UNUserNotificationCenter.current()
         let alt = await mitte.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(AbfahrtLogik.kennung) && !geplant.contains($0) }
@@ -138,6 +140,24 @@ final class Abfahrt: NSObject, CLLocationManagerDelegate {
         _ = try? await mitte.add(UNNotificationRequest(identifier: id, content: inhalt, trigger: sofort ? nil : UNTimeIntervalNotificationTrigger(timeInterval: los.timeIntervalSinceNow, repeats: false)))
     }
 
+    #if DEBUG
+    private func probeLaufen() async {
+        let mitte = UNUserNotificationCenter.current()
+        _ = try? await mitte.requestAuthorization(options: [.provisional])
+        let recht = await mitte.notificationSettings().authorizationStatus.rawValue
+        log.notice("Probe Recht \(recht)")
+        while true {
+            for r in await mitte.pendingNotificationRequests() where r.identifier.hasPrefix(AbfahrtLogik.kennung) {
+                log.notice("Probe geplant \((r.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate()?.formatted(date: .omitted, time: .standard) ?? "-", privacy: .public): \(r.content.title, privacy: .public) · \(r.content.body, privacy: .public)")
+            }
+            for n in await mitte.deliveredNotifications() where n.request.identifier.hasPrefix(AbfahrtLogik.kennung) {
+                log.notice("Probe zugestellt \(n.date.formatted(date: .omitted, time: .standard), privacy: .public): \(n.request.content.title, privacy: .public) · \(n.request.content.body, privacy: .public)")
+            }
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+        }
+    }
+    #endif
+
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         Task { @MainActor in await Abfahrt.shared.rechnen() }
     }
@@ -146,6 +166,9 @@ final class Abfahrt: NSObject, CLLocationManagerDelegate {
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let immer = manager.authorizationStatus == .authorizedAlways
-        Task { @MainActor in if immer { Abfahrt.shared.ort.startMonitoringSignificantLocationChanges() } }
+        Task { @MainActor in
+            if immer { Abfahrt.shared.ort.startMonitoringSignificantLocationChanges() }
+            await Abfahrt.shared.rechnen(neu: true)
+        }
     }
 }

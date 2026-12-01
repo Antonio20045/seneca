@@ -25,6 +25,11 @@ module Regeln {
     const MORGEN_BIS_STUNDE = 12;
     const VERSION = "1.1";
     const DOPPELT_PAUSE_MS = 150;
+    const ERINNERN_VOR_S = 60;
+    const ERINNERN_NACH_S = 240;
+    const ERINNERN_MERKEN = 24;
+    const WECK_ABSTAND_S = 300;
+    const PROBE_S = 120;
 
     function reg(schluessel as String, standard as Number) as Number {
         var werte = Stand.reg();
