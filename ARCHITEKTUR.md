@@ -82,6 +82,7 @@ To-do: offen · erledigt · geloescht. Die erlaubten Übergänge, Pflichtfelder 
 | 24, 25 | Kosten zählen, Kostenrahmen prüfen | `arbeitsdienst/kosten.ts` |
 | 26 | Läufe prüfen, „hängt“, Anstupsen als Folgezug (`steerActiveRun`) | `arbeitsdienst/jobs.ts` · Job `laeufe_pruefen` |
 | 76a | Hermes-Bahnen: Endet oder hält eine Kette, steht eine Bahn vergessen im Warteplatz oder ist ein Platz frei, weckt Seneca Produkt (Auftrag „Hermes-Bahnen führen“) mit dem Stand; Produkt liest den Halt, behebt, startet neu und füllt die Plätze, nachgefasst höchstens stündlich | `arbeitsdienst/bahnen.ts` · Job `bahnen` |
+| 76b | Hermes- und Bausystem-PRs prüft nur die Kette (eigener Prüfer im Hermes-Repo, `paket.sh`), nie der OpenClaw-Prüfer: `auftragAnlegen` weist jeden Auftrag an `pruefer` ab, der einen PR nennt (`hermesPr`, Satz „prüft nur die Kette“); die Rollen nennen keine PR-Freigabe mehr. Dazu Dublettenschutz der Prüfung: je Elternauftrag höchstens ein offener Prüfauftrag, nach dreimal „nachbessern“ wird der Auftrag geparkt statt neu geprüft | `register/schreiben.ts` · `arbeitsdienst/lauf.ts` (agentEnde) · PF02 |
 | 76 | Knoten erkennen, Rechenknoten bei Bedarf starten und nach Leerlauf stoppen (AWS) | `arbeitsdienst/rechenknoten.ts` · Job `knoten` |
 | 28 | Frage stellen (höchstens eine offen je Auftrag) | `register/schreiben.ts` · `frageStellen`, über Werkzeug `seneca_frage` |
 | 29 | Frage beantworten (erste Antwort gilt) | `register/schreiben.ts` · `frageBeantworten` |

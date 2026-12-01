@@ -1,6 +1,6 @@
 import { aktiveLaeufe, antwortSatz, freiStandard, auftraege, ereignisse, fragtAntonio, hole, kinder, kostenSeit, laeufe, laufZurSitzung, offeneFrage, ruht, uebergaben, uhr, unbestaetigt, wartetAufAntonio, wasGilt, wert, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { auftragAnlegen, auftragSetzen, befund, modellaufrufSchreiben, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, wertSetzen, type NeueFrage } from "../register/schreiben.ts";
+import { auftragAnlegen, auftragSetzen, befund, hermesPr, modellaufrufSchreiben, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, wertSetzen, type NeueFrage } from "../register/schreiben.ts";
 import { naechsteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { bauregeln, mandat, mitarbeiter, rolle } from "../team.ts";
 import { aboFehler, aboFrei, aboReihenfolge } from "./abo.ts";
@@ -301,7 +301,9 @@ export function agentEnde(db: Register, sitzung: string, letzteAntwort: string, 
   if (f.ergebnis === "wartet") return uebergang(db, "auftrag", id, "wartet", "fortschreibung", { wartet_auf: f.wartet_auf ?? null, folge: f.folge ?? null, naechster_anlass: f.nachfass_um ?? null });
   const ergebnis = JSON.stringify({ satz: f.letzter_stand, links: [f.beleg], art: f.abnahme_art, hoerprobe_s: f.hoerprobe_s, ...f.abnahme });
   const geprueft = kinder(db, id).some((k) => k.arbeitsart === "pruefen" && k.zustand === "erledigt" && JSON.parse(String(k.ergebnis ?? "{}")).urteil !== "nachbessern");
-  if (a.pruefer_noetig && !geprueft) {
+  const pf = kinder(db, id).filter((k) => k.arbeitsart === "pruefen"), offen = pf.find((k) => !["erledigt", "verworfen"].includes(String(k.zustand))), hermes = hermesPr(a.titel, a.wortlaut, a.ziel, f.letzter_stand, f.beleg); if (a.pruefer_noetig && !geprueft && !hermes && offen) return uebergang(db, "auftrag", id, "wartet", "pruefung", { wartet_auf: `auftrag:${offen.id}`, folge: "Ohne Prüfung keine Abnahme.", naechster_anlass: jetzt + regelMs("pruefung_nachfassen_h") });
+  if (a.pruefer_noetig && !geprueft && !hermes && pf.filter((k) => JSON.parse(String(k.ergebnis ?? "{}")).urteil === "nachbessern").length >= 3) return befund(db, { art: "pruefung_haengt", auftrag_id: id, satz: "Dreimal nachbessern gesagt: keine weitere Prüfung, bis jemand eingreift." }), uebergang(db, "auftrag", id, "geparkt", "pruefung_haengt");
+  if (a.pruefer_noetig && !geprueft && !hermes) {
     const kind = auftragAnlegen(db, {
       art: "unterauftrag", eltern_id: id, wortlaut: `Prüfe: ${f.letzter_stand} Beleg: ${f.beleg}`, wortlaut_quelle: `lauf:${l.id}`, titel: `Prüfung: ${a.titel}`,
       ziel: `Prüfen, ob „${a.ziel}“ erfüllt ist.`, abnahme: "Urteil passt oder Mängelliste", abnahme_durch: "beleg", pruefer_noetig: false,

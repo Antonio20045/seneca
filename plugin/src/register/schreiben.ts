@@ -109,6 +109,12 @@ export type NeuerAuftrag = {
   nachricht?: { kennung: string; text: string };
 };
 
+export function hermesPr(...texte: (string | undefined | null)[]): boolean {
+  const t = texte.filter(Boolean).join(" ");
+  return /\bPRs?\s*#?\d+\b/i.test(t) || /Antonio20045\/seneca\/pull|\bBausystem-PRs?\b/i.test(t) || (/\bhermes\b/i.test(t) && /\b(PRs?|pull[- ]?requests?|merge|approve|freigabe)\b/i.test(t));
+}
+const HERMES_PR_SATZ = "Hermes- und Bausystem-PRs prüft nur die Kette mit ihrem eigenen Prüfer, nicht der Prüfer von OpenClaw. Es wird kein Auftrag an den Prüfer angelegt: Starte oder führe das Paket mit paket-start, die Kette liest und gibt frei.";
+
 const START = { auftrag: "bereit", unterauftrag: "bereit", dauerauftrag: "bereit", system: "bereit", eigener: "bereit", vorschlag: "vorgeschlagen", idee: "geparkt" };
 
 function verbrauchtAls(db: Register, kennung: string): string | undefined {
@@ -122,6 +128,7 @@ export function auftragAnlegen(db: Register, a: NeuerAuftrag, zusatz: object = {
     if (fehlt.length) throw new Error(`Auftrag: ${fehlt.join(", ")} fehlt`);
     if (a.art === "auftrag" && !a.nachricht?.text.includes(a.wortlaut)) throw new Error("Der Wortlaut steht so nicht in der Nachricht.");
     if (a.nachricht && verbrauchtAls(db, a.nachricht.kennung) === "antwort") throw new Error("Diese Nachricht war schon eine Antwort.");
+    if (a.verantwortlich === "pruefer" && hermesPr(a.wortlaut, a.titel, a.ziel, a.abnahme, a.projekt)) throw new Error(HERMES_PR_SATZ);
     if (a.art === "unterauftrag" && !a.eltern_id) throw new Error("Unterauftrag braucht eltern_id.");
     const zustand = START[a.art];
     regel("auftrag", NEU, zustand);
