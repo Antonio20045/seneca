@@ -19,7 +19,6 @@ sperren() { echo $(( ($(date +%s) + WARTEN_MIN * 60 + 700) * 1000 )) > "$SPERRE"
 trap 'rm -f "$SPERRE"' EXIT INT TERM
 neu() {
   if [ "$ART" = gateway ] || ! timeout -k 30 180 openclaw plugins reload seneca --wait --json; then
-    # 1.12.: Laufende Chats halten das Plugin; das Neuladen im Betrieb scheiterte stundenlang und hielt die Startsperre. Dann neu starten.
     local pid i
     pid=$(systemctl --user show openclaw-gateway -p MainPID --value)
     timeout -k 30 60 openclaw gateway restart --safe --json >/dev/null || return 1
