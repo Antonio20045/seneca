@@ -3,12 +3,12 @@ import { dirname, join, relative } from "node:path";
 import { aktiveLaeufe, auftraege, claudeLaeufeNachArt, freiStandard, modellSicht, ereignisse, faelligeAuftraege, faelligeWirkungen, fragen, hole, naechsteFaelligkeit, termineAm, todos, uhr, vorschlagDaten, wert, werte, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { sichern } from "../register/sichern.ts";
-import { anzeigeEntfernen, auftragAnlegen, auftragSetzen, befund, ereignis, modellaufrufSchreiben, frageBeantworten, frageStellen, frageWirkt, vorschlagAnlegen, laufEnde, todoSetzen, uebergang, wertSetzen, type Wirkung } from "../register/schreiben.ts";
+import { anzeigeEntfernen, auftragAnlegen, auftragSetzen, befund, ereignis, frageBeantworten, frageStellen, frageWirkt, vorschlagAnlegen, laufEnde, todoSetzen, uebergang, wertSetzen, type Wirkung } from "../register/schreiben.ts";
 import { regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { mandat, mitarbeiter } from "../team.ts";
 import { aboHalt, aboStand } from "./abo.ts";
 import { eingangEinsortieren, ergebnisAblegen } from "./ablage.ts";
-import { eskalieren, naechsterTermin, starteLauf, imWerkzeug, zurueckMitWartezeit, type Starter } from "./lauf.ts";
+import { laufFehlgeschlagen, naechsterTermin, starteLauf, imWerkzeug, zurueckMitWartezeit, type Starter } from "./lauf.ts";
 import { FREI } from "./modell.ts";
 
 async function starteOderBefund(db: Register, a: Zeile, starte: Starter): Promise<string> {
@@ -148,12 +148,7 @@ export async function laeufePruefenJob(db: Register, stupse: Stupser, befehl: Be
       await abbrechen(db, l, befehl);
       continue;
     }
-    if (FREI.includes(String(l.stufe) as never) && !l.fortgeschrieben && jetzt - Number(l.gestartet) > regelMs("frei_erste_antwort_s") && Number(l.letzter_schritt_um) - Number(l.gestartet) < regelMs("frei_start_schritt_s")) {
-      modellaufrufSchreiben(db, { zweck: `lauf:${hole(db, "auftrag", auftragId).arbeitsart}`, anbieter: String(l.modell).split("/")[0], modell: String(l.modell), alias: String(l.stufe), tokens_ein: 0, tokens_aus: 0, latenz_ms: jetzt - Number(l.gestartet), wartezeit_ms: 0, status: "keine", fehler: `keine erste Antwort in ${regelZahl("frei_erste_antwort_s")} s`, wer: String(l.mitarbeiter), lauf_id: String(l.id) });
-      eskalieren(db, hole(db, "auftrag", auftragId), String(l.stufe), "keine erste Antwort");
-      await neuStarten(db, l, "freies Modell ohne Antwort, startet neu auf haiku", befehl);
-      continue;
-    }
+    if (FREI.includes(String(l.stufe) as never) && !l.fortgeschrieben && jetzt - Number(l.gestartet) > regelMs("frei_erste_antwort_s") && Number(l.letzter_schritt_um) - Number(l.gestartet) < regelMs("frei_start_schritt_s")) { laufFehlgeschlagen(db, l, `keine erste Antwort in ${regelZahl("frei_erste_antwort_s")} s`); await abbrechen(db, l, befehl); continue; }
     if (l.zustand === "laeuft" && still > regelMs("haengt_leise_min")) uebergang(db, "lauf", String(l.id), "haengt", "kein Schritt");
     const stups = wert(db, `anstupsen:${l.id}`);
     if (stups?.wert === "offen" || (!stups && still > regelMs("haengt_stupsen_min"))) {

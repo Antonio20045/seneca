@@ -118,31 +118,18 @@ test("PF16 Wahl pro Auftrag: freies Modell nur mit bewiesenen Werkzeugen und nie
   zurueck();
 });
 
-test("PF16 Freier Lauf ohne erste Antwort oder mit Startfehler: nach 90 s bzw. sofort abgebrochen, ein neuer Versuch auf Haiku, beides in modellaufruf", async () => {
+test("PF16 Freier Lauf ohne erste Antwort (90 s) oder mit Startfehler: abgebrochen, ein neuer Versuch auf Haiku, in modellaufruf vermerkt", async () => {
   for (const art of ["still", "fehler"]) {
-    const p = ladePlugin();
-    um("10:00");
-    nurWach(p.db, "trainer", "produkt");
-    const r = await p.werkzeug("seneca_auftrag", "agent:trainer:sitzung-m", "trainer", { art: "eigener", wortlaut: "Fasse den Bericht zusammen", ziel: "Zusammenfassung", abnahme: "liegt vor", modell: "gemini" }) as Record<string, string>;
-    const zurueck = regelnMit({ frei_werkzeuge: "gemini,groq" });
-    spaeter(60000);
-    await faelligeAuftraegeJob(p.db, p.starte);
-    const lauf = laeufe(p.db, r.auftrag_id)[0], befehle: string[][] = [];
-    assert.equal(lauf.stufe, "gemini");
-    if (art === "fehler") p.haken("subagent_ended", { targetSessionKey: String(lauf.sitzung), outcome: "error", error: "Model override nicht erlaubt" }, {});
-    else {
-      spaeter(60000);
-      await laeufePruefenJob(p.db, async () => true, async (argv) => (befehle.push(argv), { code: 0, stderr: "" }));
-      assert.equal(laeufe(p.db, r.auftrag_id)[0].zustand, "laeuft", "nach 60 s noch Geduld");
-      spaeter(40000);
-      await laeufePruefenJob(p.db, async () => true, async (argv) => (befehle.push(argv), { code: 0, stderr: "" }));
-    }
-    assert.equal(laeufe(p.db, r.auftrag_id)[0].zustand, "abgebrochen");
-    assert.equal(hole(p.db, "auftrag", r.auftrag_id).stufe_fest, "haiku");
-    assert.ok(p.db.prepare("SELECT 1 FROM modellaufruf WHERE lauf_id = ? AND status = 'keine' AND alias = 'gemini'").get(String(lauf.id)), "in modellaufruf vermerkt");
-    spaeter(60000);
-    await faelligeAuftraegeJob(p.db, p.starte);
-    assert.equal(laeufe(p.db, r.auftrag_id).at(-1)?.stufe, "haiku", `${art}: zweiter Lauf auf Haiku`);
-    zurueck();
+    const p = ladePlugin(), nichts = async () => ({ code: 0, stderr: "" });
+    um("10:00"); nurWach(p.db, "trainer", "produkt");
+    const r = await p.werkzeug("seneca_auftrag", "agent:trainer:sitzung-m", "trainer", { art: "eigener", wortlaut: "Fasse den Bericht zusammen", ziel: "Zusammenfassung", abnahme: "liegt vor", modell: "gemini" }) as Record<string, string>, zurueck = regelnMit({ frei_werkzeuge: "gemini,groq" });
+    spaeter(60000); await faelligeAuftraegeJob(p.db, p.starte);
+    const lauf = laeufe(p.db, r.auftrag_id)[0];
+    if (art === "fehler") p.haken("subagent_ended", { targetSessionKey: String(lauf.sitzung), outcome: "error", error: "nicht erlaubt" }, {});
+    else { spaeter(60000); await laeufePruefenJob(p.db, async () => true, nichts); assert.equal(laeufe(p.db, r.auftrag_id)[0].zustand, "laeuft"); spaeter(40000); await laeufePruefenJob(p.db, async () => true, nichts); }
+    assert.deepEqual([laeufe(p.db, r.auftrag_id)[0].zustand, hole(p.db, "auftrag", r.auftrag_id).stufe_fest], ["abgebrochen", "haiku"]);
+    assert.ok(p.db.prepare("SELECT 1 FROM modellaufruf WHERE lauf_id = ? AND status = 'keine' AND alias = 'gemini'").get(String(lauf.id)));
+    spaeter(60000); await faelligeAuftraegeJob(p.db, p.starte);
+    assert.equal(laeufe(p.db, r.auftrag_id).at(-1)?.stufe, "haiku", art); zurueck();
   }
 });
