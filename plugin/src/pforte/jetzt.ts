@@ -71,7 +71,7 @@ export function teamJetzt(db: Register, jetzt: number) {
       alter_min: minuten(jetzt - Number(x.letzter_schritt_um)), wiedervorlage: false, ohne_frage: false, ohne_uebergabe: null, satz: null })),
       ...wartend.filter((x) => x.verantwortlich === name).map((x) => haelt(db, x, offenIds, jetzt)).filter((x) => x !== null)];
     const dich = offen.filter((f) => fragesteller(db, f) === name).map((f) => ({ frage_id: f.id, text: f.text, kurz: JSON.parse(String(ereignisse(db, { art: "frage.gestellt", frage_id: String(f.id), grenze: 1 })[0]?.daten ?? "{}")).kurz ?? null, art: f.art, seit: f.gestellt, spaeter_bis: spaeterBis(db, String(f.id), jetzt) || null }));
-    const danach = bereit.find((x) => x.verantwortlich === name && x.id !== a?.id);
+    const danach = bereit.find((x) => x.verantwortlich === name && x.id !== a?.id), halt = wert(db, "start:halt"); if (halt?.wert && !jetztSatz && !haelt_.length && danach && Number(danach.naechster_anlass) <= jetzt) haelt_.push({ auftrag_id: danach.id, titel: klartext(String(danach.titel)), grund: halt.wert, seit: Number(danach.naechster_anlass), alter_min: minuten(jetzt - Number(danach.naechster_anlass)), wiedervorlage: false, ohne_frage: false, ohne_uebergabe: null, satz: `hält: ${halt.wert}` });
     return { id: name, name: anzeigeName(name), punkt: dich.length ? "dich" : haelt_.length ? "haelt" : jetztSatz ? "arbeitet" : ruht(db, name, jetzt) ? "ruht" : "frei", jetzt: jetztSatz, haelt: haelt_, dich,
       naechstes: danach ? { auftrag_id: danach.id, titel: klartext(String(danach.titel)), ab: Number(danach.naechster_anlass) > jetzt ? danach.naechster_anlass : null } : null,
       heute_fertig: fertig.filter((x) => x.verantwortlich === name).length, pakete: name === bauer ? paket : null };

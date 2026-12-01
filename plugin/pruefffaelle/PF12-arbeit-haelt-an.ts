@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { aboFrei } from "../src/arbeitsdienst/abo.ts";
 import { knotenJob, signiere } from "../src/arbeitsdienst/rechenknoten.ts";
 import { faelligeAuftraegeJob, faelligeWirkungenJob, laeufePruefenJob, pflegenJob } from "../src/arbeitsdienst/jobs.ts";
 import { regelMs, regelZahl } from "../src/regeln.ts";
@@ -81,23 +82,22 @@ test("PF12 Aufwachen zum Nachfassen zieht Antonios Frage nicht zurück, Verwerfe
   assert.equal(hole(p.db, "frage", f).zustand, "zurueckgezogen");
 });
 
-test("PF12 Abo am echten Limit: genau ein Satz, kein Lauf, der sicher scheitert", async () => {
-  const p = ladePlugin();
-  um("09:00");
-  const id = auftragVonAntonio(p.db, "Etwas bauen");
-  spaeter(6000);
-  for (let i = 0; i < 3; i++) {
-    await faelligeAuftraegeJob(p.db, p.starte);
-    p.haken("agent_end", { messages: [], success: false, error: "All models failed (2): anthropic/claude-sonnet-5-5: You've hit your weekly limit · resets Dec 1, 6am (Europe/Berlin) (rate_limit)" }, { sessionKey: p.starts[i].sessionKey });
-    if (i === 0) assert.match(String(wert(p.db, "hinweis:abos")?.wert), /^Abo antonio bis Di\.?, 06:00 aufgebraucht, Läufe nutzen jetzt sundartha\.$/);
-    spaeter(5 * 60000);
-  }
-  await faelligeAuftraegeJob(p.db, p.starte);
-  assert.equal(p.starts.length, 3);
-  assert.deepEqual(laeufe(p.db, id).map((l) => [l.abo, l.grund]), ["antonio", "sundartha", "regius"].map((a) => [`anthropic:${a}`, "Abo am Limit"]));
-  assert.equal(wert(p.db, "abo_pause:anthropic:regius")?.gueltig_bis, new Date("2026-12-01T06:00").getTime());
-  assert.deepEqual((p.methode("seneca.stand", { geraet: "mac" }) as { hinweise: string[] }).hinweise.filter((h) => h.startsWith("Abo")), [String(wert(p.db, "hinweis:abos")?.wert)]);
-  assert.match(String(wert(p.db, "hinweis:abos")?.wert), /^Abo antonio bis Di\.?, 06:00 aufgebraucht, Läufe warten\.$/);
+test("PF12 Konto am Limit: sofort das nächste Konto; alle voll: ein Satz an Antonio, Team jetzt zeigt den Grund", async () => {
+  const datei = join(mkdtempSync(join(tmpdir(), "konto-")), "konto-wahl"), zurueck = regelnMit({ konto_wahl_datei: datei }), p = ladePlugin();
+  um("09:00"); const id = auftragVonAntonio(p.db, "Etwas bauen"), limit = async (i: number) => (p.haken("agent_end", { messages: [], success: false, error: "All models failed (2): anthropic/claude-sonnet-5-5: You've hit your weekly limit · resets Dec 6, 12am (Europe/Berlin) (rate_limit)" }, { sessionKey: p.starts[i].sessionKey }), await faelligeAuftraegeJob(p.db, p.starte));
+  spaeter(6000); await faelligeAuftraegeJob(p.db, p.starte); await limit(0);
+  assert.deepEqual(p.starts.map((s) => s.model), ["anthropic/claude-sonnet-5-5@anthropic:antonio", "anthropic/claude-sonnet-5-5@anthropic:sundartha"]);
+  assert.equal(wert(p.db, "hinweis:abos")?.wert, "Konto 1 am Limit bis So., 6.12., 00:00; Läufe und Ketten nutzen Konto 3, 2.");
+  assert.match(readFileSync(datei, "utf8"), /\nbestes=3\nmeiden=1\n$/);
+  await limit(1); await limit(2); spaeter(regelMs("team_luecke_s") + 1000); await faelligeAuftraegeJob(p.db, p.starte);
+  assert.deepEqual([p.starts.length, laeufe(p.db, id).map((l) => l.grund), hole(p.db, "auftrag", id).fehlversuche], [3, ["Konto 1 am Limit", "Konto 3 am Limit", "Konto 2 am Limit"], 0]);
+  assert.deepEqual(fragen(p.db, "offen").map((f) => [f.art, f.text]), [["mitteilung", "Alle Claude-Konten sind am Limit, ab So., 6.12., 00:00 arbeiten die Mitarbeiter von selbst weiter."]]);
+  const team = p.methode("seneca.stand", { geraet: "mac" }) as { mitarbeiter: { id: string; haelt: { satz: string }[] }[] };
+  assert.equal(team.mitarbeiter.find((m) => m.id === hole(p.db, "auftrag", id).verantwortlich)?.haelt[0].satz, "hält: alle Konten am Limit bis So., 6.12., 00:00");
+  assert.match(readFileSync(datei, "utf8"), /\nmeiden=1 3 2\n$/);
+  spaeter(regelMs("abo_pruefen_h")); await faelligeAuftraegeJob(p.db, p.starte); await faelligeAuftraegeJob(p.db, p.starte);
+  assert.deepEqual([p.starts.length, p.starts[3].model.split("@")[1], fragen(p.db, "offen").length], [4, "anthropic:antonio", 1]);
+  aboFrei(p.db, "anthropic:antonio", uhr.jetzt()); assert.deepEqual([fragen(p.db, "offen").length, wert(p.db, "hinweis:abos")?.wert], [0, "Konto 3 am Limit bis So., 6.12., 00:00, Konto 2 am Limit bis So., 6.12., 00:00; Läufe und Ketten nutzen Konto 1."]); zurueck();
 });
 
 test("PF12 Dauerauftrag läuft 10 Tage ohne Rahmen-Frage", async () => {

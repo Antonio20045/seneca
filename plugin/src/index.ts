@@ -9,7 +9,7 @@ import { knotenJob } from "./arbeitsdienst/rechenknoten.ts";
 import type { Starter } from "./arbeitsdienst/lauf.ts";
 import { abgleichJob } from "./pforte/jetzt.ts";
 import { faelligeAuftraegeJob, faelligeWirkungenJob, gespraecheJob, kalenderWacheJob, laeufePruefenJob, nachNeustart, pflegenJob, type Befehl } from "./arbeitsdienst/jobs.ts";
-import { aboGesetzt } from "./arbeitsdienst/abo.ts";
+import { aboGesetzt, kontenJob } from "./arbeitsdienst/abo.ts";
 import { agentEnde, fragenZurueckziehen, laufGestoppt, werkzeugBeginn, werkzeugProtokoll, kontext, merkeNachricht, nachrichtVon, werkzeugAntwort, werkzeugAuftrag, werkzeugFortschreiben, werkzeugFrage, werkzeugVerstanden, type AuftragEingabe, type Fortschreibung } from "./arbeitsdienst/lauf.ts";
 import { takt } from "./arbeitsdienst/takt.ts";
 import { lesenWerkzeug, ruhe, stand, uhrStand } from "./pforte/stand.ts";
@@ -231,11 +231,11 @@ export default {
     api.registerGatewayMethod("seneca.stand", ({ params }) => params.sicht === "datei" ? dateiVorschau(String(params.pfad ?? "")) : params.sicht === "gespraech" ? gespraechAnzeigen(db, String(params.sitzung)) : params.sicht === "tafel" ? tafelnSicht(db, uhr.jetzt()) : params.sicht === "seiten" ? seitenSicht(db, (params.bekannt ?? {}) as Record<string, unknown>, uhr.jetzt()) : params.sicht === "eintraege" ? tag(db, uhr.jetzt()) : params.sicht === "statistik" ? { woche: woche(db, uhr.jetzt()), lauf: lauf(db, params.lauf as string | undefined), tag: tag(db, uhr.jetzt()), monat: monat(db, uhr.jetzt()), jahr: jahr(db, uhr.jetzt()), uebung: uebung(db, uhr.jetzt(), params.uebung as string | undefined), buch: buch(db, uhr.jetzt(), params.buch as string | undefined), kennzahlen: ((k: { statistiken?: { titel: string; grund?: string; bereich?: string }[] } | null) => k && { ...k, statistiken: (k.statistiken ?? []).map((s) => ({ ...s, bereich: lebensbereich(`${s.titel} ${s.grund ?? ""}`, s.bereich) })) })(JSON.parse(wert(db, "statistik:kennzahlen")?.wert ?? "null")) }
       : stand(db, { geraet: String(params.geraet), revision: params.revision as number | undefined }, uhr.jetzt()), { scope: "operator.read" });
 
-    let gesendet = 0;
-    let melde: ((r: number) => void) | undefined;
+    let gesendet = 0, melde: ((r: number) => void) | undefined;
     const dienst = takt(db, [
       { job: "faellige_auftraege", ursache: "Aufträge mit fälligem Anlass wecken, nur hier", lauf: () => faelligeAuftraegeJob(db, starte, join(ordner, "startsperre")) },
       { job: "nachlese", ursache: "Gespräche mit Antonio nachlesen, nachdem der Mitarbeiter geantwortet hat, ohne den Chat zu halten", lauf: () => nachleseJob(db, modell), abstand: () => regelMs("nachlese_pruefen_s") },
+      { job: "konten", ursache: "Kontostand aus echten Fehlern der Läufe und Ketten, Konto-Wahl für die Ketten, Antonio einmal Bescheid, wenn alle voll sind", lauf: () => kontenJob(db), abstand: () => regelMs("konten_pruefen_min") },
       { job: "bahnen", ursache: "Hermes-Bahnen: Ende oder Halt einer Kette weckt Produkt, freie Plätze werden gefüllt", lauf: () => bahnenJob(db), abstand: () => regelMs("bahnen_pruefen_min") },
       { job: "team_abgleich", ursache: "Anzeige gegen Register prüfen, veraltete Haltegründe und Warten ohne Frage zurück an den Mitarbeiter", lauf: () => abgleichJob(db), abstand: () => regelMs("team_abgleich_min") },
       { job: "kalender_wache", ursache: "Vorschläge verfallen still, zu spät fragt einmal", lauf: () => kalenderWacheJob(db), abstand: () => regelMs("weg_neu_min") },

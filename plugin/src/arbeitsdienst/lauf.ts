@@ -3,7 +3,7 @@ import type { Register } from "../register/schema.ts";
 import { auftragAnlegen, auftragSetzen, befund, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, type NeueFrage } from "../register/schreiben.ts";
 import { naechsteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { bauregeln, mandat, mitarbeiter, rolle } from "../team.ts";
-import { aboReihenfolge, limitMerken } from "./abo.ts";
+import { aboFehler, aboFrei, aboReihenfolge } from "./abo.ts";
 import { euro, kostenCent } from "./kosten.ts";
 import { waehle } from "./modell.ts";
 import { knoten } from "./rechenknoten.ts";
@@ -32,8 +32,8 @@ export function naechsterTermin(a: Zeile, jetzt: number): number {
   return Math.min(...zeiten[String(a.arbeitsart)]().map((z) => naechsteUhrzeit(z, jetzt)));
 }
 
-export function zurueckMitWartezeit(db: Register, a: Zeile, anlass: string): void {
-  const n = Number(a.fehlversuche) + 1, warten = Math.min(regelMs("lauf_wiederholen_start_min") * 2 ** (n - 1), regelMs("lauf_wiederholen_max_h"));
+export function zurueckMitWartezeit(db: Register, a: Zeile, anlass: string, sofort = false): void {
+  const n = Number(a.fehlversuche) + (sofort ? 0 : 1), warten = sofort ? 0 : Math.min(regelMs("lauf_wiederholen_start_min") * 2 ** (n - 1), regelMs("lauf_wiederholen_max_h"));
   const felder = { naechster_anlass: uhr.jetzt() + warten, fehlversuche: n };
   if (a.zustand === "bereit") auftragSetzen(db, String(a.id), felder, `Neuer Versuch nach ${anlass}.`);
   else uebergang(db, "auftrag", String(a.id), "bereit", anlass, felder);
@@ -59,7 +59,7 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
   }
   const m = mandat(wer);
   if (aktiveLaeufe(db).length >= regelZahl("parallel_max")) return "voll";
-  const abos = aboReihenfolge(db, jetzt);
+  const abos = aboReihenfolge(db, jetzt, true);
   if (!abos.length) return "abos";
   const { stufe, modell, ort, lokal } = waehle(a, m);
   const verbunden = knoten(db), name = regelText("rechenknoten_name");
@@ -71,14 +71,13 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
   if (a.arbeitsart === "rundgang") rundgangVorbereiten(db, a, jetzt);
   try {
     const { runId } = await starte({
-      sessionKey: String(lauf.sitzung), message: `Arbeite am Auftrag „${a.titel}“. Der Auftrag steht oben im Kontext.${zusatz}`, model: modell, idempotencyKey: laufId, werkzeuge: ollama ? ["node_inference"] : [], abos,
+      sessionKey: String(lauf.sitzung), message: `Arbeite am Auftrag „${a.titel}“. Der Auftrag steht oben im Kontext.${zusatz}`, model: `${modell}@${abos[0]}`, idempotencyKey: laufId, werkzeuge: ollama ? ["node_inference"] : [], abos,
     });
     laufSchritt(db, laufId, `arbeitet an ${a.titel}`, { run_id: runId });
   } catch (fehler) {
-    const grund = limitMerken(db, abos[0], String(fehler), uhr.jetzt()) ? "Abo am Limit" : `Start abgelehnt: ${String(fehler)}`;
-    const wieder = grund !== "Abo am Limit" && laeufe(db, String(a.id)).at(-2)?.grund === grund;
+    const abo = aboFehler(db, abos[0], String(fehler), uhr.jetzt()), grund = abo ?? `Start abgelehnt: ${String(fehler)}`, wieder = !abo && laeufe(db, String(a.id)).at(-2)?.grund === grund;
     laufEnde(db, laufId, "abgebrochen", { grund });
-    zurueckMitWartezeit(db, hole(db, "auftrag", String(a.id)), "start_abgelehnt");
+    zurueckMitWartezeit(db, hole(db, "auftrag", String(a.id)), "start_abgelehnt", !!abo);
     if (wieder) startFehlerAnEngineering(db, hole(db, "auftrag", String(a.id)), grund);
   }
   return "gestartet";
@@ -215,7 +214,7 @@ export const imWerkzeug = new Map<string, number>();
 
 export function werkzeugBeginn(db: Register, sitzung: string): void {
   const l = laufZurSitzung(db, sitzung);
-  if (l && AKTIV.includes(String(l.zustand))) { imWerkzeug.set(sitzung, uhr.jetzt()); laufSchritt(db, String(l.id), String(l.letzter_schritt ?? "")); }
+  if (l && AKTIV.includes(String(l.zustand))) { imWerkzeug.set(sitzung, uhr.jetzt()); laufSchritt(db, String(l.id), String(l.letzter_schritt ?? "")); aboFrei(db, String(l.abo ?? ""), uhr.jetzt()); }
 }
 
 export function werkzeugProtokoll(db: Register, sitzung: string, werkzeug: string, params: Record<string, unknown>, ms?: number): void {
@@ -263,13 +262,12 @@ export function agentEnde(db: Register, sitzung: string, letzteAntwort: string, 
   if (!l || !AKTIV.includes(String(l.zustand))) return;
   const a = hole(db, "auftrag", String(l.auftrag_id)), jetzt = uhr.jetzt();
   const verbrauch = { tokens_ein: tokens.ein, tokens_aus: tokens.aus, kosten_cent: tokens.cent ?? kostenCent(tokens.ein, tokens.aus) };
-  if (!l.fortgeschrieben) {
-    laufEnde(db, String(l.id), "abgebrochen", { grund: limitMerken(db, String(l.abo ?? ""), letzteAntwort, jetzt) ? "Abo am Limit" : "ohne Stand", ...verbrauch });
+  if (!l.fortgeschrieben) { const abo = aboFehler(db, String(l.abo ?? ""), letzteAntwort, jetzt);
+    laufEnde(db, String(l.id), "abgebrochen", { grund: abo ?? "ohne Stand", ...verbrauch });
     befund(db, { art: "ohne_stand", auftrag_id: String(a.id), lauf_id: String(l.id), satz: "Der Lauf endete ohne Fortschreibung.", daten: { letzte_antwort: letzteAntwort.slice(0, regelZahl("befund_antwort_zeichen")) } });
-    zurueckMitWartezeit(db, a, "ohne_stand");
-    return;
+    return zurueckMitWartezeit(db, a, "ohne_stand", !!abo);
   }
-  laufEnde(db, String(l.id), "beendet", verbrauch);
+  laufEnde(db, String(l.id), "beendet", verbrauch); aboFrei(db, String(l.abo ?? ""), jetzt);
   const f = JSON.parse(String(ereignisse(db, { art: "fortschreibung", auftrag_id: String(a.id), grenze: 1 })[0].daten)) as Fortschreibung, id = String(a.id);
   if (a.quelle === "dauerauftrag") return uebergang(db, "auftrag", id, "bereit", "termin", { naechster_anlass: naechsterTermin(a, jetzt), fehlversuche: 0 });
   if (f.ergebnis === "weiter" && regelListe("wache_arbeitsarten").includes(String(a.arbeitsart))) return uebergang(db, "auftrag", id, "wartet", "wache", { wartet_auf: "Seneca weckt bei der nächsten Änderung, die eine Entscheidung braucht", folge: f.naechster_schritt || null, naechster_anlass: jetzt + regelMs("halt_wiedervorlage_min"), fehlversuche: 0 }); if (f.ergebnis === "weiter") return uebergang(db, "auftrag", id, "bereit", "weiter", { naechster_anlass: jetzt, fehlversuche: 0 });

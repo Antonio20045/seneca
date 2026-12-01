@@ -39,6 +39,10 @@ ruht_pruefen_h 1
 pruefung_nachfassen_h 4
 abos anthropic:antonio,anthropic:sundartha,anthropic:regius
 abo_limit_start_tokens 50000000 zu_messen
+abo_konten anthropic:antonio,anthropic:regius,anthropic:sundartha
+abo_pruefen_h 1
+konten_pruefen_min 2
+konto_wahl_datei /home/ubuntu/.openclaw/state/konto-wahl
 modell_haiku anthropic/claude-haiku-5-5
 modell_sonnet anthropic/claude-sonnet-5-5
 modell_opus anthropic/claude-opus-5-5
