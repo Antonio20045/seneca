@@ -30,7 +30,7 @@ export function bahnen(ordner: string, jetzt: number, macOrdner: string, mac: st
     try { p = JSON.parse(lies(d, "phase")); } catch { return []; }
     if (!p.phase) return [];
     const ort = aufMac ? "Mac" : "Server", titel = lies(s, "titel.txt") ? titelKurz(lies(s, "titel.txt")) : undefined, auf = p.phase === "wartet-pr" ? p.wartet_auf : undefined, gemergt = lies(s, "gemergt.txt").split("\n").map((z) => z.split(" ")).filter(([pr, t]) => /^\d+$/.test(pr) && t).map(([pr, t]) => ({ pr, um: Date.parse(t) })),
-      bahn = (zustand: Bahn["zustand"], grund: string): Bahn[] => [{ issue, ort, zustand, phase: String(p.phase), grund, seit, schluessel: `${issue}:${p.phase}:${seit}`, titel, auf, ...(gemergt.length && { gemergt }) }];
+      bahn = (zustand: Bahn["zustand"], grund: string): Bahn[] => [{ issue, ort, zustand, phase: String(p.phase), grund, seit, schluessel: `${issue}:${p.phase}:${grund}`, titel, auf, ...(gemergt.length && { gemergt }) }];
     if (aufMac ? mac?.includes(issue) : p.pid && lebt(p.pid)) return bahn("laeuft", String(p.phase));
     if (jetzt - seit > regelMs("bahnen_alt_tage") || zeit(s, "abgelegt.txt") >= seit) return [];
     if (p.phase === "fertig") return bahn("fertig", "");
@@ -73,7 +73,7 @@ export function bahnenJob(db: Register, ordner = regelText("bahnen_ordner"), mac
   if (JSON.stringify(stockt) !== JSON.stringify(verdacht)) wertSetzen(db, "bahnen:verdacht", JSON.stringify(stockt), "arbeitsdienst");
   const laeuft = alle.filter((b) => b.zustand === "laeuft" || kurz(b)), offen = alle.filter((b) => (b.zustand === "halt" || b.zustand === "vergessen") && !kurz(b)), jetztLaeuft = laeuft.map((b) => b.issue);
   const frueher: string[] = JSON.parse(wert(db, "bahnen:laufend")?.wert ?? "[]"), gemeldet: string[] = JSON.parse(wert(db, "bahnen:gemeldet")?.wert ?? "[]");
-  const geendet = alle.filter((b) => frueher.includes(b.issue) && b.zustand !== "laeuft" && b.zustand !== "wartet" && !kurz(b)), neu = offen.filter((b) => !gemeldet.includes(b.schluessel));
+  const geendet = alle.filter((b) => frueher.includes(b.issue) && b.zustand !== "laeuft" && b.zustand !== "wartet" && !kurz(b) && jetzt - Number(wert(db, `bahnen:ende:${b.issue}`)?.wert ?? 0) >= regelMs("bahnen_nachfassen_min")), neu = offen.filter((b) => !gemeldet.includes(b.schluessel));
   const nachfassen = frei > 0 && offen.length > 0 && jetzt - Number(wert(db, "bahnen:geweckt")?.wert ?? 0) >= regelMs("bahnen_nachfassen_min");
   if (!geendet.length && !neu.length && !nachfassen) return void (JSON.stringify(jetztLaeuft) === JSON.stringify(frueher) || wertSetzen(db, "bahnen:laufend", JSON.stringify(jetztLaeuft), "arbeitsdienst"));
   const text = [`Hermes-Bahnen: ${satz}${laeuft.length ? ` (${laeuft.map((b) => `#${b.issue} ${b.grund}`).join(", ")})` : ""}, ${frei} frei.`,
@@ -81,6 +81,6 @@ export function bahnenJob(db: Register, ordner = regelText("bahnen_ordner"), mac
     ...offen.map((b) => `Steht: #${b.issue}, ${b.grund}.`)].join("\n");
   if (!wecke(db, regelText("bahnen_von"), text, jetzt)) return;
   wertSetzen(db, "bahnen:laufend", JSON.stringify(jetztLaeuft), "arbeitsdienst");
-  wertSetzen(db, "bahnen:gemeldet", JSON.stringify(offen.map((b) => b.schluessel)), "arbeitsdienst");
-  wertSetzen(db, "bahnen:geweckt", String(jetzt), "arbeitsdienst");
+  wertSetzen(db, "bahnen:gemeldet", JSON.stringify([...new Set([...gemeldet, ...offen.map((b) => b.schluessel)])].slice(-200)), "arbeitsdienst");
+  for (const k of ["geweckt", ...geendet.map((b) => `ende:${b.issue}`)]) wertSetzen(db, `bahnen:${k}`, String(jetzt), "arbeitsdienst");
 }
