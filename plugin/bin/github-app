@@ -59,7 +59,7 @@ for r in d["repositories"]: print(" -", r["full_name"])' ;;
     a=" $* "
     case "$a" in
       *" pr merge "*|*" repo delete "*|*" release delete "*|*" workflow run "*) verboten "gh ${*:1:2}" ;;
-      *" api "*) case "$a" in *"/merge"*|*DELETE*|*delete*) verboten "gh api $*" ;; esac ;;
+      *" api "*) case "$a" in *"/merge"*|*[Dd][Ee][Ll][Ee][Tt][Ee]*) verboten "gh api $*" ;; esac ;;
     esac
     GH_TOKEN=$(token) exec gh "$@" ;;
   *) echo "Aufruf: github-app token | gh <Argumente> | pruefen" >&2; exit 2 ;;
