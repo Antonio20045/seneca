@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { faelligeAuftraegeJob } from "../src/arbeitsdienst/jobs.ts";
 import { frei, ueberVerteiler, verteilerZuruecksetzen } from "../src/modelle/verteiler.ts";
 import { ereignisse, hole, laeufe, modellBericht, uhr } from "../src/register/lesen.ts";
-import { auftragVonAntonio, frischesRegister, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
+import { frischesRegister, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
 
 type Verhalten = (n: number) => { status: number; kopf?: Record<string, string>; inhalt?: string };
 
