@@ -82,7 +82,7 @@ struct SnBlattInhalt: View {
             }
             Text(klar: b.titel).font(Schrift.serif(30)).lineHeight(.exact(points: 33)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true).padding(.top, 22)
             if let z = b.ziel, !z.isEmpty { Text(klar: z).font(Schrift.grotesk(15)).lineHeight(.exact(points: 22)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true).padding(.top, 12) }
-            Text([b.wer, b.projekt, b.pruefer == true ? "Prüfer schaut mit" : nil].compactMap { $0 }.joined(separator: " · ")).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
+            Text([b.wer, b.projekt].compactMap { $0 }.joined(separator: " · ")).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).padding(.top, 10)
             if let n = b.nr, let v = b.von, v > 0 {
                 HStack(spacing: 4) { ForEach(0..<Int(v), id: \.self) { i in Capsule().fill(Double(i) < n ? TafelFarbe.gruen : Color.white.opacity(0.14)).frame(height: 3) } }.padding(.top, 22)
                 Text("Schritt \(Int(n)) von \(Int(v))").font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).padding(.top, 8)
@@ -176,7 +176,7 @@ enum SnBlattBeispiel {
     static func blatt(_ jetzt: Double) -> SenecaStand.Blatt? {
         let t = Int(jetzt)
         let roh = """
-        {"id":"probe-1","titel":"Beispiel: Probeauftrag zum Ansehen","ziel":"Nur zum Ausprobieren des Blatts, kein echter Auftrag.","zustand":"wartet","wer":"Produkt","wer_id":"produkt","projekt":"Probe","erstellt":\(t - 90_000_000),"geaendert":\(t - 60_000_000),"auf_dich":true,"pruefer":true,"stand":"Beispieltext für den Probelauf.","naechster":"Sobald eine Antwort da ist, geht es weiter.","wartet":"Eine Beispielfrage"}
+        {"id":"probe-1","titel":"Beispiel: Probeauftrag zum Ansehen","ziel":"Nur zum Ausprobieren des Blatts, kein echter Auftrag.","zustand":"wartet","wer":"Produkt","wer_id":"produkt","projekt":"Probe","erstellt":\(t - 90_000_000),"geaendert":\(t - 60_000_000),"auf_dich":true,"stand":"Beispieltext für den Probelauf.","naechster":"Sobald eine Antwort da ist, geht es weiter.","wartet":"Eine Beispielfrage"}
         """
         return try? JSONDecoder().decode(SenecaStand.Blatt.self, from: Data(roh.utf8))
     }

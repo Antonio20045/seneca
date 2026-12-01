@@ -38,7 +38,7 @@ public struct SenecaStand: Codable, Equatable, Sendable {
     public struct Abnahme: Codable, Equatable, Sendable, Identifiable {
         public var id: String; public var titel: String; public var projekt: String?
         public var art: String?; public var satz: String?; public var hoerprobe_s: Double?; public var an: String?; public var beleg: String?
-        public var art_name: String?; public var pruefer: String?; public var geprueft: Double?; public var kursiv: String?; public var transkript: String?
+        public var art_name: String?; public var kursiv: String?; public var transkript: String?
         public var geaendert: String?; public var vorher: String?; public var vorher_s: Double?; public var unterschied: [String]?; public var dateien: Int?
         public var folge: String?; public var ergebnis: String?
     }
@@ -66,7 +66,7 @@ public struct SenecaStand: Codable, Equatable, Sendable {
     public struct Blatt: Codable, Equatable, Sendable, Identifiable {
         public var id: String; public var titel: String; public var ziel: String?; public var zustand: String; public var wer: String; public var wer_id: String?; public var projekt: String?
         public var erstellt: Double; public var geaendert: Double; public var frist: Double?; public var nr: Double?; public var von: Double?; public var wartet: String?
-        public var auf_dich: Bool; public var stand: String?; public var naechster: String?; public var pruefer: Bool?; public var frage: String?; public var lauf: Lauf?
+        public var auf_dich: Bool; public var stand: String?; public var naechster: String?; public var frage: String?; public var lauf: Lauf?
         public struct Lauf: Codable, Equatable, Sendable { public var zustand: String; public var seit: Double?; public var schritt_um: Double?; public var schritt: String? }
     }
     public struct Projekte: Codable, Equatable, Sendable { public var kopf: String?; public var satz: [String]?; public var liste: [Projekt]?; public var ruhen: String? }
@@ -89,7 +89,7 @@ public struct SenecaStand: Codable, Equatable, Sendable {
         public var naechstes: [String?]?; public var wartet: [String]?; public var heute: [Zuletzt]?; public var protokoll: [Werkzeug]?; public var zahlen: [String]?; public var dateien: [String]?
     }
     public struct AuftragNeu: Codable, Equatable, Sendable, Identifiable {
-        public var id: String; public var titel: String; public var ziel: String?; public var wer: String; public var pruefer: Bool?
+        public var id: String; public var titel: String; public var ziel: String?; public var wer: String
         public var erteilt: Double; public var bis: Double?; public var dauer_min: Double?; public var danach: String?
     }
     public struct Heute: Codable, Equatable, Sendable { public var satz: [String]?; public var satz_folge: [String]? }
@@ -98,7 +98,7 @@ public struct SenecaStand: Codable, Equatable, Sendable {
         public var body_battery: Double?; public var zeit: Double?; public var stress: Double?; public var schritte: Double?
         public var morgens: Double?; public var titel: String?; public var hinweis: String?; public var schlaf: Schlaf?
     }
-    public struct Erledigt: Codable, Equatable, Sendable, Identifiable { public var id: String; public var titel: String; public var wer: String?; public var pruefer: Bool?; public var um: Double?; public var min: Double?; public var kosten_cent: Double? }
+    public struct Erledigt: Codable, Equatable, Sendable, Identifiable { public var id: String; public var titel: String; public var wer: String?; public var um: Double?; public var min: Double?; public var kosten_cent: Double? }
     public struct Notiz: Codable, Equatable, Sendable { public var satz: String; public var um: Double }
     public struct Termin: Codable, Equatable, Sendable, Identifiable {
         public var uid: String
