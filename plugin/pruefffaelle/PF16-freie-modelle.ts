@@ -97,7 +97,7 @@ test("PF16 Wahl pro Auftrag: freies Modell nur mit bewiesenen Werkzeugen und nie
   um("10:00");
   nurWach(p.db, "trainer", "produkt");
   const eigener = (agent: string, modell: string, mehr = "") => p.werkzeug("seneca_auftrag", `agent:${agent}:sitzung-m`, agent, { art: "eigener", wortlaut: `Fasse den Bericht zusammen ${mehr}`, ziel: "Zusammenfassung", abnahme: "liegt vor", modell }) as Promise<Record<string, string>>;
-  assert.match(String((await eigener("trainer", "gemini")).fehler), /nicht nachgewiesen/);
+  const aus = regelnMit({ frei_werkzeuge: "nein" }); assert.match(String((await eigener("trainer", "gemini")).fehler), /nicht nachgewiesen/); aus();
   assert.match(String((await eigener("trainer", "gpt")).fehler), /modell: opus, sonnet/);
   const zurueck = regelnMit({ frei_werkzeuge: "gemini,groq" });
   assert.match(String((await eigener("produkt", "groq")).fehler), /Hermes/);
@@ -108,7 +108,7 @@ test("PF16 Wahl pro Auftrag: freies Modell nur mit bewiesenen Werkzeugen und nie
   spaeter(60000);
   await faelligeAuftraegeJob(p.db, p.starte);
   const start = p.starts.find((s) => s.sessionKey.includes(":trainer:"));
-  assert.equal(start?.model, "google/gemini-3-flash-preview", "ohne @Abo");
+  assert.equal(start?.model, "gemini-frei/gemini-flash-lite-latest", "ohne @Abo");
   const lauf = laeufe(p.db, r.auftrag_id)[0];
   assert.equal(lauf.stufe, "gemini");
   p.ende(String(lauf.sitzung), 40);

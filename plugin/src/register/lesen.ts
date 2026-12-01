@@ -1,6 +1,6 @@
 import type { SQLInputValue, SQLOutputValue } from "node:sqlite";
 import type { Register } from "./schema.ts";
-import { letzteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
+import { EINHEIT_MS, letzteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 
 export type Zeile = Record<string, SQLOutputValue>;
 export type Tabelle = "auftrag" | "lauf" | "frage" | "todo" | "eintrag" | "anzeige";
@@ -231,7 +231,7 @@ export function eigeneOffeneFragen(db: Register, wer: string): Zeile[] {
   return alle(db, "SELECT f.*, a.titel FROM frage f JOIN auftrag a ON a.id = f.auftrag_id WHERE f.zustand IN ('offen') AND (f.von = ? OR (f.von = 'ausgang' AND a.verantwortlich = ?)) ORDER BY f.gestellt", wer, wer);
 }
 
-export function wasGilt(db: Register, wer: string): string {
+export function wasGilt(db: Register, wer: string, grenze = regelZahl("kontext_gilt")): string {
   const zeigen = (x: string) => /^(paket|thema):/.test(x), liste = (z: Zeile[], f: (x: Zeile) => string) => z.map(f).join("\n") || "Keine.";
   const eintrag = (e: Zeile) => {
     const d = JSON.parse(String(e.daten)) as { art: string; bezug?: string[]; kern?: string }, b = d.bezug ?? [];
@@ -240,7 +240,7 @@ export function wasGilt(db: Register, wer: string): string {
   };
   const frage = (f: Zeile) => `- ${f.id}: „${f.text}“ (Auftrag „${f.titel}“, seit ${wann(f.gestellt)}${f.von === "ausgang" ? `; die Ausgang-Sperre hat deinen Aufruf angehalten und fragt Antonio: ${String(f.was_passiert_ist).slice(0, regelZahl("kontext_eltern_zeichen"))}` : ""})`;
   const auftraege = alle(db, "SELECT id, titel, zustand FROM auftrag WHERE verantwortlich = ? AND quelle != 'dauerauftrag' AND zustand IN ('bereit', 'laeuft', 'wartet', 'wartet_auf_abnahme', 'geparkt') ORDER BY erstellt", wer).slice(0, regelZahl("kontext_offene"));
-  return [`Was gilt (Antonios Wort, gilt über jede neue Sitzung):\n${liste(geltendeEintraege(db, wer, regelZahl("kontext_gilt")), eintrag)}`, `Deine offenen Fragen an Antonio, auch die der Ausgang-Sperre zu deinen Aufrufen (nur diese, nichts anderes aus dem Gedächtnis):\n${liste(eigeneOffeneFragen(db, wer), frage)}`,
+  return [`Was gilt (Antonios Wort, gilt über jede neue Sitzung):\n${liste(geltendeEintraege(db, wer, grenze), eintrag)}`, `Deine offenen Fragen an Antonio, auch die der Ausgang-Sperre zu deinen Aufrufen (nur diese, nichts anderes aus dem Gedächtnis):\n${liste(eigeneOffeneFragen(db, wer), frage)}`,
     `Deine offenen Aufträge:\n${liste(auftraege, (a) => `- ${a.id}: „${a.titel}“ (${a.zustand})`)}`,
     "Termine und Wege macht das System selbst, ohne dass Antonio es sagen muss: Die Uhr meldet sich 10 und 5 Minuten vor jedem Termin mit Uhrzeit (nachts nie), bei Terminen mit Ort kommt auf Uhr und iPhone „Jetzt los“ mit der Wegzeit vom Ort, an dem Antonio gerade ist, und mit seinem üblichen Weg (Rad, Bahn, zu Fuß). Sagt Antonio, wie er wohin kommt, merkt die Nachlese es sich; frag ihn nie nach Erinnerungen oder danach, wie er hinkommt.",
     "Meetings: Jedes Meeting Antonios (Zusammenfassung, Entscheidungen, Aufgaben, ganze Mitschrift) liest du mit seneca_lesen was meetings (Liste, jüngstes zuerst) und was meeting mit id. Sagt Antonio „das Meeting“, „heute im Meeting“ oder „was ich gesagt habe“, liest du zuerst die Liste, nimmst das passende (meist das jüngste von heute) und liest es ganz, bevor du antwortest oder fragst. Du hast dafür immer Zugriff; „kein Zugang“ ist nie die Antwort.",
@@ -268,11 +268,14 @@ function modellAnteile(db: Register, seit: number): { wer: string; frei: boolean
     .map((z) => ({ wer: String(z.wer), frei: z.frei === 1, laeufe: Number(z.laeufe), tokens: Number(z.tokens) }));
 }
 
-export function modellSicht(db: Register, jetzt: number): { stunden: number; frei_laeufe: number; claude_laeufe: number; anteil_laeufe_pct: number; anteil_tokens_pct: number; je_mitarbeiter: { wer: string; frei: number; claude: number; tokens_frei: number; tokens_claude: number }[] } {
+export function modellSicht(db: Register, jetzt: number): { stunden: number; frei_laeufe: number; claude_laeufe: number; anteil_laeufe_pct: number; anteil_tokens_pct: number; je_mitarbeiter: { wer: string; frei: number; claude: number; tokens_frei: number; tokens_claude: number }[]; je_tag: { tag: string; frei_laeufe: number; claude_laeufe: number; tokens_frei: number; tokens_claude: number }[]; gegenwert_usd: number; frei_aufrufe: number } {
   const z = modellAnteile(db, jetzt - regelMs("frei_anteil_pruefen_h")), summe = (f: (x: (typeof z)[number]) => number, frei: boolean) => z.filter((x) => x.frei === frei).reduce((n, x) => n + f(x), 0);
   const pct = (a: number, b: number) => (a + b ? Math.round((a * regelZahl("prozent")) / (a + b)) : 0);
   return { stunden: regelZahl("frei_anteil_pruefen_h"), frei_laeufe: summe((x) => x.laeufe, true), claude_laeufe: summe((x) => x.laeufe, false), anteil_laeufe_pct: pct(summe((x) => x.laeufe, true), summe((x) => x.laeufe, false)), anteil_tokens_pct: pct(summe((x) => x.tokens, true), summe((x) => x.tokens, false)),
-    je_mitarbeiter: [...new Set(z.map((x) => x.wer))].map((wer) => { const m = z.filter((x) => x.wer === wer), s = (frei: boolean, f: (x: (typeof z)[number]) => number) => m.filter((x) => x.frei === frei).reduce((n, x) => n + f(x), 0); return { wer, frei: s(true, (x) => x.laeufe), claude: s(false, (x) => x.laeufe), tokens_frei: s(true, (x) => x.tokens), tokens_claude: s(false, (x) => x.tokens) }; }) };
+    je_mitarbeiter: [...new Set(z.map((x) => x.wer))].map((wer) => { const m = z.filter((x) => x.wer === wer), s = (frei: boolean, f: (x: (typeof z)[number]) => number) => m.filter((x) => x.frei === frei).reduce((n, x) => n + f(x), 0); return { wer, frei: s(true, (x) => x.laeufe), claude: s(false, (x) => x.laeufe), tokens_frei: s(true, (x) => x.tokens), tokens_claude: s(false, (x) => x.tokens) }; }),
+    je_tag: alle(db, `SELECT date(gestartet / ${EINHEIT_MS.s}, 'unixepoch') AS tag, SUM(stufe IN ${FREIE_STUFEN}) AS fl, SUM(stufe NOT IN ${FREIE_STUFEN}) AS cl, COALESCE(SUM(CASE WHEN stufe IN ${FREIE_STUFEN} THEN tokens_ein + tokens_aus END), 0) AS tf, COALESCE(SUM(CASE WHEN stufe NOT IN ${FREIE_STUFEN} THEN tokens_ein + tokens_aus END), 0) AS tc FROM lauf WHERE gestartet >= ? AND zustand IN ('beendet', 'abgebrochen') GROUP BY 1 ORDER BY 1`, jetzt - regelZahl("frei_tage_sicht") * EINHEIT_MS.tage)
+      .map((t) => ({ tag: String(t.tag), frei_laeufe: Number(t.fl), claude_laeufe: Number(t.cl), tokens_frei: Number(t.tf), tokens_claude: Number(t.tc) })),
+    ...((g) => ({ gegenwert_usd: Math.round(Number(g.cent ?? 0) * regelZahl("prozent")) / (regelZahl("prozent") * regelZahl("prozent")), frei_aufrufe: Number(g.n) }))(alle(db, "SELECT COALESCE(SUM(gegenwert_cent), 0) AS cent, count(*) AS n FROM modellaufruf WHERE zeit >= ? AND status = 'ok' AND anbieter != 'claude'", jetzt - regelZahl("frei_tage_sicht") * EINHEIT_MS.tage)[0]) };
 }
 
 export function claudeLaeufeNachArt(db: Register, seit: number): { art: string; n: number }[] {

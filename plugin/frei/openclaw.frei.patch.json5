@@ -1,0 +1,20 @@
+// Freie Modelle für Mitarbeiterläufe (Gemini Flash-Lite). Einspielen (Orchestrator, vor dem Ausliefern der Regeln):
+//   openclaw config patch --file ~/seneca/plugin/frei/openclaw.frei.patch.json5 --dry-run   dann ohne --dry-run
+// Der Schlüssel GEMINI_API_KEY kommt aus der Umgebung des Gateways (dienste.env), steht nicht in dieser Datei.
+// Gemini-Anbieter heißt „gemini-frei“, weil der eingebaute „google“ die Modelle über die Interactions-Schnittstelle ruft (503 gemessen) und „gemini-flash-lite-latest“ dort nicht kennt.
+// Groq ist absichtlich nicht dabei: Das freie Konto erlaubt 8000 Token je Minute, die kleinste Mitarbeiter-Anfrage hat über 11 000 Token (gemessen 10 981 mit abgespeckten Werkzeugen).
+{
+  models: {
+    providers: {
+      "gemini-frei": {
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
+        api: "openai-completions",
+        apiKey: { source: "env", provider: "default", id: "GEMINI_API_KEY" },
+        models: [
+          { id: "gemini-flash-lite-latest", name: "Gemini Flash-Lite (frei)", reasoning: false, input: ["text"], contextWindow: 128000, maxTokens: 8192, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
+        ],
+      },
+    },
+  },
+  agents: { defaults: { models: { "gemini-frei/gemini-flash-lite-latest": { agentRuntime: { id: "openclaw" } } } } },
+}
