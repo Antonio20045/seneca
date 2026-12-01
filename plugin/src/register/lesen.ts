@@ -201,18 +201,17 @@ export const meetingZeilen = (db: Register): Zeile[] => alle(db, "SELECT * FROM 
 export const meetingTodos = (db: Register, id: string): Zeile[] => alle(db, "SELECT * FROM todo WHERE herkunft = ? ORDER BY id", `meeting:${id}`);
 export const meetingAuswertung = (db: Register, id: string): Zeile | undefined => alle(db, "SELECT * FROM auftrag WHERE titel = 'Meeting auswerten' AND wortlaut LIKE ? ORDER BY erstellt DESC LIMIT 1", `%${id}%`)[0];
 
-const woerter = (t: string): Set<string> => new Set((t.toLowerCase().match(/[\p{L}\d]+/gu) ?? []).filter((w) => w.length >= regelZahl("zustaendig_wort_min") && !regelListe("zustaendig_stopp").includes(w)));
-const gemeinsam = (q: Set<string>, t: unknown): number => [...woerter(String(t ?? ""))].filter((w) => q.has(w)).length;
-
+const woerter = (t: string, stopp: string[], min: number): Set<string> => new Set((t.toLowerCase().match(/[\p{L}\d]+/gu) ?? []).filter((w) => w.length >= min && !stopp.includes(w)));
 export function zustaendig(db: Register, text: string, kandidaten: string[]): { wer: string; punkte: number; beleg: string }[] {
-  const q = woerter(text), seit = uhr.jetzt() - regelMs("zustaendig_h"), min = regelZahl("zustaendig_treffer_min"), stand = new Map<string, { punkte: number; zeit: number; beleg: string }>();
+  const stopp = regelListe("zustaendig_stopp"), wmin = regelZahl("zustaendig_wort_min"), q = woerter(text, stopp, wmin), gemeinsam = (t: unknown): number => [...woerter(String(t ?? ""), stopp, wmin)].filter((w) => q.has(w)).length;
+  const seit = uhr.jetzt() - regelMs("zustaendig_h"), min = regelZahl("zustaendig_treffer_min"), stand = new Map<string, { punkte: number; zeit: number; beleg: string }>();
   const zaehle = (wer: unknown, treffer: number, gewicht: number, zeit: unknown, beleg: string) => {
     if (treffer < min || !kandidaten.includes(String(wer))) return;
     const alt = stand.get(String(wer)) ?? { punkte: 0, zeit: 0, beleg: "" };
     stand.set(String(wer), { punkte: alt.punkte + treffer * gewicht, zeit: Math.max(alt.zeit, Number(zeit)), beleg: Number(zeit) >= alt.zeit ? beleg : alt.beleg });
   };
-  for (const e of alle(db, "SELECT wer, zeit, daten FROM ereignis WHERE art IN ('nachlese', 'entscheidung') AND zeit >= ?", seit)) zaehle(e.wer, gemeinsam(q, e.daten), regelZahl("zustaendig_gespraech_gewicht"), e.zeit, `zuletzt im Gespräch ${wann(e.zeit)}`);
-  for (const a of alle(db, "SELECT verantwortlich, titel, ziel, projekt, ergebnis, geaendert FROM auftrag WHERE geaendert >= ? AND quelle != 'dauerauftrag' AND arbeitsart != 'eingang' AND coalesce(eltern_id, '') NOT IN (SELECT id FROM auftrag WHERE arbeitsart = 'eingang')", seit)) zaehle(a.verantwortlich, gemeinsam(q, `${a.titel} ${a.ziel} ${a.projekt} ${a.ergebnis}`), 1, a.geaendert, `Auftrag „${String(a.titel).slice(0, regelZahl("titel_zeichen"))}“ ${wann(a.geaendert)}`);
+  for (const e of alle(db, "SELECT wer, zeit, daten FROM ereignis WHERE art IN ('nachlese', 'entscheidung') AND zeit >= ?", seit)) zaehle(e.wer, gemeinsam(e.daten), regelZahl("zustaendig_gespraech_gewicht"), e.zeit, `zuletzt im Gespräch ${wann(e.zeit)}`);
+  for (const a of alle(db, "SELECT verantwortlich, titel, ziel, projekt, ergebnis, geaendert FROM auftrag WHERE geaendert >= ? AND quelle != 'dauerauftrag' AND arbeitsart != 'eingang' AND coalesce(eltern_id, '') NOT IN (SELECT id FROM auftrag WHERE arbeitsart = 'eingang')", seit)) zaehle(a.verantwortlich, gemeinsam(`${a.titel} ${a.ziel} ${a.projekt} ${a.ergebnis}`), 1, a.geaendert, `Auftrag „${String(a.titel).slice(0, regelZahl("titel_zeichen"))}“ ${wann(a.geaendert)}`);
   return [...stand].map(([wer, s]) => ({ wer, punkte: s.punkte, beleg: s.beleg })).sort((x, y) => y.punkte - x.punkte);
 }
 
