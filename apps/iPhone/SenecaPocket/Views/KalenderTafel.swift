@@ -276,7 +276,7 @@ struct TerminDetail: View {
             if let o = termin.ort { zeile("Wo", o, termin.entfernung_m.map { ($0 / 1000).formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "de_DE"))) + " km" }) }
             if let w = termin.weg_min {
                 let los = (termin.ankunft ?? termin.start) - w * 60_000
-                zeile("Weg", "\(Int(w)) Min zu Fuß", "los \(HeuteTafelLogik.uhr(los))" + (erinnern.map { " · Uhr erinnert \(HeuteTafelLogik.uhr(los - $0 * 60_000))" } ?? ""))
+                zeile("Weg", "\(Int(w)) Min \(AbfahrtLogik.wort[termin.weg_art ?? "fuss"] ?? "zu Fuß")", "los \(HeuteTafelLogik.uhr(los))" + (erinnern == nil ? "" : " · Uhr und iPhone sagen Bescheid"))
             }
             if let m = termin.mit, !m.isEmpty {
                 zeile("Mit", m.joined(separator: ", ")) {

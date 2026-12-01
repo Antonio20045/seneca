@@ -2,8 +2,10 @@ import { ereignisse, termineAm, todos, wert } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { lebensbereich, naechsteUhrzeit, regelListe, regelMs, regelText } from "../regeln.ts";
 import { stundeAlsWort, uhrzeit } from "./heute.ts";
+import { wegSoll } from "./erinnern.ts";
 import { meetingVon } from "./meeting.ts";
 import { istFokus } from "./planen.ts";
+import { WEG, wegRoh } from "./wochenplan.ts";
 
 const ZAHL = ["Keine", "Ein", "Zwei", "Drei", "Vier", "Fünf", "Sechs", "Sieben", "Acht"];
 const MAL = ["", "einmal", "zweimal", "dreimal", "viermal"];
@@ -46,7 +48,7 @@ export function kalender(db: Register, ruhe: { grund: string; bis: number } | un
   return {
     satz: [vor, ruhe?.grund === "fokus" ? `Bis ${stundeAlsWort(ruhe.bis)} hält Seneca dir frei.` : termine ? "Dazwischen ist Luft." : "Der Tag gehört dir."],
     eintraege,
-    hinweis: los ? `Zum ${kurz(String(los.ort)).split(" ")[0]} sind es ${wert(db, `wegzeit:${los.uid}`)?.wert} Minuten zu Fuß. Ich erinnere dich um ${uhrzeit(Number(erinnernUm(db, jetzt)))}.` : null,
+    hinweis: los ? `Zum ${kurz(String(los.ort)).split(" ")[0]} sind es ${wert(db, `wegzeit:${los.uid}`)?.wert} Minuten ${WEG[wert(db, `wegart:${los.uid}`)?.wert ?? "fuss"] ?? WEG.fuss}. Uhr und iPhone sagen dir um ${uhrzeit(Number(erinnernUm(db, jetzt)))} Bescheid.` : null,
     woche: woche(db, jetzt),
   };
 }
@@ -57,13 +59,13 @@ function losTermin(db: Register, jetzt: number): Termin | undefined {
 
 export function erinnernUm(db: Register, jetzt: number): number | undefined {
   const t = losTermin(db, jetzt);
-  return t && Number(wert(db, `ankunft:${t.uid}`)?.wert ?? t.start) - Number(wert(db, `wegzeit:${t.uid}`)?.wert) * regelMs("eine_minute_min") - regelMs("los_erinnern_min");
+  return t ? wegRoh(db, t).los ?? undefined : undefined;
 }
 
 export function terminSicht(db: Register, t: Termin) {
   const n = ereignisse(db, { art: "wert.gesetzt", schluessel: `termin_notiz:${t.uid}`, grenze: 1 })[0];
   const mit = t.teilnehmer.length ? t.teilnehmer : t.titel.split(" mit ").slice(1);
-  return { ...t, art: art(t), mit, ankunft: Number(wert(db, `ankunft:${t.uid}`)?.wert ?? 0) || null, weg_min: Number(wert(db, `wegzeit:${t.uid}`)?.wert ?? 0) || null,
+  return { ...t, art: art(t), mit, ankunft: Number(wert(db, `ankunft:${t.uid}`)?.wert ?? 0) || null, weg_min: Number(wert(db, `wegzeit:${t.uid}`)?.wert ?? 0) || null, weg_art: wert(db, `wegart:${t.uid}`)?.wert ?? null, weg_soll: wegSoll(db, t),
     entfernung_m: Number(wert(db, `entfernung:${t.uid}`)?.wert ?? 0) || null, kalender_quelle: t.kalender ? regelText("kalender_quelle") : null, bereich: lebensbereich(`${t.titel} ${t.kalender ?? ""}`), meeting: meetingVon(db, t),
     notiz: n ? { satz: JSON.parse(String(n.daten)).wert, um: n.zeit } : null,
     bescheid: n && mit.length ? `${mit.join(", ")} ${mit.length === 1 ? "weiß" : "wissen"} Bescheid, seit ${uhrzeit(Number(n.zeit))}` : null };

@@ -227,7 +227,7 @@ extension MacDienste {
               let ablage else { return }
         var fehlt = false
         if case .ohneZusammenfassung = ablage.ergebnis.stand { fehlt = true }
-        let m = MeetingMeldung.text(ablage.ergebnis, vorschlaege: MeetingDienst.gemeinsam.vorschlaege.count)
+        let m = MeetingMeldung.text(ablage.ergebnis)
         guard MacPfade.profil == .echt, !Hintergrund.aktiv else { return }
         guard einstellungen.mitteilungenAn else { return }
         guard meetingGemeldet.insert(MeetingMeldung.kennung(datei: ablage.datei.path, zusammenfassungFehlt: fehlt)).inserted else { return }

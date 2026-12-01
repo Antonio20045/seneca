@@ -62,4 +62,7 @@ export const NEBENWIRKUNGEN = [
   { art: "auftrag", von: "*", nach: "geparkt", wirkung: "frage_zurueckziehen" },
   { art: "auftrag", von: "*", nach: "erledigt", wirkung: "eltern_wecken" },
   { art: "auftrag", von: "*", nach: "verworfen", wirkung: "kinder_verwerfen" },
+  { art: "auftrag", von: "bereit", nach: "laeuft", wirkung: "uebergabe_wecken" },
+  { art: "auftrag", von: "*", nach: "geparkt", wirkung: "uebergabe_wecken" },
+  { art: "auftrag", von: "*", nach: "verworfen", wirkung: "uebergabe_wecken" },
 ] as const;

@@ -1,9 +1,9 @@
-import { aktiveLaeufe, antwortSatz, auftraege, ereignisse, fragtAntonio, hole, kinder, kostenSeit, laeufe, laufZurSitzung, offeneFrage, uhr, unbestaetigt, wartetAufAntonio, wasGilt, wert, type Zeile } from "../register/lesen.ts";
+import { aktiveLaeufe, antwortSatz, auftraege, ereignisse, fragtAntonio, hole, kinder, kostenSeit, laeufe, laufZurSitzung, offeneFrage, ruht, uebergaben, uhr, unbestaetigt, wartetAufAntonio, wasGilt, wert, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { auftragAnlegen, auftragSetzen, befund, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, type NeueFrage } from "../register/schreiben.ts";
+import { auftragAnlegen, auftragSetzen, befund, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, wertSetzen, type NeueFrage } from "../register/schreiben.ts";
 import { naechsteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { bauregeln, mandat, mitarbeiter, rolle } from "../team.ts";
-import { aboReihenfolge, limitMerken } from "./abo.ts";
+import { aboFehler, aboFrei, aboReihenfolge } from "./abo.ts";
 import { euro, kostenCent } from "./kosten.ts";
 import { waehle } from "./modell.ts";
 import { knoten } from "./rechenknoten.ts";
@@ -32,8 +32,8 @@ export function naechsterTermin(a: Zeile, jetzt: number): number {
   return Math.min(...zeiten[String(a.arbeitsart)]().map((z) => naechsteUhrzeit(z, jetzt)));
 }
 
-export function zurueckMitWartezeit(db: Register, a: Zeile, anlass: string): void {
-  const n = Number(a.fehlversuche) + 1, warten = Math.min(regelMs("lauf_wiederholen_start_min") * 2 ** (n - 1), regelMs("lauf_wiederholen_max_h"));
+export function zurueckMitWartezeit(db: Register, a: Zeile, anlass: string, sofort = false): void {
+  const n = Number(a.fehlversuche) + (sofort ? 0 : 1), warten = sofort ? 0 : Math.min(regelMs("lauf_wiederholen_start_min") * 2 ** (n - 1), regelMs("lauf_wiederholen_max_h"));
   const felder = { naechster_anlass: uhr.jetzt() + warten, fehlversuche: n };
   if (a.zustand === "bereit") auftragSetzen(db, String(a.id), felder, `Neuer Versuch nach ${anlass}.`);
   else uebergang(db, "auftrag", String(a.id), "bereit", anlass, felder);
@@ -59,7 +59,7 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
   }
   const m = mandat(wer);
   if (aktiveLaeufe(db).length >= regelZahl("parallel_max")) return "voll";
-  const abos = aboReihenfolge(db, jetzt);
+  const abos = aboReihenfolge(db, jetzt, true, wer);
   if (!abos.length) return "abos";
   const { stufe, modell, ort, lokal } = waehle(a, m);
   const verbunden = knoten(db), name = regelText("rechenknoten_name");
@@ -71,14 +71,13 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
   if (a.arbeitsart === "rundgang") rundgangVorbereiten(db, a, jetzt);
   try {
     const { runId } = await starte({
-      sessionKey: String(lauf.sitzung), message: `Arbeite am Auftrag „${a.titel}“. Der Auftrag steht oben im Kontext.${zusatz}`, model: modell, idempotencyKey: laufId, werkzeuge: ollama ? ["node_inference"] : [], abos,
+      sessionKey: String(lauf.sitzung), message: `Arbeite am Auftrag „${a.titel}“. Der Auftrag steht oben im Kontext.${zusatz}`, model: `${modell}@${abos[0]}`, idempotencyKey: laufId, werkzeuge: ollama ? ["node_inference"] : [], abos,
     });
     laufSchritt(db, laufId, `arbeitet an ${a.titel}`, { run_id: runId });
   } catch (fehler) {
-    const grund = limitMerken(db, abos[0], String(fehler), uhr.jetzt()) ? "Abo am Limit" : `Start abgelehnt: ${String(fehler)}`;
-    const wieder = grund !== "Abo am Limit" && laeufe(db, String(a.id)).at(-2)?.grund === grund;
+    const abo = aboFehler(db, abos[0], String(fehler), uhr.jetzt(), wer), grund = abo ?? `Start abgelehnt: ${String(fehler)}`, wieder = !abo && laeufe(db, String(a.id)).at(-2)?.grund === grund;
     laufEnde(db, laufId, "abgebrochen", { grund });
-    zurueckMitWartezeit(db, hole(db, "auftrag", String(a.id)), "start_abgelehnt");
+    zurueckMitWartezeit(db, hole(db, "auftrag", String(a.id)), "start_abgelehnt", !!abo);
     if (wieder) startFehlerAnEngineering(db, hole(db, "auftrag", String(a.id)), grund);
   }
   return "gestartet";
@@ -86,7 +85,7 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
 
 function anlassSatz(db: Register, a: Zeile): string {
   const wirkt = ereignisse(db, { art: "frage.wirkt", auftrag_id: String(a.id), grenze: 1 })[0];
-  const kind = { kind_haengt: "Ein Unterauftrag hängt (siehe Unteraufträge). Arbeite an dem weiter, was nicht davon abhängt.", kind_fertig: "Ein Unterauftrag ist fertig (siehe Unteraufträge). Nimm ihn ab; fehlt nur Antonios Freigabe, frag ihn danach. Dann prüf, welches offene Paket jetzt ohne Antwort geht.", kind_antwort: "Antonio hat eine Frage an einem Unterauftrag beantwortet (siehe Unteraufträge). Mach dort weiter." }[String(a.anlass)];
+  const kind = { kind_haengt: "Ein Unterauftrag hängt (siehe Unteraufträge). Arbeite an dem weiter, was nicht davon abhängt.", kind_fertig: "Ein Unterauftrag ist fertig (siehe Unteraufträge). Nimm ihn ab; fehlt nur Antonios Freigabe, frag ihn danach. Dann prüf, welches offene Paket jetzt ohne Antwort geht.", kind_antwort: "Antonio hat eine Frage an einem Unterauftrag beantwortet (siehe Unteraufträge). Mach dort weiter.", uebergabe: "Deine Übergabe an einen Kollegen hat sich bewegt (siehe Befund und Unteraufträge). Aufgenommen: weiter warten oder weiterarbeiten. Angehalten oder verworfen: kläre es mit ihm (nachfassen) oder gib es Seneca; ist es Antonios Sache, sag es ihm." }[String(a.anlass)];
   if (kind) return `Anlass: ${kind}`;
   if (!wirkt || !["antwort", "freigabe"].includes(String(a.anlass))) return `Anlass: ${a.anlass}.`;
   return `Anlass: ${antwortSatz(db, String(wirkt.frage_id))}`;
@@ -99,8 +98,9 @@ export function kontext(db: Register, sitzung: string, skill: SkillLeser): strin
   const verbraucht = kostenSeit(db, 0, { auftrag_id: String(a.id) });
   const teile: [string, boolean][] = [
     [`Seneca-Lauf ${l.id}. Am Ende rufst du seneca_fortschreiben auf: letzter Stand, Beleg, nächster Schritt, Ergebnis weiter, wartet oder fertig. Hängt ein Teil an einem Unterauftrag, einer Frage oder einem Zugang, arbeite am nächsten Teil weiter, der nicht davon abhängt, und schreib weiter fort; wartet nur, wenn kein Teil mehr ohne das geht. Ob etwas Antonios Sache ist, sagt sein Grundsatz oben unter „Was gilt“; alles andere entscheidest und tust du selbst. Ist es seine Sache, frag ihn mit seneca_frage samt Empfehlung (kurze Überschrift, Antwort-Etiketten höchstens drei Wörter, langer Text in folge), statt es nur in den nächsten Schritt zu schreiben. Wartest du auf Antonio, geh bei jedem Anlass einmal die offenen Pakete durch: Geht eines ohne seine Antwort, arbeite daran oder gib es ab. Bleibst du bei wartet, schreib in den Stand je Paket kurz, woran es hängt. Hat dein Auftrag schon eine offene Frage, stell die neue am Unterauftrag (auftrag_id), sonst ersetzt sie die alte.`, true],
+    [`Übergaben: Arbeit, die einem Kollegen gehört, gibst du ihm selbst, so wie ein Kollege im Büro: seneca_auftrag art unterauftrag, an = der Kollege, eltern_id = dein Auftrag, im Wortlaut alles, was er braucht (Zahlen, Vorrang, Dateien). Seneca ist kein Bote dafür; nichts bleibt liegen, weil du auf jemanden wartest, dem du es nicht gegeben hast. Du bleibst verantwortlich, bis der Kollege sie sichtbar aufgenommen hat und vorankommt. Ändert sich ihr Zustand, wirst du geweckt. Nimmt er sie nicht auf oder kommt nicht voran: zuerst bei ihm nachfassen (seneca_auftrag art nachfassen, auftrag_id seiner Übergabe, satz was fehlt), hilft das nicht, Seneca übergeben (unterauftrag an seneca), danach Antonio sagen. Ist es Antonios Sache oder hält es Wichtiges auf, sag es Antonio sofort in einfachen Worten (seneca_frage). Antonios eigene Aufträge, Kalender, Live, Geld und Sicherheit bleiben gesperrt wie bisher.`, true],
     [`Alles, was Antonio liest (Frage, Stand, Rückmeldung, Berichtskopf), schreibst du in Alltagssprache, so wie du es ihm am Tisch sagen würdest. Keine internen Nummern: keine Auftrags-, Lauf- oder Run-Nummern, keine Commit-Kürzel. Links nur als lesbares Ziel, z. B. „PR 6411 bei Hermes“. Überschrift: ein Satz, höchstens ${regelZahl("frage_text_zeichen")} Zeichen. Erklärung: höchstens zwei Sätze. Antwort-Etiketten: höchstens ${regelZahl("frage_etikett_woerter")} Wörter, der lange Text steht als Beschreibung in folge. Nummern, Links und Belege gehören in den Bericht und in die Ablage. Das Werkzeug weist Texte mit Nummern zurück; formuliere dann neu.`, true],
-    [`${rolle(wer)}\nBefugnisse: Unteraufträge an ${m.befugnisse.unterauftrag_an.join(", ")}; Werkzeuge ${m.befugnisse.werkzeuge.join(", ")}; Zugänge ${m.zugaenge.join(", ")}.`, false],
+    [`${rolle(wer)}\nBefugnisse: Übergabe an jeden Kollegen; Werkzeuge ${m.befugnisse.werkzeuge.join(", ")}; Zugänge ${m.zugaenge.join(", ")}.`, false],
     [wasGilt(db, wer), true],
     [bauregeln(wer), true],
     [`Ablage ${regelText("ablage_pfad")}: lesen ${[...m.bereich, ...regelListe("ablage_alle_lesen")].join(", ")}; schreiben ${[...m.befugnisse.ablage_schreiben, `_arbeit/${wer}`].join(", ")}. Zwischendateien nur in _arbeit/${wer}/ (Rohdaten, Entwürfe, Skripte); dort löscht Seneca sie nach ${regelText("arbeitsdateien_tage")} Tagen, außer ihr Pfad steht im Ergebnis oder Beleg. Fertige Ergebnisse (Berichte, Dokumente, Dateien für Antonio) gehören immer in den Projektordner deines Bereichs, klein geschrieben: <bereich>/projekte/<projekt>/. Darfst du dort nicht schreiben, lass sie in _arbeit/${wer}/ und nenne den Pfad im Ergebnis; Seneca legt sie nach Abschluss in den Projektordner. Zu jedem fertigen Ergebnis (auch PR oder Lauf) legst du dort eine kurze Notiz ab: was es ist, Link, was geprüft ist; ihren Pfad nennst du im Beleg.`, true],
@@ -111,8 +111,8 @@ export function kontext(db: Register, sitzung: string, skill: SkillLeser): strin
     [`Letzter Stand: ${a.letzter_stand || "noch nichts"}\nNächster Schritt: ${a.naechster_schritt || "offen"}${a.schritt_nr ? `\nPunkt ${a.schritt_nr} von ${a.schritt_gesamt}` : ""}`, false],
     [anlassSatz(db, a), true],
     [a.arbeitsart === "rundgang" ? rundgangSicht(db, a, uhr.jetzt()) : "", true],
-    [kinder(db, String(a.id)).filter((k) => !["erledigt", "verworfen"].includes(String(k.zustand)))
-      .map((k) => `Unterauftrag ${k.id} (${k.verantwortlich}, „${k.titel}“): ${k.zustand}${k.zustand === "wartet" ? ` auf ${k.wartet_auf}` : ""}. Stand: ${String(k.letzter_stand).slice(0, regelZahl("kontext_eltern_zeichen"))} Nächster Schritt: ${String(k.naechster_schritt).slice(0, regelZahl("kontext_eltern_zeichen"))}`).join("\n"), true],
+    [((u) => kinder(db, String(a.id)).filter((k) => !["erledigt", "verworfen"].includes(String(k.zustand)))
+      .map((k) => `Unterauftrag ${k.id} (${k.verantwortlich}, „${k.titel}“): ${k.zustand}${k.zustand === "wartet" ? ` auf ${k.wartet_auf}` : ""}${u.has(String(k.id)) ? ((x) => `; Übergabe ${x.aufgenommen ? "aufgenommen" : "noch nicht aufgenommen"}${x.haengt ? ", hängt" : ""}, ${x.nachgefasst}× nachgefasst`)(u.get(String(k.id))!) : ""}. Stand: ${String(k.letzter_stand).slice(0, regelZahl("kontext_eltern_zeichen"))} Nächster Schritt: ${String(k.naechster_schritt).slice(0, regelZahl("kontext_eltern_zeichen"))}`).join("\n"))(new Map(uebergaben(db, a, uhr.jetzt()).map((x) => [x.id, x]))), true],
     [eltern ? `Elternauftrag: ${String(eltern.wortlaut).slice(0, regelZahl("kontext_eltern_zeichen"))}\nZiel: ${eltern.ziel}` : "", false],
     [[...ereignisse(db, { art: "befund", auftrag_id: String(a.id), grenze: regelZahl("kontext_befunde") }), ...ereignisse(db, { art: "entscheidung", auftrag_id: String(a.id), grenze: regelZahl("kontext_befunde") })]
       .sort((x, y) => Number(y.nr) - Number(x.nr)).slice(0, regelZahl("kontext_befunde"))
@@ -126,7 +126,7 @@ export function kontext(db: Register, sitzung: string, skill: SkillLeser): strin
 }
 
 export type AuftragEingabe = {
-  art: "auftrag" | "unterauftrag" | "vorschlag" | "idee" | "eigener" | "nachfassen" | "abnahme" | "verwerfen" | "fortsetzen" | "erledigt" | "anhalten" | "aendern";
+  art: "auftrag" | "unterauftrag" | "vorschlag" | "idee" | "eigener" | "nachfassen" | "abnahme" | "verwerfen" | "fortsetzen" | "erledigt" | "anhalten" | "aendern" | "termin";
   nachricht_kennung?: string; wortlaut?: string; titel?: string; ziel?: string; abnahme?: string; abnahme_durch?: string; pruefer_noetig?: boolean;
   an?: string; bereich?: string; projekt?: string; frist?: number; arbeitsart?: string; schaetzung_min?: number; eltern_id?: string;
   auftrag_id?: string; urteil?: "passt" | "nachbessern"; zustand?: string; wartet_auf?: string; folge?: string; nachfass_um?: number; satz?: string; herkunft?: string; termin?: { titel: string; start: number; ende: number; ort?: string };
@@ -143,6 +143,7 @@ export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: str
   if (p.art === "abnahme" || p.art === "verwerfen" || p.art === "erledigt" || p.art === "aendern") {
     const a = hole(db, "auftrag", String(p.auftrag_id)), id = String(a.id), jetzt = uhr.jetzt(), nach = p.art === "aendern" ? String(p.zustand) : p.art === "verwerfen" ? "verworfen" : p.art === "erledigt" || p.urteil === "passt" ? "erledigt" : "bereit";
     if (a.auftraggeber !== ctx.agent && !(p.art === "aendern" && a.verantwortlich === ctx.agent && ["bereit", "geparkt", "wartet"].includes(nach))) throw new Error("Abnehmen, abschließen oder verwerfen kann nur der Auftraggeber, Zustand und Grund ändert nur der Verantwortliche. Aufträge von Antonio setzt nur er selbst im Gespräch.");
+    if (nach === "erledigt" && a.arbeitsart === "eingang" && !laeufe(db, id).some((l) => l.zustand === "beendet")) throw new Error("Einen Eingang schließt nur der eigene Lauf des Auftrags, mit Beleg über seneca_fortschreiben. Er startet von selbst; ohne Lauf wird er nicht erledigt.");
     if (a.zustand === "laeuft") throw new Error("Der Auftrag läuft gerade. Schreib ihn mit seneca_fortschreiben fort."); ohneNummern(p.wartet_auf, p.folge); if (a.zustand === "wartet" && nach === "erledigt") uebergang(db, "auftrag", id, "geparkt", "eigene_aenderung");
     if (nach === "wartet" && !(p.wartet_auf && p.folge && Number(p.nachfass_um) > jetzt)) throw new Error("wartet braucht wartet_auf, folge und nachfass_um in der Zukunft (Millisekunden).");
     if (nach === "wartet" && wartetAufAntonio(p.wartet_auf) && !fragtAntonio(db, id)) throw new Error(OHNE_FRAGE);
@@ -151,6 +152,15 @@ export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: str
     return { auftrag_id: id, satz: `Auftrag ist jetzt ${nach}.` };
   }
   if (p.art === "nachfassen") return { auftrag_id: String(p.auftrag_id), satz: nachfassen(db, laufender(db, ctx.sitzung), ctx.agent, String(p.auftrag_id), String(p.satz)) };
+  if (p.art === "termin") {
+    const t = p.termin, l = laufender(db, ctx.sitzung);
+    if (ctx.agent !== "seneca") throw new Error("Termine für Antonio plant Seneca selbst; gib das Thema Seneca.");
+    if (!t || !(t.start > 0) || !(t.ende > t.start)) throw new Error("Ein Termin braucht termin mit titel, start und ende (ms).");
+    const id = String(p.eltern_id ?? l.auftrag_id);
+    wertSetzen(db, `kalender:schreiben:${id}:${t.start}`, JSON.stringify({ aktion: "anlegen", uid: `${id}-${t.start}-seneca`, kalender: regelText("kalender_seneca"), ...t }), "seneca");
+    befund(db, { art: "teilergebnis", auftrag_id: id, satz: `Termin „${t.titel}“ in Senecas Planung gelegt.` });
+    return { auftrag_id: id, satz: "Termin steht in Senecas Planung." };
+  }
   const n = antonios(ctx.sitzung, p.nachricht_kennung), lauf = p.art === "auftrag" ? undefined : laufZurSitzung(db, ctx.sitzung);
   if (p.art === "auftrag" && !n) throw new Error("Ein Auftrag entsteht nur aus Antonios Nachricht in diesem Gespräch.");
   let geber = ctx.agent;
@@ -158,7 +168,8 @@ export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: str
     const eltern = hole(db, "auftrag", String(p.eltern_id)), l = laufZurSitzung(db, ctx.sitzung), aufAntoniosWort = !!n && [String(eltern.verantwortlich), "seneca"].includes(ctx.agent);
     if (!aufAntoniosWort && !(l && AKTIV.includes(String(l.zustand)) && l.auftrag_id === eltern.id)) throw new Error("Unteraufträge vergibt der Lauf des Elternauftrags oder Antonio im Gespräch.");
     geber = String(eltern.verantwortlich);
-    if (!mandat(geber).befugnisse.unterauftrag_an.includes(String(p.an))) throw new Error(`Unterauftrag an ${p.an} ist im Mandat nicht erlaubt.`);
+    if (!mitarbeiter().includes(String(p.an)) || p.an === geber) throw new Error(`Übergabe geht an einen Kollegen (${mitarbeiter().filter((x) => x !== geber).join(", ")}), nicht an ${p.an}.`);
+    if (ruht(db, String(p.an), uhr.jetzt())) throw new Error(`${p.an} ruht gerade. Gib es einem anderen Kollegen oder Seneca.`);
     if (geber === "produkt" && p.an === "engineer" && !/^Bausystem:[\s\S]*Beleg:/.test(String(p.wortlaut))) throw new Error("Hermes-Arbeit startest du selbst: ~/bin/paket-start <Issue>. Engineer nur für Fehler im Bausystem, mit Beleg (Wortlaut beginnt mit „Bausystem:“ und enthält „Beleg:“).");
   }
   const verantwortlich = p.art === "eigener" ? ctx.agent : p.an ?? ctx.agent;
@@ -213,7 +224,7 @@ export const imWerkzeug = new Map<string, number>();
 
 export function werkzeugBeginn(db: Register, sitzung: string): void {
   const l = laufZurSitzung(db, sitzung);
-  if (l && AKTIV.includes(String(l.zustand))) { imWerkzeug.set(sitzung, uhr.jetzt()); laufSchritt(db, String(l.id), String(l.letzter_schritt ?? "")); }
+  if (l && AKTIV.includes(String(l.zustand))) { imWerkzeug.set(sitzung, uhr.jetzt()); laufSchritt(db, String(l.id), String(l.letzter_schritt ?? "")); aboFrei(db, String(l.abo ?? ""), uhr.jetzt(), String(l.mitarbeiter)); }
 }
 
 export function werkzeugProtokoll(db: Register, sitzung: string, werkzeug: string, params: Record<string, unknown>, ms?: number): void {
@@ -261,16 +272,15 @@ export function agentEnde(db: Register, sitzung: string, letzteAntwort: string, 
   if (!l || !AKTIV.includes(String(l.zustand))) return;
   const a = hole(db, "auftrag", String(l.auftrag_id)), jetzt = uhr.jetzt();
   const verbrauch = { tokens_ein: tokens.ein, tokens_aus: tokens.aus, kosten_cent: tokens.cent ?? kostenCent(tokens.ein, tokens.aus) };
-  if (!l.fortgeschrieben) {
-    laufEnde(db, String(l.id), "abgebrochen", { grund: limitMerken(db, String(l.abo ?? ""), letzteAntwort, jetzt) ? "Abo am Limit" : "ohne Stand", ...verbrauch });
+  if (!l.fortgeschrieben) { const abo = aboFehler(db, String(l.abo ?? ""), letzteAntwort, jetzt, String(l.mitarbeiter));
+    laufEnde(db, String(l.id), "abgebrochen", { grund: abo ?? "ohne Stand", ...verbrauch });
     befund(db, { art: "ohne_stand", auftrag_id: String(a.id), lauf_id: String(l.id), satz: "Der Lauf endete ohne Fortschreibung.", daten: { letzte_antwort: letzteAntwort.slice(0, regelZahl("befund_antwort_zeichen")) } });
-    zurueckMitWartezeit(db, a, "ohne_stand");
-    return;
+    return zurueckMitWartezeit(db, a, "ohne_stand", !!abo);
   }
-  laufEnde(db, String(l.id), "beendet", verbrauch);
+  laufEnde(db, String(l.id), "beendet", verbrauch); aboFrei(db, String(l.abo ?? ""), jetzt, String(l.mitarbeiter));
   const f = JSON.parse(String(ereignisse(db, { art: "fortschreibung", auftrag_id: String(a.id), grenze: 1 })[0].daten)) as Fortschreibung, id = String(a.id);
   if (a.quelle === "dauerauftrag") return uebergang(db, "auftrag", id, "bereit", "termin", { naechster_anlass: naechsterTermin(a, jetzt), fehlversuche: 0 });
-  if (f.ergebnis === "weiter") return uebergang(db, "auftrag", id, "bereit", "weiter", { naechster_anlass: jetzt, fehlversuche: 0 });
+  if (f.ergebnis === "weiter" && regelListe("wache_arbeitsarten").includes(String(a.arbeitsart))) return uebergang(db, "auftrag", id, "wartet", "wache", { wartet_auf: "Seneca weckt bei der nächsten Änderung, die eine Entscheidung braucht", folge: f.naechster_schritt || null, naechster_anlass: jetzt + regelMs("halt_wiedervorlage_min"), fehlversuche: 0 }); if (f.ergebnis === "weiter") return uebergang(db, "auftrag", id, "bereit", "weiter", { naechster_anlass: jetzt, fehlversuche: 0 });
   if (f.ergebnis === "wartet") return uebergang(db, "auftrag", id, "wartet", "fortschreibung", { wartet_auf: f.wartet_auf ?? null, folge: f.folge ?? null, naechster_anlass: f.nachfass_um ?? null });
   const ergebnis = JSON.stringify({ satz: f.letzter_stand, links: [f.beleg], art: f.abnahme_art, hoerprobe_s: f.hoerprobe_s, ...f.abnahme });
   const geprueft = kinder(db, id).some((k) => k.arbeitsart === "pruefen" && k.zustand === "erledigt" && JSON.parse(String(k.ergebnis ?? "{}")).urteil !== "nachbessern");

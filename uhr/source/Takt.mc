@@ -54,6 +54,9 @@ module Takt {
         if (!akkuKnapp()) {
             Abgleich.automatisch();
         }
+        if (Erinnerung.zeigen() != null) {
+            Signal.doppelt();
+        }
         Kopplung.takt();
         Hinweise.zeigen(false);
         WatchUi.requestUpdate();

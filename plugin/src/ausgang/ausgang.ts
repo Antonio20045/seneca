@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { antwortSatz, auftraege, ereignisse, fragen, hole, laufZurSitzung, ruht, uhr, unbestaetigt, wert } from "../register/lesen.ts";
+import { antwortSatz, auftraege, ereignisse, fragen, hole, laufZurSitzung, ruht, uhr, unbestaetigt, wert, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { auftragAnlegen, befund, ereignis, frageBeantworten, frageStellen } from "../register/schreiben.ts";
+import { auftragAnlegen, befund, ereignis, frageBeantworten, frageStellen, uebergang } from "../register/schreiben.ts";
 import { regelListe, regelText, regelZahl } from "../regeln.ts";
 import { anzeigeName, mandat } from "../team.ts";
+import { ausgefuehrt } from "./befehle.ts";
 import { normalisiere, stufe } from "./kontakte.ts";
 
 type Aufruf = { werkzeug: string; params: Record<string, unknown>; sitzung: string; agent: string; aufrufId?: string; ruhe: () => { grund: string; durchbruch: boolean } | undefined };
@@ -24,9 +25,8 @@ function trifft(eintrag: string, a: Aufruf): boolean {
   return trenner < 0 || new RegExp(gross ? muster.slice(4) : muster, gross ? "i" : "").test(ziel);
 }
 
-function gesperrt(a: Aufruf): boolean {
-  return regelListe("aussen_gesperrt").some((e) => trifft(e, a));
-}
+const gesperrt = (a: Aufruf): string | undefined => regelListe("aussen_gesperrt").find((e) => trifft(e, a));
+const SPERRGRUND: [RegExp, string][] = [[/osascript|curl|stripe|sendmail|api\./, "Außenkontakt geht nur über die Seneca-Freigabe."], [/push/, "Force-Push und Löschen von Zweigen sind gesperrt. Normal pushen oder einen neuen Zweig nehmen."], [/ssh|\.env|pem|Keychains|credentials|security/, "Schlüssel und Zugangsdaten liest kein Mitarbeiter. Fehlt ein Zugang, frag Antonio einmal und arbeite ohne ihn weiter."], [/sqlite3/, "Das Register ändert nur Seneca über die seneca-Werkzeuge."], [/openclaw/, "OpenClaw-Verwaltung ist gesperrt."], [/./, "Löschen ist gesperrt. Verschieb ins Archiv."]], sperrgrund = (regel: string) => ["Dieses Werkzeug ist gesperrt.", regel.includes("~") && SPERRGRUND.find(([r]) => r.test(regel))?.[1], "Nicht anders wiederholen."].filter(Boolean).join(" ");
 
 function aussenWerkzeug(a: Aufruf): { kanal: string; freiwillig: boolean; roh: unknown } | undefined {
   const z = regelListe("aussen_werkzeuge").map((e) => e.split("/")).find(([w]) => trifft(w, a));
@@ -57,10 +57,13 @@ function anrufAntonio(db: Register, a: Aufruf, auftragId: string, kanal: string,
   return starten(db, a, `anruf_antonio:${auftragId}`, { kanal, empfaenger, stufe: "eigene_nummer", werkzeug: a.werkzeug });
 }
 
-function liveArt(a: Aufruf): string | undefined {
-  const befehl = [a.werkzeug, a.params.command, a.params.action].filter((x) => typeof x === "string").join(" ");
-  if (new RegExp(regelText("gateway_muster")).test(befehl)) return "gateway";
-  return new RegExp(regelText("live_muster")).test(befehl) ? "live" : undefined;
+function liveArt(a: Pick<Aufruf, "werkzeug" | "params">): { art: string; befehl: string } | undefined {
+  const texte = [[a.werkzeug, a.params.action].filter((x) => typeof x === "string").join(" "), ...(typeof a.params.command === "string" ? ausgefuehrt(a.params.command) : [])];
+  for (const [art, regel] of [["gateway", regelText("gateway_muster")], ["live", regelText("live_muster")]]) {
+    const befehl = texte.find((t) => new RegExp(regel).test(t));
+    if (befehl) return { art, befehl };
+  }
+  return undefined;
 }
 
 const LIVE_PLAN: [RegExp, (m: RegExpMatchArray) => string][] = [
@@ -86,10 +89,11 @@ function bezug(db: Register, a: Aufruf): string {
   }).id;
 }
 
-function freigabeGilt(db: Register, schluessel: string): "ja" | "wartet" | "nein" {
-  const f = [...fragen(db, "beantwortet"), ...fragen(db, "offen")].find((x) => x.ausgang_schluessel === schluessel);
+function freigabeGilt(db: Register, schluessel: string, gleich: (f: Zeile) => boolean): "ja" | "wartet" | "nein" | "abgelehnt" {
+  const f = [...fragen(db, "beantwortet"), ...fragen(db, "offen")].filter((x) => x.ausgang_schluessel === schluessel || gleich(x)).sort((x, y) => Number(x.gestellt) - Number(y.gestellt)).at(-1);
   if (!f) return "nein";
   if (f.zustand === "offen") return "wartet";
+  if (f.antwort === "nein") return "abgelehnt";
   const wirkt = ereignisse(db, { art: "frage.wirkt", frage_id: String(f.id), grenze: 1 }).length > 0;
   return f.antwort === "ja" && wirkt ? "ja" : f.antwort === "ja" ? "wartet" : "nein";
 }
@@ -103,12 +107,13 @@ function starten(db: Register, a: Aufruf, schluessel: string, daten: Daten): Urt
 function vorWerkzeug(db: Register, a: Aufruf, n?: Nachricht): Urteil {
   const lauf = laufZurSitzung(db, a.sitzung), offen = lauf && ["startet", "laeuft", "haengt"].includes(String(lauf.zustand)) && a.werkzeug !== "seneca_verstanden" ? unbestaetigt(db, String(lauf.auftrag_id)) : undefined;
   if (offen) return sperre(db, a, antwortSatz(db, String(offen.frage_id)), String(lauf?.auftrag_id));
-  if (gesperrt(a)) return sperre(db, a, "Dieses Werkzeug ist gesperrt.");
+  const regel = gesperrt(a);
+  if (regel) return sperre(db, a, sperrgrund(regel), lauf && ["startet", "laeuft", "haengt"].includes(String(lauf.zustand)) ? String(lauf.auftrag_id) : undefined);
   const ziel = zielAgent(a);
   if (ziel !== undefined) return unteragent(db, a, ziel);
   const live = liveArt(a);
-  if (live === "gateway" && a.agent !== regelText("bausystem")) return sperre(db, a, "Kein Agent startet das Gateway neu. Nur der Bauablauf mit Antonios Ja.");
-  if (live === "gateway" || (live && mandat(a.agent).befugnisse.live_nur_mit_ja)) return freigeben(db, a, bezug(db, a), { kanal: live, empfaenger: [], stufe: "ausfuehrlich", werkzeug: a.werkzeug }, n);
+  if (live?.art === "gateway" && a.agent !== regelText("bausystem")) return sperre(db, a, "Kein Agent startet das Gateway neu. Nur der Bauablauf mit Antonios Ja.");
+  if (live && (live.art === "gateway" || mandat(a.agent).befugnisse.live_nur_mit_ja)) return freigeben(db, a, bezug(db, a), { kanal: live.art, empfaenger: [], stufe: "ausfuehrlich", werkzeug: a.werkzeug }, n, live.befehl);
   const w = aussenWerkzeug(a);
   if (!w) return undefined;
   const empfaenger = (Array.isArray(w.roh) ? w.roh : [w.roh]).filter((e): e is string => typeof e === "string" && e.length > 0).map(normalisiere);
@@ -131,12 +136,13 @@ function vorWerkzeug(db: Register, a: Aufruf, n?: Nachricht): Urteil {
   return freigeben(db, a, auftragId, { kanal: w.kanal, empfaenger, stufe: strengste, werkzeug: a.werkzeug }, n);
 }
 
-function freigeben(db: Register, a: Aufruf, auftragId: string, daten: Daten, n?: Nachricht): Urteil {
-  const inhalt = JSON.stringify(Object.fromEntries(Object.entries(a.params).sort()));
-  const schluessel = createHash("sha256").update([auftragId, daten.kanal, daten.empfaenger.join(","), inhalt].join("|")).digest("hex");
-  if (daten.stufe === "frei") return starten(db, a, schluessel, daten);
-  const freigabe = freigabeGilt(db, schluessel);
-  if (freigabe === "ja") return starten(db, a, schluessel, daten);
+function freigeben(db: Register, a: Aufruf, auftragId: string, daten: Daten, n?: Nachricht, liveBefehl?: string): Urteil {
+  const inhalt = JSON.stringify(Object.fromEntries(Object.entries(a.params).sort())), tat = liveBefehl && livePlan(liveBefehl), hash = (s: string) => createHash("sha256").update(s).digest("hex");
+  const schluessel = hash([auftragId, daten.kanal, daten.empfaenger.join(","), tat || inhalt].join("|")), start = tat ? `${schluessel}:${hash(inhalt)}` : schluessel;
+  if (daten.stufe === "frei") return starten(db, a, start, daten);
+  const freigabe = freigabeGilt(db, schluessel, (f) => !!tat && f.von === "ausgang" && f.auftrag_id === auftragId && f.wirkung_aussen === daten.kanal && String(f.text).includes(` will ${tat}. `));
+  if (freigabe === "ja") return starten(db, a, start, daten);
+  if (freigabe === "abgelehnt") return { block: true, blockReason: "Antonio hat das für diesen Auftrag abgelehnt. Nichts ging hinaus; nicht erneut versuchen." };
   if (freigabe === "wartet") return { block: true, blockReason: "Freigabe ist angefragt. Schreibe fort; nach der Freigabe startet dich der Arbeitsdienst neu." };
   const ausfuehrlich = daten.stufe === "ausfuehrlich";
   const auftrag = hole(db, "auftrag", auftragId);
@@ -144,7 +150,7 @@ function freigeben(db: Register, a: Aufruf, auftragId: string, daten: Daten, n?:
   const anAntonio = daten.empfaenger.length > 0 && !!eigene && daten.empfaenger.every((e) => e === normalisiere(String(eigene)));
   const wen = anAntonio ? "dich" : String(a.params.recipient_name ?? "") || daten.empfaenger.join(", "), titel = String(auftrag.titel);
   const was = [a.params.briefing, a.params.objective, a.params.subject].find((x) => typeof x === "string" && x.trim()), inhalt_satz = was ? ` Inhalt: ${String(was).trim()}` : "";
-  const test = /staging/i.test(`${a.werkzeug} ${a.params.command ?? ""}`), befehl = String(a.params.command ?? a.params.action ?? a.werkzeug), tat = livePlan(befehl);
+  const test = /staging/i.test(`${a.werkzeug} ${a.params.command ?? ""}`), befehl = String(a.params.command ?? a.params.action ?? a.werkzeug);
   const satz = daten.kanal === "anruf" ? {
     text: `${test ? "Testanruf über Staging" : "Echter Anruf"} an ${wen || "eine unbekannte Nummer"} freigeben?`, wenn: `Niemand wird angerufen. „${titel}“ wartet weiter.`,
     was: `${anzeigeName(a.agent)} möchte ${wen} anrufen, ${test ? "über Hermes-Staging, die Testumgebung" : "über Hermes live, ein echter Anruf"}${anAntonio ? "; angerufen wirst nur du, kein Kunde" : ""}. Anlass: ${titel}.${inhalt_satz}`,
@@ -196,11 +202,17 @@ export function unteragentEnde(db: Register, sitzung: string, verbrauch: object)
 }
 
 export function unklarePruefen(db: Register): void {
+  for (const f of fragen(db, "offen").filter((x) => x.von === "ausgang" && ["live", "gateway"].includes(String(x.wirkung_aussen)))) {
+    const params = JSON.parse(String(f.roh ?? "{}"));
+    if (typeof params.command !== "string" || liveArt({ werkzeug: "exec", params })) continue;
+    uebergang(db, "frage", String(f.id), "zurueckgezogen", "ausgang", { grund: "Fehlalarm: Befehl liefert nichts aus." });
+    if (hole(db, "auftrag", String(f.auftrag_id)).zustand === "wartet") uebergang(db, "auftrag", String(f.auftrag_id), "bereit", "fehlalarm", { naechster_anlass: uhr.jetzt() });
+  }
   const fertig = new Set(ereignisse(db, { art: "ausgang.ergebnis" }).map((e) => e.schluessel));
   for (const e of ereignisse(db, { art: "ausgang.gestartet" }).filter((x) => !fertig.has(x.schluessel))) {
     const d = JSON.parse(String(e.daten));
     ereignis(db, { art: "ausgang.ergebnis", schluessel: String(e.schluessel), daten: { ergebnis: "unklar" } });
-    const v = ereignisse(db, { art: "ausgang.vorgemerkt", schluessel: String(e.schluessel), grenze: 1 })[0];
+    const v = ereignisse(db, { art: "ausgang.vorgemerkt", schluessel: String(e.schluessel).split(":")[0], grenze: 1 })[0];
     const auftragId = v?.auftrag_id ? String(v.auftrag_id) : undefined;
     if (!auftragId) {
       befund(db, { art: "risiko", satz: `${d.werkzeug} an ${d.empfaenger.join(", ")} wurde vielleicht ausgeführt. Bitte prüfen.` });

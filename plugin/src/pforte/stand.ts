@@ -3,11 +3,14 @@ import { istFokus } from "./planen.ts";
 import { aufgaben } from "./aufgaben.ts";
 import { berichte, rueckblick, tagesZahlen } from "./berichte.ts";
 import { erinnernUm, istSport, kalender, terminSicht } from "./kalender.ts";
+import { uhrErinnerungen, wegeVorlauf } from "./erinnern.ts";
 import { buendelText, heute, koerper, projektVon, restMin, stundeAlsWort, ungefaehr, uhrzeit, ZAHLWORT } from "./heute.ts";
 import { blaetter, projekte } from "./projekte.ts";
 import { weg, wochenplan } from "./wochenplan.ts";
 import { fertigHeute, teamJetzt } from "./jetzt.ts";
+import { seitAus, verlaufText } from "./rueckblick.ts";
 import { verlauf } from "./verlauf.ts";
+import { meetingText } from "./meetings.ts";
 import { buendelFortschritt, entscheiden, fensterStart, optionenSicht } from "./entscheiden.ts";
 import type { Register } from "../register/schema.ts";
 import { appRegeln, klartext, lebensbereich, letzteUhrzeit, msAusMinuten, naechsteUhrzeit, regelMs, regelText, regelZahl, sekundenAusMs } from "../regeln.ts";
@@ -228,6 +231,7 @@ export function stand(db: Register, eingabe: { geraet: string; revision?: number
     heute_erledigt: fertigHeute(db, tagBeginn).map((a) => ({ id: a.id, titel: klartext(String(a.titel)), ergebnis: JSON.parse(String(a.ergebnis ?? "null")),
       wer: anzeigeName(String(a.verantwortlich)), pruefer: !!a.pruefer_noetig, um: a.geaendert, min: Math.round((Number(a.geaendert) - Number(a.erstellt)) / 60000), kosten_cent: kostenSeit(db, 0, { auftrag_id: String(a.id) }) })),
     termine: termineAm(db, jetzt).map((t) => ({ ...terminSicht(db, t), weg: weg(db, t).kurz })),
+    wege: wegeVorlauf(db, jetzt),
     wochenplan: wochenplan(db, jetzt),
     verlauf: verlauf(db, tagBeginn, jetzt),
     aufgaben: aufg,
@@ -282,6 +286,7 @@ export function uhrStand(db: Register, jetzt: number) {
     tm: uhrTeam(db, jetzt),
     tg: termineAm(db, jetzt).filter((t) => !t.ganztag && t.ende > jetzt).slice(0, regelZahl("uhr_termine"))
       .map((t) => [sekundenAusMs(t.start), sekundenAusMs(t.ende), t.titel, t.ort ?? null, istSport(t.titel) ? "s" : istFokus(t) ? "f" : "t", weg(db, t).los_ms === null ? null : sekundenAusMs(Number(weg(db, t).los_ms))]),
+    er: uhrErinnerungen(db, jetzt),
     z: r ? { g: r.grund, b: sekundenAusMs(r.bis) } : null,
     st: (start?.gueltig_bis ?? 0) > jetzt ? [start?.wert, sekundenAusMs(Number(start?.gueltig_bis))] : null,
     koerper: { schlaf: koerper(db, letzteUhrzeit(regelText("tag_grenze"), jetzt), r)?.schlaf ?? null },
@@ -290,11 +295,14 @@ export function uhrStand(db: Register, jetzt: number) {
   };
 }
 
-export function lesenWerkzeug(db: Register, was: string, id?: string, wer?: string): string {
-  const jetzt = uhr.jetzt(), zeile = (a: Zeile) => `${a.id} „${a.titel}“ (${a.projekt ?? "ohne Projekt"}) ist ${a.zustand}. Wortlaut: ${a.wortlaut}. Stand: ${a.letzter_stand || "noch nichts"}. Nächster Schritt: ${a.naechster_schritt || "offen"}.`;
+export function lesenWerkzeug(db: Register, was: string, id?: string, wer?: string, seit?: string): string {
+  const jetzt = uhr.jetzt();
+  if (was === "verlauf") return verlaufText(db, { ...(!id || mitarbeiter().includes(id) || id === "team" || id === "alle" ? { wer: id ?? wer } : { projekt: id }), seit: seitAus(seit, jetzt) }, jetzt);
+  const zeile = (a: Zeile) => `${a.id} „${a.titel}“ (${a.projekt ?? "ohne Projekt"}) ist ${a.zustand}. Wortlaut: ${a.wortlaut}. Stand: ${a.letzter_stand || "noch nichts"}. Nächster Schritt: ${a.naechster_schritt || "offen"}.`;
   if (was === "auftrag" && id) return zeile(hole(db, "auftrag", id));
   if (was === "auftraege") return auftraege(db, ["vorgeschlagen", "geparkt", "bereit", "laeuft", "wartet", "wartet_auf_abnahme"]).filter((a) => a.quelle !== "dauerauftrag" && (a.verantwortlich === wer || a.auftraggeber === wer) && (!id || a.projekt === id)).map(zeile).join("\n") || "Du hast keine offenen Aufträge.";
   const sicht = { tag: tagSicht, koerper: koerperSicht, projekt: () => { const l = projekte(db, false, blaetter(db, jetzt)).liste, p = l.find((x) => x.name === id), wo = (t: number, uhrzeit = true) => new Date(t).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", ...(uhrzeit && { hour: "2-digit", minute: "2-digit" }) }); if (id && !p) throw new Error(`Projekt „${id}“ gibt es nicht oder es ruht. Es gibt: ${l.map((x) => x.name).join(", ") || "keins"}.`); return (p ? [p] : l).map((x) => [`${x.name}: ${x.worum ?? "ohne Worum"}. Stand: ${x.satz ?? "offen"}`, ...(p ? x.phasen.flatMap((ph) => [`Meilenstein „${ph.name}“ (${ph.zustand})${ph.bis ? `, bis ${wo(ph.bis, false)}` : ""}: ${ph.ziel ?? "ohne Ziel"}`, ...(ph.eintraege ?? []).map((e) => `  ${wo(e.wann)} ${e.titel} · ${e.dauer_min ?? "?"} min · ${e.art ?? "frei"} · ${e.erledigt ? "erledigt" : "offen"}${e.details ? ` · ${e.details}` : ""}`)]) : [])].join("\n")).join("\n") || "Keine Projekte."; } }[was]; if (sicht) return sicht(db, jetzt);
+  if (was === "meeting" || was === "meetings") return meetingText(db, id);
   if (was === "team") return team(db, jetzt).map((t) => `${t.name}: ${t.zustand}${t.satz ? `, ${t.satz}` : ""}`).join("\n");
   if (was === "status" || was === "fragen" || was === "auftrag") return statusSicht(db, jetzt);
   const praefix = { profil: "profil:", fakten: "fakt:", kontakt: "kontakt:" }[was];

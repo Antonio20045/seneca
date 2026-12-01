@@ -1,4 +1,4 @@
-import { auftraege, hole, laeufe, laufZurSitzung, revision, spaeterBis, termineAm, uhr, wert } from "../register/lesen.ts";
+import { auftraege, ereignisse, hole, laeufe, laufZurSitzung, meetingZeilen, revision, spaeterBis, termineAm, uhr, wert } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import {
   anzeigeEntfernen, anzeigeGesehen, auftragAnlegen, auftragSetzen, entscheidungFesthalten, ereignis, eintragAendern, eintragSetzen, korrekturZuruecknehmen, frageBeantworten, frageVertagen, frageZuruecknehmen, handlung, todoSetzen, uebergang, wertSetzen,
@@ -49,6 +49,7 @@ const setze = (schluessel: (h: Handlung) => string, dauer?: () => number) => ja(
 });
 
 function wegSetzen(db: Register, uid: string, w: Wert, geraet: string): void {
+  if (geraet !== "iphone" && ereignisse(db, { art: "wert.gesetzt", schluessel: `wegzeit:${uid}`, grenze: 1 })[0]?.wer === "iphone") return;
   wertSetzen(db, `wegzeit:${uid}`, String(Math.round(Number(w.weg_min))), geraet);
   wertSetzen(db, `entfernung:${uid}`, String(Math.round(Number(w.entfernung_m))), geraet);
   if (w.art) wertSetzen(db, `wegart:${uid}`, String(w.art), geraet);
@@ -144,6 +145,15 @@ const ARTEN: Record<string, (db: Register, h: Handlung) => string> = {
   },
   "eingang.datei": (db, h) => eingang(db, h, "teilen"),
   "eingang.meeting": (db, h) => eingang(db, h, "meeting"),
+  "meeting.ablegen": ja((db, h) => {
+    const w = (h.wert ?? {}) as Wert, aufnahme = String(w.aufnahme ?? "");
+    if (!/^\d{8}-\d{6}$/.test(aufnahme) || !w.titel || !Number(w.beginn)) throw new Error("meeting_unvollstaendig");
+    if (JSON.stringify(w).length > regelZahl("meeting_kb") * 1024) throw new Error("meeting_zu_gross");
+    const alt = meetingZeilen(db).find((z) => JSON.parse(String(z.werte)).aufnahme === aufnahme), war = JSON.parse(String(alt?.werte ?? "{}")) as Wert;
+    const weiter = !w.nachgetragen && w.stand === "vollstaendig" && !war.eingang, neu = { ...w, eingang: Boolean(war.eingang) || weiter };
+    const id = alt ? (eintragAendern(db, String(alt.id), { werte: neu }, h.geraet), String(alt.id)) : eintragSetzen(db, { art: "meeting", werte: neu, zeit: Number(w.beginn), quelle: h.geraet, handlung_kennung: `meeting:${aufnahme}` });
+    if (weiter) ereignis(db, { art: "eingang", geraet: h.geraet, schluessel: h.kennung, daten: { quelle: "meeting", verweis: { meeting: id, titel: w.titel } } });
+  }),
   "auftrag.anlegen": (db, h) => {
     const w = (h.wert ?? {}) as Wert, text = String(w.text ?? ""), quelle = String(w.quelle || h.kennung);
     if (auftraege(db, ["bereit", "laeuft", "wartet", "erledigt"]).some((a) => a.wortlaut_quelle === quelle)) return "angenommen";

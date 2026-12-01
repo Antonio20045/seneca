@@ -8,7 +8,7 @@ import { uhrzeit } from "./heute.ts";
 type Termin = ReturnType<typeof termineAm>[number] & { serie?: boolean; namen?: string[]; notiz?: string; kalender?: string; wartet?: boolean };
 type Block = { id: string; titel: string; unter: string | null; start: number; ende: number; art: string; bereich?: string; laeuft?: boolean; frage_id?: string; uid?: string; teile?: string[]; detail?: object; andere?: number[] };
 
-const WEG: Record<string, string> = { fuss: "zu Fuß", rad: "mit dem Rad", auto: "mit dem Auto" };
+export const WEG: Record<string, string> = { fuss: "zu Fuß", rad: "mit dem Rad", bahn: "mit der Bahn", auto: "mit dem Auto" };
 
 const komma = (n: number) => n.toFixed(1).replace(".", ",");
 
@@ -68,16 +68,19 @@ function gesetzt(db: Register, schluessel: string): { wert: string; wer: string;
   return w ? { wert: w, wer: String(e.wer), zeit: Number(e.zeit) } : undefined;
 }
 
+export function wegRoh(db: Register, t: Termin) {
+  const ankunft = gesetzt(db, `ankunft:${t.uid}`), zeit = gesetzt(db, `wegzeit:${t.uid}`), min = Number(zeit?.wert ?? 0);
+  const w = min ? { min, m: Number(wert(db, `entfernung:${t.uid}`)?.wert ?? 0) || null, art: wert(db, `wegart:${t.uid}`)?.wert ?? "fuss", iphone: zeit?.wer === "iphone" } : null;
+  const da = ankunft ? Number(ankunft.wert) : null, an = da ?? t.start - regelMs("ankunft_puffer_min");
+  return { ankunft, w, da, an, los: w ? an - msAusMinuten(w.min) : null };
+}
+
 export function weg(db: Register, t: Termin) {
-  const ankunft = gesetzt(db, `ankunft:${t.uid}`);
-  const min = Number(wert(db, `wegzeit:${t.uid}`)?.wert ?? 0);
-  const w = min ? { min, m: Number(wert(db, `entfernung:${t.uid}`)?.wert ?? 0) || null, art: wert(db, `wegart:${t.uid}`)?.wert ?? "fuss" } : null;
-  const da = ankunft ? Number(ankunft.wert) : null;
-  const los = w ? (da ?? t.start - regelMs("ankunft_puffer_min")) - msAusMinuten(w.min) : null;
+  const { ankunft, w, da, los } = wegRoh(db, t);
   return {
     da, da_satz: ankunft && ankunft.wer === regelText("dauerauftraege_von") && t.namen?.length ? `${t.namen.join(", ")} weiß Bescheid, seit ${uhrzeit(ankunft.zeit)}` : null,
     weg: w ? `${w.min} Min ${WEG[w.art] ?? WEG.fuss}` : null, km: w?.m ? `${komma(w.m / 1000)} km von hier` : null,
-    los: los === null ? null : `los um ${uhrzeit(los)} · Uhr erinnert ${uhrzeit(los - regelMs("weg_erinnern_vor_min"))}`,
+    los: los === null ? null : `los um ${uhrzeit(los)} · Uhr und iPhone sagen dann Bescheid`,
     los_ms: los,
     kurz: [da ? `du bist ${uhrzeit(da)} da` : "", w ? `${w.min} Min ${WEG[w.art] ?? WEG.fuss}` : ""].filter(Boolean).join(" · ") || null,
   };

@@ -15,11 +15,11 @@ struct MeetingView: View {
                     if let b = dienst.bescheid { MeetingKarte { Text("Sag \(b) kurz, dass Seneca mitschreibt.").font(Schrift.grotesk(15)).foregroundStyle(.white)
                         HStack(spacing: 10) { Button("Gesagt, los") { dienst.bescheidGesagt(true) }.buttonStyle(MeetingKnopf()); Button("Doch nicht") { dienst.bescheidGesagt(false) }.buttonStyle(MeetingKnopf(voll: false)) } } }
                     if case .wertAus(let t) = dienst.zustand, dienst.fasstSeit == nil { Text(t).font(Schrift.serif(16, kursiv: true)).foregroundStyle(Farbe.ink2) }
-                    if let a = dienst.ablage { SnMeetingErgebnis(e: a.ergebnis, datei: a.datei, dienst: dienst, zurueck: nil) }
+                    if dienst.beschaeftigt || dienst.ablage != nil { gesichert }
                     ForEach(Array(dienst.hinweise.enumerated()), id: \.offset) { _, h in
                         Text(h).font(Schrift.grotesk(12)).foregroundStyle(Farbe.warnText).fixedSize(horizontal: false, vertical: true)
                     }
-                    if !dienst.nimmtAuf, !dienst.fruehere.isEmpty { fruehere }
+                    Button("Alle Meetings ansehen") { dienst.zeigeMeetings?() }.buttonStyle(NebenKnopfStil()).accessibilityIdentifier("meeting-alle")
                 }
                 .padding(26)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -28,7 +28,6 @@ struct MeetingView: View {
         }
         .frame(minWidth: 520, minHeight: 560)
         .preferredColorScheme(.dark)
-        .task { dienst.ladeFruehere() }
         .onAppear { dienst.fensterOffen = true }.onDisappear { dienst.fensterOffen = false }
     }
 
@@ -75,34 +74,12 @@ struct MeetingView: View {
             .overlay(RoundedRectangle(cornerRadius: Mass.radiusKlein, style: .continuous).stroke(Farbe.warnKante, lineWidth: 1))
     }
 
-    private static let datum: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "de_DE"); f.dateFormat = "d. MMM yyyy, HH:mm 'Uhr'"
-        return f
-    }()
-
-    private var fruehere: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Abschnittstitel(text: "Frühere Aufnahmen")
-            Text("„Auswerten“ erzeugt Mitschrift und Zusammenfassung neu aus dem gespeicherten Ton. Eine Datei, die die App zu dieser Aufnahme angelegt hat, wird ersetzt (ihr alter Stand bleibt im Aufnahmeordner gesichert); ältere Dateien bleiben unverändert, die neue liegt daneben.")
-                .font(Schrift.grotesk(11.5)).foregroundStyle(Farbe.ink3).fixedSize(horizontal: false, vertical: true)
-            ForEach(dienst.fruehere.prefix(8)) { a in
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Self.datum.string(from: a.beginn) + " · " + MeetingDokument.dauerText(a.dauer)).font(Schrift.grotesk(13)).foregroundStyle(Farbe.ink)
-                        Text(a.standText).font(Schrift.grotesk(11.5)).foregroundStyle(a.stand == .vollstaendig ? Farbe.ink3 : Farbe.warnText)
-                    }
-                    Spacer()
-                    if a.dokument != nil {
-                        Button("Datei öffnen") { dienst.oeffne(a) }.buttonStyle(.plain).font(Schrift.grotesk(12)).foregroundStyle(Farbe.himmel)
-                    }
-                    Button(a.stand == .ohneDatei ? "Auswerten" : "Erneut auswerten") { Task { await dienst.werteErneutAus(a) } }
-                        .buttonStyle(NebenKnopfStil()).disabled(dienst.beschaeftigt).accessibilityIdentifier("meeting-erneut-\(a.name)")
-                }
-            }
+    private var gesichert: some View {
+        MeetingKarte {
+            Text(dienst.ablage.map { "Meeting gesichert: " + $0.ergebnis.titel } ?? "Meeting gesichert").font(Schrift.grotesk(15, .medium)).foregroundStyle(.white)
+            Text(dienst.beschaeftigt ? "Der Ton liegt sicher auf diesem Mac. Mitschrift und Zusammenfassung entstehen jetzt und erscheinen unter Meetings." : "Mitschrift und Zusammenfassung liegen unter Meetings. Seneca übernimmt Aufgaben und Termine.")
+                .font(Schrift.grotesk(13)).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .snGlas(RoundedRectangle(cornerRadius: Mass.radius, style: .continuous))
     }
 }
 

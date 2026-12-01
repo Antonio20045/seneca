@@ -188,6 +188,35 @@ test("PF05 j) Live nur mit ausführlichem Ja; Gateway-Neustart nur im Bauablauf 
   assert.ok(freigabe(p, "ausfuehrliches_ja"));
 });
 
+test("PF05 l) Live fragt nur, was wirklich ausliefert, je Auftrag und Art einmal; Antonios Antwort gilt für dasselbe Ziel, Fehlalarme verschwinden", async () => {
+  const p = ladePlugin();
+  const { sitzung } = await imLauf(p);
+  const harmlos = [`cd /x && grep -rIl "gh pr merge\\|GH_TOKEN" . | head -20; ls ~/.config/gh`, "cd /w && python3 - <<'EOF'\nopen('A.md','w').write('gh pr merge hält live_muster; npm publish')\nEOF\ngit diff --stat",
+    `grep -n "gh pr merge" x.ts # git push origin main`, "git push -u origin system/anstoss-zahlen-main", "systemctl --user show openclaw-gateway -p MainPID", `echo "vercel deploy --prod"`];
+  for (const command of harmlos) assert.equal(p.aufruf(sitzung, "exec", { command }), undefined, command);
+  for (const command of ["bash -c 'gh pr merge 5'", `ssh h "git push origin main"`, "x=$(npm publish)", "FOO=1 timeout 30 vercel deploy --prod", "bash <<EOF\ngit push origin HEAD:main\nEOF"]) assert.ok(p.aufruf(sitzung, "exec", { command })?.block, command);
+  const vorher = fragen(p.db, "ersetzt").length;
+  for (const command of ["gh pr merge 123 --squash", "cd ~ && gh pr merge 123 --squash 2>&1 | tail -3", "gh pr merge 123 --squash"]) assert.ok(p.aufruf(sitzung, "exec", { command })?.block);
+  assert.deepEqual([fragen(p.db, "offen").filter((f) => f.wirkung_aussen === "live").length, fragen(p.db, "ersetzt").length], [1, vorher + 1]);
+  const q = ladePlugin();
+  const s2 = (await imLauf(q)).sitzung;
+  assert.ok(q.aufruf(s2, "exec", { command: "gh pr merge 123" })?.block);
+  const g = freigabe(q, "ausfuehrliches_ja");
+  frageBeantworten(q.db, { frage_id: String(g?.id), antwort: "ja", geraet: "mac", kennung: "l2", inhalt_hash: String(g?.inhalt_hash) });
+  spaeter(6000);
+  faelligeWirkungenJob(q.db);
+  assert.equal(q.aufruf(s2, "exec", { command: "cd /tmp; gh pr merge 123 --squash | tail -2" }), undefined);
+  assert.ok(q.aufruf(s2, "exec", { command: "gh pr merge 124" })?.block);
+  frageBeantworten(q.db, { frage_id: String(freigabe(q, "ausfuehrliches_ja")?.id), antwort: "nein", geraet: "mac", kennung: "l3" });
+  assert.match(String(q.aufruf(s2, "exec", { command: "gh pr merge 124 --rebase" })?.blockReason), /abgelehnt/);
+  assert.equal(freigabe(q, "ausfuehrliches_ja"), undefined);
+  const r = ladePlugin();
+  const b = (await imLauf(r)).a;
+  const falsch = jaNeinFrage(r.db, b, "Engineer will eine neue Fassung live ausliefern. Freigeben?", { von: "ausgang", art: "ausfuehrliches_ja", wirkung_aussen: "live", roh: JSON.stringify({ command: harmlos[0] }) });
+  unklarePruefen(r.db);
+  assert.deepEqual([hole(r.db, "frage", falsch).zustand, hole(r.db, "frage", falsch).grund], ["zurueckgezogen", "Fehlalarm: Befehl liefert nichts aus."]);
+});
+
 test("PF05 k) Die Frage zum Anruf trägt ihren eigenen Grund (wer, wen, wozu), nicht den Stand des Auftrags, und steht unter dem Namen des Mitarbeiters", async () => {
   const p = ladePlugin();
   const { a, sitzung } = await imLauf(p);

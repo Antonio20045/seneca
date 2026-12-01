@@ -110,7 +110,7 @@ public struct SenecaStand: Codable, Equatable, Sendable {
         public var ganztag: Bool?
         public var art: String?
         public var weg: String?
-        public var ankunft: Double?; public var weg_min: Double?
+        public var ankunft: Double?; public var weg_min: Double?; public var weg_art: String?; public var weg_soll: WegSoll?
         public var kalender: String?; public var kalender_quelle: String?; public var bereich: String?; public var mit: [String]?; public var entfernung_m: Double?
         public var notiz: Notiz?; public var bescheid: String?; public var meeting: Meeting?
         public var id: String { uid }
@@ -212,6 +212,12 @@ public struct SenecaStand: Codable, Equatable, Sendable {
     public var heute_erledigt: [Erledigt]?
     public var auftraege_neu: [AuftragNeu]?
     public var termine: [Termin]?
+    public struct WegSoll: Codable, Equatable, Sendable { public var art: String; public var min: Double?; public var wohin: String }
+    public struct Weg: Codable, Equatable, Sendable, Identifiable {
+        public var uid: String; public var titel: String; public var start: Double; public var ort: String; public var ankunft: Double?
+        public var weg_min: Double?; public var weg_art: String?; public var weg_soll: WegSoll?; public var id: String { uid }
+    }
+    public var wege: [Weg]?
     public var wochenplan: Wochenplan?
     public var verlauf: Verlauf?
     public struct Verlauf: Codable, Equatable, Sendable { public var quittungen: [Quittung]?; public var zeilen: [Vermerk]? }

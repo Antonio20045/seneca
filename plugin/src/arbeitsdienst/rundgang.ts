@@ -109,18 +109,18 @@ export function rundgangVorbereiten(db: Register, a: Zeile, jetzt: number): void
 }
 
 export function nachfassen(db: Register, l: Zeile, agent: string, id: string, satz: string): string {
-  if (hole(db, "auftrag", String(l.auftrag_id)).arbeitsart !== "rundgang") throw new Error("Nachfassen geht nur im Rundgang.");
-  const a = hole(db, "auftrag", id);
+  const eigen = hole(db, "auftrag", String(l.auftrag_id)), a = hole(db, "auftrag", id), rundgang = eigen.arbeitsart === "rundgang";
+  if (!rundgang && !seneca(agent) && a.eltern_id !== eigen.id) throw new Error("Nachfassen geht im Rundgang oder bei deiner eigenen Übergabe (Unterauftrag deines Auftrags).");
   if (!seneca(agent) && a.verantwortlich !== agent && a.auftraggeber !== agent) throw new Error("Nachfassen nur bei eigenen Aufträgen; Seneca fasst bei allen nach.");
   if (ereignisse(db, { art: "befund", auftrag_id: id, lauf_id: String(l.id) }).length) return "Schon nachgefasst in diesem Rundgang.";
   const lauf = aktiveLaeufe(db).find((x) => x.auftrag_id === id);
   if (!lauf && !["wartet", "bereit"].includes(String(a.zustand))) throw new Error(`Der Auftrag ist ${a.zustand}; ein Folgezug hilft hier nicht. Frag Antonio oder schlag etwas vor.`);
-  befund(db, { art: "nachgefasst", auftrag_id: id, lauf_id: String(l.id), satz: `Rundgang von ${agent}: ${satz}` });
+  befund(db, { art: "nachgefasst", auftrag_id: id, lauf_id: String(l.id), satz: `${rundgang ? "Rundgang" : "Nachgefasst"} von ${agent}: ${satz}` });
   if (lauf) {
     wertSetzen(db, `anstupsen:${lauf.id}`, "offen", agent);
     return "Folgezug geht in den laufenden Lauf.";
   }
-  if (a.zustand === "wartet") uebergang(db, "auftrag", id, "bereit", "rundgang", { naechster_anlass: uhr.jetzt() });
-  else auftragSetzen(db, id, { naechster_anlass: uhr.jetzt(), fehlversuche: 0 }, "Rundgang fasst nach.");
+  if (a.zustand === "wartet") uebergang(db, "auftrag", id, "bereit", rundgang ? "rundgang" : "nachfassen", { naechster_anlass: uhr.jetzt() });
+  else auftragSetzen(db, id, { naechster_anlass: uhr.jetzt(), fehlversuche: 0 }, rundgang ? "Rundgang fasst nach." : `${agent} fasst nach.`);
   return "Der Auftrag ist wieder dran; dein Satz steht in seinem Kontext.";
 }

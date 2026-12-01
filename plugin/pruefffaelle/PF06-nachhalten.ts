@@ -116,9 +116,9 @@ test("PF06 Ende oder Halt einer Kette weckt Produkt, freie Plätze und vergessen
   assert.match(satz(String(a.id)), /baut 1 von 5 · wartet 1 · Mac aus.*4 frei[\s\S]*#2, Bau ohne PR-Nummer[\s\S]*#3, wartet auf einen Platz, steht aber nicht in der Warteschlange/);
   assert.doesNotMatch(satz(String(a.id)), /#4/);
   const n = ereignisse(db, { art: "befund", auftrag_id: String(a.id) }).length;
-  spaeter(60000);
+  spaeter(60000); utimesSync(join(ordner, "paket-2", "phase"), new Date(uhr.jetzt()), new Date(uhr.jetzt()));
   bahnenJob(db, ordner, undefined, () => "");
-  assert.equal(ereignisse(db, { art: "befund", auftrag_id: String(a.id) }).length, n, "nichts Neues, kein zweites Wecken");
+  assert.equal(ereignisse(db, { art: "befund", auftrag_id: String(a.id) }).length, n, "nichts Neues (auch nicht bei neuer Zeit der Phase-Datei), kein zweites Wecken");
   uebergang(db, "auftrag", String(a.id), "wartet", "test", { wartet_auf: "extern:kette", folge: "Läuft", naechster_anlass: t + 86400000 });
   writeFileSync(join(ordner, "paket-1", "phase"), JSON.stringify({ phase: "fertig", seit: 2, pid: 999999 }));
   bahnenJob(db, ordner, undefined, () => "");
