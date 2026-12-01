@@ -90,7 +90,7 @@ function team(db: Register, jetzt: number) {
     const zuletzt = l ? undefined : beendeteLaeufe(db, name, tagBeginn)[0];
     const teil = l && ereignisse(db, { art: "befund", auftrag_id: String(l.auftrag_id) }).find((e) => JSON.parse(String(e.daten)).art === "teilergebnis");
     const pruef = l && kinder(db, String(l.auftrag_id)).filter((k) => k.arbeitsart === "pruefen" && k.zustand === "erledigt").sort((x, y) => Number(y.geaendert) - Number(x.geaendert))[0];
-    const urteil = JSON.parse(String(pruef?.ergebnis ?? "{}"));
+    const urteil = ((e) => { try { return JSON.parse(e); } catch { return { satz: e }; } })(String(pruef?.ergebnis ?? "{}"));
     return { name, zustand: l ? (l.zustand === "haengt" ? "hängt" : "arbeitet") : antwort ? "arbeitet" : ruht ? "ruht" : "frei", satz: l?.letzter_schritt ?? (antwort ? "arbeitet an deiner Anfrage" : null), seit: l?.gestartet ?? antwort ?? null, ort: l?.ort ?? null,
       projekt: l ? projektVon(db, l.auftrag_id) : null, rest_min: l ? restMin(db, l, jetzt) : null,
       zuletzt: zuletzt ? { satz: getan(db, zuletzt), um: zuletzt.beendet_um, art: zuletzt.arbeitsart } : null, auftrag_id: l?.auftrag_id ?? null, titel: l ? hole(db, "auftrag", String(l.auftrag_id))?.titel ?? null : null,
