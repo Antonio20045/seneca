@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
+import { faelligeAuftraegeJob } from "../src/arbeitsdienst/jobs.ts";
 import { frei, ueberVerteiler, verteilerZuruecksetzen } from "../src/modelle/verteiler.ts";
-import { modellBericht, uhr } from "../src/register/lesen.ts";
-import { frischesRegister, regelnMit, um } from "./aufbau.ts";
+import { ereignisse, hole, laeufe, modellBericht, uhr } from "../src/register/lesen.ts";
+import { auftragVonAntonio, frischesRegister, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
 
 type Verhalten = (n: number) => { status: number; kopf?: Record<string, string>; inhalt?: string };
 
@@ -89,4 +90,30 @@ test("PF16 Fehlerrate über der Schwelle schaltet die freie Kette selbst ab", as
   await modell("s", "t", "nachlese");
   assert.equal(a.aufrufe(), vorher, "über 15 % Ausfall: nur noch Claude");
   a.ende(); b.ende(); ab();
+});
+
+test("PF16 Wahl pro Auftrag: freies Modell nur mit bewiesenen Werkzeugen und nie für Hermes-Livedaten, ein freier Lauf startet ohne Abo, scheitert er, geht ein Versuch auf Haiku", async () => {
+  const p = ladePlugin();
+  um("10:00");
+  nurWach(p.db, "trainer", "produkt");
+  const eigener = (agent: string, modell: string, mehr = "") => p.werkzeug("seneca_auftrag", `agent:${agent}:sitzung-m`, agent, { art: "eigener", wortlaut: `Fasse den Bericht zusammen ${mehr}`, ziel: "Zusammenfassung", abnahme: "liegt vor", modell }) as Promise<Record<string, string>>;
+  assert.match(String((await eigener("trainer", "gemini")).fehler), /nicht nachgewiesen/);
+  assert.match(String((await eigener("trainer", "gpt")).fehler), /modell: opus, sonnet/);
+  const zurueck = regelnMit({ frei_werkzeuge: "gemini,groq" });
+  assert.match(String((await eigener("produkt", "groq")).fehler), /Hermes/);
+  assert.match(String((await eigener("trainer", "gemini", "Kundenliste von Hermes")).fehler), /Hermes/);
+  const r = await eigener("trainer", "gemini");
+  assert.ok(r.auftrag_id, JSON.stringify(r));
+  assert.equal(hole(p.db, "auftrag", r.auftrag_id).stufe_fest, "gemini");
+  spaeter(60000);
+  await faelligeAuftraegeJob(p.db, p.starte);
+  const start = p.starts.find((s) => s.sessionKey.includes(":trainer:"));
+  assert.equal(start?.model, "google/gemini-3-flash-preview", "ohne @Abo");
+  const lauf = laeufe(p.db, r.auftrag_id)[0];
+  assert.equal(lauf.stufe, "gemini");
+  p.ende(String(lauf.sitzung), 40);
+  const a = hole(p.db, "auftrag", r.auftrag_id);
+  assert.equal(a.stufe_fest, "haiku", "gescheitert: nächster Versuch auf Haiku");
+  assert.ok(ereignisse(p.db, { art: "befund" }).some((e) => /nächster Versuch auf haiku/.test(String(e.satz))));
+  zurueck();
 });

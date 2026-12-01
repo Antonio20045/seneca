@@ -105,7 +105,7 @@ export type NeuerAuftrag = {
   art: "auftrag" | "unterauftrag" | "vorschlag" | "idee" | "dauerauftrag" | "system" | "eigener";
   wortlaut: string; wortlaut_quelle: string; titel: string; ziel: string; abnahme: string; abnahme_durch: string;
   pruefer_noetig: boolean; verantwortlich: string; auftraggeber: string; quelle: string; bereich: string; arbeitsart: string;
-  eltern_id?: string; projekt?: string; schaetzung_min?: number; frist?: number; naechster_anlass?: number;
+  eltern_id?: string; projekt?: string; stufe_fest?: string; schaetzung_min?: number; frist?: number; naechster_anlass?: number;
   nachricht?: { kennung: string; text: string };
 };
 
@@ -129,7 +129,7 @@ export function auftragAnlegen(db: Register, a: NeuerAuftrag, zusatz: object = {
     const t = uhr.jetzt();
     const { art, nachricht, pruefer_noetig, ...rest } = a;
     einfuegen(db, "auftrag", {
-      ...rest, eltern_id: a.eltern_id ?? null, projekt: a.projekt ?? null, schaetzung_min: a.schaetzung_min ?? null, frist: inMs(a.frist),
+      ...rest, eltern_id: a.eltern_id ?? null, projekt: a.projekt ?? null, stufe_fest: a.stufe_fest ?? null, schaetzung_min: a.schaetzung_min ?? null, frist: inMs(a.frist),
       id, zustand, pruefer_noetig: pruefer_noetig ? 1 : 0, kostenrahmen_cent: 0, anlass: "neu", erstellt: t, geaendert: t,
       naechster_anlass: a.naechster_anlass ?? (zustand === "bereit" ? t + regelMs("rueckgaengig_s") : null),
     });

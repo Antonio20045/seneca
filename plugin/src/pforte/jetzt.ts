@@ -1,4 +1,4 @@
-import { aktiveLaeufe, auftraege, beendeteLaeufe, ereignisse, fragen, fragesteller, fragtAntonio, hole, laeufe, revision, ruht, spaeterBis, uebergaben, uhr, wartetAufAntonio, wert, werte, type Uebergabe, type Zeile } from "../register/lesen.ts";
+import { modellSicht, aktiveLaeufe, auftraege, beendeteLaeufe, ereignisse, fragen, fragesteller, fragtAntonio, hole, laeufe, revision, ruht, spaeterBis, uebergaben, uhr, wartetAufAntonio, wert, werte, type Uebergabe, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { auftragAnlegen, befund, uebergang, wertSetzen } from "../register/schreiben.ts";
 import { klartext, letzteUhrzeit, regelListe, regelMs, regelText, regelZahl } from "../regeln.ts";
@@ -78,7 +78,7 @@ export function teamJetzt(db: Register, jetzt: number) {
   });
   const n = (f: (m: (typeof alle)[number]) => boolean) => alle.filter(f).length;
   const abw = wert(db, "team:abweichung")?.wert;
-  return { jetzt, revision: revision(db), mitarbeiter: alle, abweichung: abw || null,
+  return { jetzt, revision: revision(db), mitarbeiter: alle, modelle: modellSicht(db, jetzt), abweichung: abw || null,
     zahlen: { mitarbeiter: { arbeiten: n((m) => !!m.jetzt), halten: n((m) => m.haelt.length > 0), fragen: n((m) => m.dich.length > 0), frei: n((m) => m.punkt === "frei"), ruhen: n((m) => m.punkt === "ruht") },
       fragen: offen.length, halten: alle.reduce((s, m) => s + m.haelt.length, 0), fertig: fertig.length, pakete: { bauen: paket.bauen, pruefung: paket.pruefung, warten: paket.warten, halten: paket.halten, fertig_heute: paket.fertig_heute, plaetze: paket.plaetze } } };
 }

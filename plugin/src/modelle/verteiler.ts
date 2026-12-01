@@ -10,7 +10,7 @@ export type Anfrage = { zweck: string; system: string; text: string; wer?: strin
 export type Haiku = (system: string, text: string) => Promise<string>;
 export type Ergebnis = { text: string; alias: string; modell: string };
 type Grenzen = { rpm: number; rpd: number; tpm: number };
-type Stelle = { anbieter: string; modell: string; grenzen: Grenzen };
+type Stelle = { anbieter: string; modell: string; grenzen: Grenzen; alias?: string };
 type Zustand = { starts: { zeit: number; tokens: number }[]; laufend: number; bis: number; wartend: number[]; tpm?: number; rpd?: number; rpm?: number };
 
 const g = (l: string[]): Grenzen => ({ rpm: Number(l[0]), rpd: Number(l[1]), tpm: Number(l[2]) });
@@ -18,14 +18,18 @@ const STELLEN: Record<string, () => Stelle> = {
   "gemini-flash": () => ({ anbieter: "gemini", modell: regelText("frei_modell_gemini_flash"), grenzen: g(regelListe("frei_grenze_gemini_flash")) }),
   "gemini-lite": () => ({ anbieter: "gemini", modell: regelText("frei_modell_gemini_lite"), grenzen: g(regelListe("frei_grenze_gemini_lite")) }),
   "groq-oss": () => ({ anbieter: "groq", modell: regelText("frei_modell_groq_oss"), grenzen: g(regelListe("frei_grenze_groq_oss")) }),
+  "gemini-3": () => ({ anbieter: "gemini", modell: regelText("frei_modell_gemini_3"), grenzen: g(regelListe("frei_grenze_gemini_3")) }),
+  "groq-oss20": () => ({ anbieter: "groq", modell: regelText("frei_modell_groq_oss20"), grenzen: g(regelListe("frei_grenze_groq_oss20")) }),
+  "groq-qwen": () => ({ anbieter: "groq", modell: regelText("frei_modell_groq_qwen"), grenzen: g(regelListe("frei_grenze_groq_qwen")) }),
   "mistral-small": () => ({ anbieter: "mistral", modell: regelText("frei_modell_mistral_small"), grenzen: g(regelListe("frei_grenze_mistral_small")) }),
   "mistral-medium": () => ({ anbieter: "mistral", modell: regelText("frei_modell_mistral_medium"), grenzen: g(regelListe("frei_grenze_mistral_medium")) }),
 };
-const ANBIETER: Record<string, { schluessel: string; zone: string; url: () => string; zusatz: Record<string, unknown>; kopf: Record<string, string> }> = {
-  gemini: { schluessel: "GEMINI_API_KEY", zone: "America/Los_Angeles", url: () => regelText("frei_url_gemini"), zusatz: { reasoning_effort: "none" }, kopf: {} },
-  groq: { schluessel: "GROQ_API_KEY", zone: "UTC", url: () => regelText("frei_url_groq"), zusatz: { reasoning_effort: "low" }, kopf: { rpd: "x-ratelimit-limit-requests", tpm: "x-ratelimit-limit-tokens" } },
-  mistral: { schluessel: "MISTRAL_API_KEY", zone: "UTC", url: () => regelText("frei_url_mistral"), zusatz: {}, kopf: { rpm: "x-ratelimit-limit-req-minute", tpm: "x-ratelimit-limit-tokens-minute" } },
+const ANBIETER: Record<string, { schluessel: string; zone: string; url: () => string; kopf: Record<string, string> }> = {
+  gemini: { schluessel: "GEMINI_API_KEY", zone: "America/Los_Angeles", url: () => regelText("frei_url_gemini"), kopf: {} },
+  groq: { schluessel: "GROQ_API_KEY", zone: "UTC", url: () => regelText("frei_url_groq"), kopf: { rpd: "x-ratelimit-limit-requests", tpm: "x-ratelimit-limit-tokens" } },
+  mistral: { schluessel: "MISTRAL_API_KEY", zone: "UTC", url: () => regelText("frei_url_mistral"), kopf: { rpm: "x-ratelimit-limit-req-minute", tpm: "x-ratelimit-limit-tokens-minute" } },
 };
+const DENKEN: Record<string, Record<string, string>> = { "gemini-flash": { reasoning_effort: "none" }, "gemini-3": { reasoning_effort: "minimal" }, "groq-oss": { reasoning_effort: "low" }, "groq-oss20": { reasoning_effort: "low" }, "groq-qwen": { reasoning_effort: "none" } };
 const KETTE: Record<string, () => string[]> = {
   nachlese: () => regelListe("frei_kette_nachlese"), sperre: () => regelListe("frei_kette_sperre"), sache: () => regelListe("frei_kette_sache"),
   orchestrator: () => regelListe("frei_kette_orchestrator"), lauf: () => regelListe("frei_kette_lauf"),
@@ -88,7 +92,7 @@ async function sende(s: Stelle, a: Anfrage, kurz: boolean): Promise<Antwort> {
   const r = await fetch(an.url(), {
     method: "POST", signal: AbortSignal.timeout(regelMs("frei_zeit_s")),
     headers: { "content-type": "application/json", authorization: `Bearer ${process.env[an.schluessel]}` },
-    body: JSON.stringify({ model: s.modell, temperature: regelZahl("frei_temperatur"), max_tokens: aus, ...an.zusatz, ...(a.zweck === "nachlese" ? { response_format: { type: "json_object" } } : {}),
+    body: JSON.stringify({ model: s.modell, temperature: regelZahl("frei_temperatur"), max_tokens: aus, ...(DENKEN[s.alias ?? ""] ?? {}), ...(a.zweck === "nachlese" ? { response_format: { type: "json_object" } } : {}),
       messages: [{ role: "system", content: a.system }, { role: "user", content: a.text }] }),
   });
   const roh = await r.text(), j = r.ok ? JSON.parse(roh) : {};
@@ -98,8 +102,10 @@ async function sende(s: Stelle, a: Anfrage, kurz: boolean): Promise<Antwort> {
 function lerne(alias: string, s: Stelle, r: Antwort, tokens: number): void {
   const z = zu(alias), k = ANBIETER[s.anbieter].kopf, num = (n?: string) => (n && r.kopf.get(n) !== null ? Number(r.kopf.get(n)) : undefined);
   z.rpm = num(k.rpm) ?? z.rpm; z.rpd = num(k.rpd) ?? z.rpd; z.tpm = num(k.tpm) ?? z.tpm;
+  const quota = r.status === 429 ? r.text.match(/"quotaId":\s*"([^"]*)"[\s\S]*?"quotaValue":\s*"(\d+)"/) : null;
+  if (quota?.[1].includes("PerMinute")) z.rpm = Number(quota[2]);
   const reqRest = Number(r.kopf.get("x-ratelimit-remaining-requests") ?? r.kopf.get("x-ratelimit-remaining-req-minute") ?? Infinity), tokRest = Number(r.kopf.get("x-ratelimit-remaining-tokens") ?? Infinity);
-  const sperre = r.status === 429 ? (dauer(r.kopf.get("retry-after")) ?? Number(r.text.match(/"retryDelay":\s*"(\d+(?:\.\d+)?)s"/)?.[1]) * EINHEIT_MS.s) || regelMs("frei_sperre_429_s")
+  const sperre = quota?.[1].includes("PerDay") ? regelMs("frei_sperre_tag_h") : r.status === 429 ? (dauer(r.kopf.get("retry-after")) ?? Number(r.text.match(/"retryDelay":\s*"(\d+(?:\.\d+)?)s"/)?.[1]) * EINHEIT_MS.s) || regelMs("frei_sperre_429_s")
     : reqRest < 1 ? dauer(r.kopf.get("x-ratelimit-reset-requests")) : tokRest < tokens ? dauer(r.kopf.get("x-ratelimit-reset-tokens")) : r.status >= 500 ? regelMs("frei_sperre_5xx_s") : [401, 402, 403, 404].includes(r.status) ? regelMs("frei_sperre_auth_min") : undefined;
   if (sperre) z.bis = Math.max(z.bis, Date.now() + sperre);
 }
@@ -115,7 +121,7 @@ export async function frei(db: Register, a: Anfrage): Promise<Ergebnis> {
   const z = grundzweck(a.zweck), kurz = z === "sperre" || z === "sache", t0 = Date.now(), tokens = schaetze(a.system + a.text) + regelZahl("frei_aus_schaetzung"), bis = t0 + regelMs("frei_warte_max_s");
   let von: string | undefined;
   for (const alias of a.kette ?? KETTE[z]?.() ?? []) {
-    const s = STELLEN[alias]?.();
+    const s = STELLEN[alias]?.(); if (s) s.alias = alias;
     if (!s || !process.env[ANBIETER[s.anbieter].schluessel] || zu(alias).bis > bis || !(await platz(db, alias, s, tokens, PRIO[z] ?? 2, bis))) continue;
     const start = Date.now(), zeile = { zweck: a.zweck, anbieter: s.anbieter, modell: s.modell, alias, wer: a.wer, lauf_id: a.lauf_id, wartezeit_ms: start - t0, rueckfall_von: von };
     let r: Antwort | undefined, fehler = "";
