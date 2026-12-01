@@ -16,5 +16,6 @@
       },
     },
   },
-  agents: { defaults: { models: { "gemini-frei/gemini-flash-lite-latest": { agentRuntime: { id: "openclaw" } } } } },
+  // Ohne diese Zeile lehnt der Gateway jeden Lauf auf gemini-frei nach 3 s ab („Model override … not allowed … agents.defaults.modelPolicy.allow“) und der Lauf hing bis zum Abbruch. Die Liste ersetzt die bisherige, darum vollständig.
+  agents: { defaults: { modelPolicy: { allow: ["anthropic/*", "ollama/qwen3.5:4b", "ollama/gemma3:12b", "gemini-frei/*"] }, models: { "gemini-frei/gemini-flash-lite-latest": { agentRuntime: { id: "openclaw" } } } } },
 }

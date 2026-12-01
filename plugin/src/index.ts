@@ -11,7 +11,7 @@ import { abgleichJob } from "./pforte/jetzt.ts";
 import { faelligeAuftraegeJob, faelligeWirkungenJob, gespraecheJob, kalenderWacheJob, laeufePruefenJob, nachNeustart, pflegenJob, type Befehl } from "./arbeitsdienst/jobs.ts";
 import { freiAnteilJob } from "./arbeitsdienst/jobs.ts";
 import { aboGesetzt, kontenJob } from "./arbeitsdienst/abo.ts";
-import { agentEnde, fragenZurueckziehen, laufGestoppt, werkzeugBeginn, werkzeugProtokoll, kontext, merkeNachricht, nachrichtVon, werkzeugAntwort, werkzeugAuftrag, werkzeugFortschreiben, werkzeugFrage, werkzeugVerstanden, type AuftragEingabe, type Fortschreibung } from "./arbeitsdienst/lauf.ts";
+import { agentEnde, fragenZurueckziehen, laufGestoppt, unteragentFehler, werkzeugBeginn, werkzeugProtokoll, kontext, merkeNachricht, nachrichtVon, werkzeugAntwort, werkzeugAuftrag, werkzeugFortschreiben, werkzeugFrage, werkzeugVerstanden, type AuftragEingabe, type Fortschreibung } from "./arbeitsdienst/lauf.ts";
 import { takt } from "./arbeitsdienst/takt.ts";
 import { lesenWerkzeug, ruhe, stand, uhrStand } from "./pforte/stand.ts";
 import { planenJob } from "./pforte/planen.ts";
@@ -195,6 +195,7 @@ export default {
       nachlese(db, ctx.sessionKey ?? "", nachrichtVon(ctx.sessionKey ?? ""), event.messages);
     });
     api.on("run_stopped", (event) => event.sessions.forEach((s) => { laufGestoppt(db, s.sessionKey); antwortet(db, s.sessionKey, false); }));
+    api.on("subagent_ended", (event) => { if (event.outcome === "error" || event.outcome === "timeout") unteragentFehler(db, event.targetSessionKey, String(event.error ?? event.outcome)); });
     api.on("subagent_spawned", (event, ctx) => unteragentMerken(db, event.childSessionKey, { an: event.agentId, modus: event.mode, lauf: event.runId, modell: event.resolvedModel ?? null }, ctx.requesterSessionKey ?? ""));
 
     api.on("before_tool_call", (event, ctx) => pruefeAufruf(db, { werkzeug: event.toolName, params: event.params, sitzung: ctx.sessionKey ?? "", agent: ctx.agentId ?? "", aufrufId: event.toolCallId, ruhe: () => ruhe(db, uhr.jetzt()) }, nachrichtVon(ctx.sessionKey ?? "")));

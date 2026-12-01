@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { faelligeAuftraegeJob } from "../src/arbeitsdienst/jobs.ts";
+import { faelligeAuftraegeJob, laeufePruefenJob } from "../src/arbeitsdienst/jobs.ts";
 import { frei, ueberVerteiler, verteilerZuruecksetzen } from "../src/modelle/verteiler.ts";
 import { ereignisse, hole, laeufe, modellBericht, uhr } from "../src/register/lesen.ts";
 import { frischesRegister, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
@@ -116,4 +116,33 @@ test("PF16 Wahl pro Auftrag: freies Modell nur mit bewiesenen Werkzeugen und nie
   assert.equal(a.stufe_fest, "haiku", "gescheitert: nächster Versuch auf Haiku");
   assert.ok(ereignisse(p.db, { art: "befund" }).some((e) => /nächster Versuch auf haiku/.test(String(e.satz))));
   zurueck();
+});
+
+test("PF16 Freier Lauf ohne erste Antwort oder mit Startfehler: nach 90 s bzw. sofort abgebrochen, ein neuer Versuch auf Haiku, beides in modellaufruf", async () => {
+  for (const art of ["still", "fehler"]) {
+    const p = ladePlugin();
+    um("10:00");
+    nurWach(p.db, "trainer", "produkt");
+    const r = await p.werkzeug("seneca_auftrag", "agent:trainer:sitzung-m", "trainer", { art: "eigener", wortlaut: "Fasse den Bericht zusammen", ziel: "Zusammenfassung", abnahme: "liegt vor", modell: "gemini" }) as Record<string, string>;
+    const zurueck = regelnMit({ frei_werkzeuge: "gemini,groq" });
+    spaeter(60000);
+    await faelligeAuftraegeJob(p.db, p.starte);
+    const lauf = laeufe(p.db, r.auftrag_id)[0], befehle: string[][] = [];
+    assert.equal(lauf.stufe, "gemini");
+    if (art === "fehler") p.haken("subagent_ended", { targetSessionKey: String(lauf.sitzung), outcome: "error", error: "Model override nicht erlaubt" }, {});
+    else {
+      spaeter(60000);
+      await laeufePruefenJob(p.db, async () => true, async (argv) => (befehle.push(argv), { code: 0, stderr: "" }));
+      assert.equal(laeufe(p.db, r.auftrag_id)[0].zustand, "laeuft", "nach 60 s noch Geduld");
+      spaeter(40000);
+      await laeufePruefenJob(p.db, async () => true, async (argv) => (befehle.push(argv), { code: 0, stderr: "" }));
+    }
+    assert.equal(laeufe(p.db, r.auftrag_id)[0].zustand, "abgebrochen");
+    assert.equal(hole(p.db, "auftrag", r.auftrag_id).stufe_fest, "haiku");
+    assert.ok(p.db.prepare("SELECT 1 FROM modellaufruf WHERE lauf_id = ? AND status = 'keine' AND alias = 'gemini'").get(String(lauf.id)), "in modellaufruf vermerkt");
+    spaeter(60000);
+    await faelligeAuftraegeJob(p.db, p.starte);
+    assert.equal(laeufe(p.db, r.auftrag_id).at(-1)?.stufe, "haiku", `${art}: zweiter Lauf auf Haiku`);
+    zurueck();
+  }
 });

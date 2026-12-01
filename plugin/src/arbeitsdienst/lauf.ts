@@ -304,3 +304,14 @@ export function agentEnde(db: Register, sitzung: string, letzteAntwort: string, 
   uebergang(db, "auftrag", id, "wartet_auf_abnahme", "fertig", { ergebnis, naechster_anlass: regelUhrzeitNach("fenster", jetzt) });
   if (a.eltern_id && hole(db, "auftrag", String(a.eltern_id)).zustand === "wartet") uebergang(db, "auftrag", String(a.eltern_id), "bereit", "kind_fertig", { naechster_anlass: jetzt });
 }
+
+export function unteragentFehler(db: Register, sitzung: string, fehler: string): { id: string; auftrag: string } | undefined {
+  const l = laufZurSitzung(db, sitzung);
+  if (!l || !AKTIV.includes(String(l.zustand)) || l.fortgeschrieben) return undefined;
+  const a = hole(db, "auftrag", String(l.auftrag_id)), frei = FREI.includes(String(l.stufe) as never);
+  modellaufrufSchreiben(db, { zweck: `lauf:${a.arbeitsart}`, anbieter: frei ? String(l.modell).split("/")[0] : "claude", modell: String(l.modell), alias: String(l.stufe), tokens_ein: 0, tokens_aus: 0, latenz_ms: uhr.jetzt() - Number(l.gestartet), wartezeit_ms: 0, status: "keine", fehler: fehler.slice(0, regelZahl("frei_fehler_zeichen")), wer: String(l.mitarbeiter), lauf_id: String(l.id) });
+  if (frei) eskalieren(db, a, String(l.stufe), fehler);
+  laufEnde(db, String(l.id), "abgebrochen", { grund: `Start gescheitert: ${fehler.slice(0, regelZahl("frei_fehler_zeichen"))}` });
+  if (a.zustand === "laeuft") zurueckMitWartezeit(db, a, "wiederaufnahme", frei);
+  return { id: String(l.id), auftrag: String(a.id) };
+}
