@@ -22,8 +22,7 @@ final class ProbeServer: @unchecked Sendable {
         let p = NWParameters.tcp
         p.defaultProtocolStack.applicationProtocols.insert(NWProtocolWebSocket.Options(), at: 0)
         listener = try NWListener(using: p, on: .any)
-        listener.newConnectionHandler = { [weak self] c in
-            guard let self else { c.cancel(); return }
+        listener.newConnectionHandler = { [self] c in
             verbindungen.append(c)
             c.start(queue: queue)
             lesen(c)
@@ -43,8 +42,7 @@ final class ProbeServer: @unchecked Sendable {
     }
 
     func lesen(_ c: NWConnection) {
-        c.receiveMessage { [weak self] daten, _, _, fehler in
-            guard let self else { return }
+        c.receiveMessage { [self] daten, _, _, fehler in
             if let daten, let f = try? JSONSerialization.jsonObject(with: daten) as? [String: Any], let id = f["id"] as? String {
                 let p = f["params"] as? [String: Any] ?? [:]
                 switch f["method"] as? String {
@@ -67,11 +65,6 @@ final class ProbeServer: @unchecked Sendable {
         }
     }
 
-    func beenden() {
-        listener.cancel()
-        abreissen()
-    }
-
     func abreissen() { queue.sync { for c in verbindungen { c.cancel() }; verbindungen = [] } }
 }
 
@@ -86,7 +79,6 @@ struct PF11Verbindung {
     @Test("Handschlag, Stand, Handlung bis zur Bestätigung, neuer Stand per Ereignis, nach Abriss wieder verbunden")
     func ablauf() async throws {
         let server = try ProbeServer()
-        defer { server.beenden() }
         let ablage = Ablage()
         let d = SenecaDaten(.init(adresse: server.adresse, token: "geteilt", profil: .iphone, ablage: ablage), ordner: nil)
         d.starten()
@@ -104,6 +96,6 @@ struct PF11Verbindung {
         await warte { if case .getrennt = d.zustand { return true } else { return false } }
         await warte { d.zustand == .verbunden && server.anmeldungen == 2 }
         #expect(server.anmeldungen == 2)
-        d.stoppen()
+        d.stoppen(); server.listener.cancel(); server.abreissen()
     }
 }
