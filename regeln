@@ -19,6 +19,7 @@ sicherung_monate 6
 openclaw_befehl /home/ubuntu/.npm-global/bin/openclaw
 lauf_schritt_abstand_s 60
 lauf_wiederholen_start_min 1
+gateway_neustart_warten_min 2
 lauf_wiederholen_max_h 1
 start_fehler_auftrag_ab 3
 start_fehler_schluessel_zeichen 100

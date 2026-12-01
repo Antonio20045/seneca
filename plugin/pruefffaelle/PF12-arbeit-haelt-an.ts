@@ -43,32 +43,22 @@ test("PF12 ruhender Mitarbeiter wird nie geweckt und wacht nach dem Ende von sel
 });
 
 test("PF12 Hohe Kosten halten nichts an: keine Kostenfrage, der Auftrag läuft weiter", async () => {
-  const p = ladePlugin();
-  um("09:00");
-  const teuer = auftragVonAntonio(p.db, "Teure Recherche");
-  spaeter(6000);
-  await faelligeAuftraegeJob(p.db, p.starte);
+  const p = ladePlugin(); um("09:00");
+  const teuer = auftragVonAntonio(p.db, "Teure Recherche"), job = () => faelligeAuftraegeJob(p.db, p.starte);
+  spaeter(6000); await job();
   const sitzung = String(laeufe(p.db, teuer)[0].sitzung);
-  await p.werkzeug("seneca_fortschreiben", sitzung, "produkt", { letzter_stand: "halb", naechster_schritt: "weiter", ergebnis: "weiter" });
-  p.ende(sitzung, 4000000);
+  await p.werkzeug("seneca_fortschreiben", sitzung, "produkt", { letzter_stand: "halb", naechster_schritt: "weiter", ergebnis: "weiter" }); p.ende(sitzung, 4000000);
+  await job(); await job();
   assert.ok(Number(laeufe(p.db, teuer)[0].kosten_cent) > 1000);
-  await faelligeAuftraegeJob(p.db, p.starte);
-  await faelligeAuftraegeJob(p.db, p.starte);
-  assert.equal(fragen(p.db, "offen").length, 0);
-  assert.equal(hole(p.db, "auftrag", teuer).zustand, "laeuft");
-  assert.equal(laeufe(p.db, teuer).length, 2);
+  assert.deepEqual([fragen(p.db, "offen").length, hole(p.db, "auftrag", teuer).zustand, laeufe(p.db, teuer).length], [0, "laeuft", 2]);
 });
 
 test("PF12 Alte Kostenfrage wird zurückgezogen, der Auftrag läuft von selbst weiter", async () => {
-  const p = ladePlugin();
-  um("09:00");
-  const a = auftragVonAntonio(p.db, "Alter Rahmenfall");
-  const frage = frageStellen(p.db, { auftrag_id: a, von: "arbeitsdienst:kostenrahmen", art: "auswahl", text: "Weitermachen bis 1,00 €?", was_passiert_ist: "x", wenn_nichts: "y", empfehlung: "z",
+  const p = ladePlugin(); um("09:00");
+  const a = auftragVonAntonio(p.db, "Alter Rahmenfall"), frage = frageStellen(p.db, { auftrag_id: a, von: "arbeitsdienst:kostenrahmen", art: "auswahl", text: "Weitermachen bis 1,00 €?", was_passiert_ist: "x", wenn_nichts: "y", empfehlung: "z",
     optionen: [{ wert: "weiter", text: "Weiter", folge: "a" }, { wert: "anhalten", text: "Anhalten", folge: "b" }] });
-  uebergang(p.db, "auftrag", a, "wartet", "kostenrahmen", { wartet_auf: `frage:${frage}`, folge: "ruht", naechster_anlass: uhr.jetzt() + 86400000 });
-  await faelligeAuftraegeJob(p.db, p.starte);
-  assert.equal(hole(p.db, "frage", frage).zustand, "zurueckgezogen");
-  assert.equal(hole(p.db, "auftrag", a).zustand, "laeuft");
+  uebergang(p.db, "auftrag", a, "wartet", "kostenrahmen", { wartet_auf: `frage:${frage}`, folge: "ruht", naechster_anlass: uhr.jetzt() + 86400000 }); await faelligeAuftraegeJob(p.db, p.starte);
+  assert.deepEqual([hole(p.db, "frage", frage).zustand, hole(p.db, "auftrag", a).zustand], ["zurueckgezogen", "laeuft"]);
 });
 
 test("PF12 Aufwachen zum Nachfassen zieht Antonios Frage nicht zurück, Verwerfen schon", () => {
@@ -320,4 +310,14 @@ test("PF12 Ablage: Fertiges wandert in den Projektordner, Unbekanntes bleibt; Ei
   const hinweise = (p.methode("seneca.stand", { geraet: "mac" }) as { hinweise: string[] }).hinweise.filter((h) => h.includes("habe ich nach"));
   assert.deepEqual(hinweise.sort(), ["Gesellschaftsvertrag.md habe ich nach sundartha/allgemein gelegt.", "Vodafone Services-Review.md habe ich nach vodafone/projekte/services-review gelegt."]);
   zurueck();
+});
+
+test("PF12 Gateway startet gerade neu: der Start zählt nicht als Fehlversuch, kein Auftrag an Engineering, nach kurzer Wartezeit klappt er", async () => {
+  const p = ladePlugin(); um("09:00");
+  const id = auftragVonAntonio(p.db, "Etwas bauen"), aus = async () => { throw new Error("Abo-Reihenfolge nicht gesetzt: Gateway not reachable at ws://127.0.0.1:18789 (ECONNREFUSED)."); };
+  spaeter(6000);
+  for (let i = 0; i < regelZahl("start_fehler_auftrag_ab") + 1; i++) { await faelligeAuftraegeJob(p.db, aus); spaeter(regelMs("gateway_neustart_warten_min") + 1000); }
+  assert.deepEqual([hole(p.db, "auftrag", id).fehlversuche, auftraege(p.db, ["bereit"]).filter((x) => String(x.titel).startsWith("Start scheitert")).length], [0, 0]);
+  await faelligeAuftraegeJob(p.db, p.starte);
+  assert.equal(p.starts.length, 1);
 });
