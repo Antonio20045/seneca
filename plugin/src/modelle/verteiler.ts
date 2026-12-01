@@ -118,11 +118,12 @@ function freiErlaubt(db: Register, zweck: string): boolean {
 }
 
 export async function frei(db: Register, a: Anfrage): Promise<Ergebnis> {
-  const z = grundzweck(a.zweck), kurz = z === "sperre" || z === "sache", t0 = Date.now(), tokens = schaetze(a.system + a.text) + regelZahl("frei_aus_schaetzung"), bis = t0 + regelMs("frei_warte_max_s");
+  const z = grundzweck(a.zweck), kurz = z === "sperre" || z === "sache", t0 = Date.now(), tokens = schaetze(a.system + a.text) + regelZahl("frei_aus_schaetzung"), versucht = new Set<string>();
   let von: string | undefined;
-  for (const alias of a.kette ?? KETTE[z]?.() ?? []) {
+  for (const [alias, bis] of [regelMs("frei_warte_kurz_s"), regelMs("frei_warte_max_s")].flatMap((w) => (a.kette ?? KETTE[z]?.() ?? []).map((x) => [x, t0 + w] as const))) {
     const s = STELLEN[alias]?.(); if (s) s.alias = alias;
-    if (!s || !process.env[ANBIETER[s.anbieter].schluessel] || zu(alias).bis > bis || !(await platz(db, alias, s, tokens, PRIO[z] ?? 2, bis))) continue;
+    if (versucht.has(alias) || !s || !process.env[ANBIETER[s.anbieter].schluessel] || zu(alias).bis > bis || !(await platz(db, alias, s, tokens, PRIO[z] ?? 2, bis))) continue;
+    versucht.add(alias);
     const start = Date.now(), zeile = { zweck: a.zweck, anbieter: s.anbieter, modell: s.modell, alias, wer: a.wer, lauf_id: a.lauf_id, wartezeit_ms: start - t0, rueckfall_von: von };
     let r: Antwort | undefined, fehler = "";
     try {

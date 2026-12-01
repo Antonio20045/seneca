@@ -372,3 +372,4 @@ frei_anteil_min_laeufe 10
 gegenwert_lauf_ein_cent_je_mio 37
 frei_nie_arbeitsarten bauen,pruefen,steuern,bahnen,bau,code,oberflaeche_bauen,standard
 modell_wahl opus,sonnet,haiku,gemini,mistral,groq
+frei_warte_kurz_s 2
