@@ -189,7 +189,7 @@ struct SnBuendelTafel: View {
 
     private func haupt(_ a: SenecaStand.Abnahme) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(([a.art_name, a.projekt, a.an] + [a.geprueft.map { "geprüft \(L.uhr($0))" }]).compactMap { $0 }.joined(separator: " · "))
+            Text([a.art_name, a.projekt, a.an].compactMap { $0 }.joined(separator: " · "))
                 .font(Schrift.mono(11, .medium)).tracking(1.3).foregroundStyle(TafelFarbe.leise).padding(.bottom, 10)
             (Text(a.titel + (a.kursiv == nil ? "" : ". ")).foregroundColor(.white) + Text(a.kursiv ?? "").font(Schrift.serif(46, kursiv: true)).foregroundColor(TafelFarbe.akzent))
                 .font(Schrift.serif(46)).lineHeight(.exact(points: 47.8)).fixedSize(horizontal: false, vertical: true)
