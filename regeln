@@ -330,7 +330,7 @@ frei_aus_nachlese nein
 frei_aus_sperre ja
 frei_aus_sache ja
 frei_aus_orchestrator ja
-frei_aus_lauf ja
+frei_aus_lauf nein
 frei_parallel 2
 frei_takt_ms 200
 frei_streuung_ms 150
