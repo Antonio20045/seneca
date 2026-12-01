@@ -328,7 +328,7 @@ frei_kette_sperre gemini-lite,groq-oss20,groq-oss,groq-qwen,gemini-flash,gemini-
 frei_kette_sache gemini-lite,groq-oss20,groq-oss,groq-qwen,gemini-flash,gemini-3
 frei_kette_orchestrator gemini-3,gemini-flash,gemini-lite,groq-oss,groq-qwen
 frei_kette_lauf gemini-3,gemini-flash,gemini-lite,groq-oss
-frei_aus_nachlese ja
+frei_aus_nachlese nein
 frei_aus_sperre ja
 frei_aus_sache ja
 frei_aus_orchestrator ja
