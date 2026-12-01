@@ -189,21 +189,11 @@ struct SnBuendelTafel: View {
 
     private func haupt(_ a: SenecaStand.Abnahme) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(([a.art_name, a.projekt, a.an] + [a.geprueft.map { "geprüft \(L.uhr($0))" }]).compactMap { $0 }.joined(separator: " · "))
+            Text([a.art_name, a.projekt, a.an].compactMap { $0 }.joined(separator: " · "))
                 .font(Schrift.mono(11, .medium)).tracking(1.3).foregroundStyle(TafelFarbe.leise).padding(.bottom, 10)
             (Text(a.titel + (a.kursiv == nil ? "" : ". ")).foregroundColor(.white) + Text(a.kursiv ?? "").font(Schrift.serif(46, kursiv: true)).foregroundColor(TafelFarbe.akzent))
                 .font(Schrift.serif(46)).lineHeight(.exact(points: 47.8)).fixedSize(horizontal: false, vertical: true)
             karte(a).padding(.top, 26)
-            if let pr = a.pruefer {
-                HStack(alignment: .top, spacing: 14) {
-                    Text("PRÜFER").font(Schrift.mono(10, .medium)).tracking(1.2).foregroundStyle(TafelFarbe.leise).frame(width: 52, alignment: .leading).padding(.top, 3)
-                    Text(klar: pr).font(Schrift.grotesk(14)).lineHeight(.exact(points: 21)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 18).padding(.vertical, 14)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.04)))
-                .padding(.top, 16)
-            }
             knoepfe(a).padding(.top, 26)
             HStack(spacing: 0) {
                 if let n = liste.dropFirst(nr).first {

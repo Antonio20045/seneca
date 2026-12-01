@@ -73,7 +73,7 @@ const WIRKUNG: Record<string, (db: Register, id: string, nach: string) => void> 
   uebergabe_wecken: (db, id, nach) => {
     const k = hole(db, "auftrag", id), e = k.eltern_id ? hole(db, "auftrag", String(k.eltern_id)) : undefined;
     if (!e || e.zustand !== "wartet" || e.verantwortlich === k.verantwortlich) return;
-    if (nach === "laeuft" && (k.arbeitsart === "pruefen" || laeufe(db, id).length)) return;
+    if (nach === "laeuft" && laeufe(db, id).length) return;
     ereignis(db, { art: "befund", auftrag_id: String(e.id), satz: `${k.verantwortlich} hat deine Übergabe „${k.titel}“ ${{ laeuft: "aufgenommen", geparkt: "angehalten", verworfen: "verworfen" }[nach] ?? nach}.`, daten: { art: "uebergabe", kind: id, nach } });
     uebergang(db, "auftrag", String(e.id), "bereit", "uebergabe", { naechster_anlass: uhr.jetzt() });
   },
@@ -104,8 +104,8 @@ export function uebergang(db: Register, art: Maschine, id: string, nach: string,
 export type NeuerAuftrag = {
   art: "auftrag" | "unterauftrag" | "vorschlag" | "idee" | "dauerauftrag" | "system" | "eigener";
   wortlaut: string; wortlaut_quelle: string; titel: string; ziel: string; abnahme: string; abnahme_durch: string;
-  pruefer_noetig: boolean; verantwortlich: string; auftraggeber: string; quelle: string; bereich: string; arbeitsart: string;
-  eltern_id?: string; projekt?: string; schaetzung_min?: number; frist?: number; naechster_anlass?: number;
+  verantwortlich: string; auftraggeber: string; quelle: string; bereich: string; arbeitsart: string;
+  eltern_id?: string; projekt?: string; stufe_fest?: string; schaetzung_min?: number; frist?: number; naechster_anlass?: number;
   nachricht?: { kennung: string; text: string };
 };
 
@@ -127,10 +127,10 @@ export function auftragAnlegen(db: Register, a: NeuerAuftrag, zusatz: object = {
     regel("auftrag", NEU, zustand);
     const id = neueId();
     const t = uhr.jetzt();
-    const { art, nachricht, pruefer_noetig, ...rest } = a;
+    const { art, nachricht, ...rest } = a;
     einfuegen(db, "auftrag", {
-      ...rest, eltern_id: a.eltern_id ?? null, projekt: a.projekt ?? null, schaetzung_min: a.schaetzung_min ?? null, frist: inMs(a.frist),
-      id, zustand, pruefer_noetig: pruefer_noetig ? 1 : 0, kostenrahmen_cent: 0, anlass: "neu", erstellt: t, geaendert: t,
+      ...rest, eltern_id: a.eltern_id ?? null, projekt: a.projekt ?? null, stufe_fest: a.stufe_fest ?? null, schaetzung_min: a.schaetzung_min ?? null, frist: inMs(a.frist),
+      id, zustand, pruefer_noetig: 0, kostenrahmen_cent: 0, anlass: "neu", erstellt: t, geaendert: t,
       naechster_anlass: a.naechster_anlass ?? (zustand === "bereit" ? t + regelMs("rueckgaengig_s") : null),
     });
     ereignis(db, { art: "auftrag.angelegt", wer: a.auftraggeber, auftrag_id: id, schluessel: nachricht?.kennung, satz: a.titel,
@@ -186,11 +186,11 @@ export function kurzFrage(f: NeueFrage): NeueFrage {
   return f;
 }
 
-export type Eintrag = { wer: string; geraet: string; kennung: string; wortlaut: string; art?: "entscheidung" | "vorliebe" | "korrektur" | "regel"; bezug?: string[]; ersetzt?: number; kern?: string; auftrag_id?: string; frage_id?: string };
+export type Eintrag = { wer: string; geraet: string; kennung: string; wortlaut: string; art?: "entscheidung" | "vorliebe" | "korrektur" | "regel"; bezug?: string[]; ersetzt?: number; kern?: string; weg?: object; auftrag_id?: string; frage_id?: string };
 
 export function entscheidungFesthalten(db: Register, e: Eintrag): number {
   return schritt(db, () => {
-    const bezug = e.bezug ?? [], nr = ereignis(db, { art: "entscheidung", wer: e.wer, geraet: e.geraet, schluessel: e.kennung, auftrag_id: e.auftrag_id, frage_id: e.frage_id, satz: e.wortlaut, daten: { text: e.wortlaut, art: e.art ?? "entscheidung", bezug, ersetzt: e.ersetzt, kern: e.kern } });
+    const bezug = e.bezug ?? [], nr = ereignis(db, { art: "entscheidung", wer: e.wer, geraet: e.geraet, schluessel: e.kennung, auftrag_id: e.auftrag_id, frage_id: e.frage_id, satz: e.wortlaut, daten: { text: e.wortlaut, art: e.art ?? "entscheidung", bezug, ersetzt: e.ersetzt, kern: e.kern, weg: e.weg } });
     const grund = `Erledigt, weil Antonio um ${new Date(uhr.jetzt()).toTimeString().slice(0, 5)} entschieden hat: „${e.wortlaut.slice(0, regelZahl("titel_zeichen"))}“ (Eintrag ${nr}).`;
     for (const b of bezug) {
       const id = b.slice(b.indexOf(":") + 1), offen = b.startsWith("frage:") ? db.prepare("SELECT id FROM frage WHERE id = ? AND zustand = 'offen'").get(id) : b.startsWith("auftrag:") ? offeneFrage(db, id) : undefined;
@@ -441,11 +441,18 @@ export function korrekturZuruecknehmen(db: Register, nr: number): string {
     if (umkehr) {
       auftragAnlegen(db, {
         art: "system", wortlaut: umkehr, wortlaut_quelle: `korrektur:${nr}`, titel: umkehr.slice(0, regelZahl("titel_zeichen")),
-        ziel: "Der alte Stand gilt wieder", abnahme: k.ort === "skill" ? "skill_workshop meldet die Änderung" : "Prüffall zeigt den alten Stand", abnahme_durch: "beleg", pruefer_noetig: k.ort !== "skill",
+        ziel: "Der alte Stand gilt wieder", abnahme: k.ort === "skill" ? "skill_workshop meldet die Änderung" : "Prüffall zeigt den alten Stand", abnahme_durch: "beleg",
         verantwortlich: k.ort === "skill" ? String(e.wer ?? "seneca") : String(sperre?.verantwortlich), auftraggeber: "antonio", quelle: "du", bereich: "Privat", arbeitsart: k.ort === "skill" ? "skill" : "bauen",
       });
     }
     ereignis(db, { art: "korrektur.zurueckgenommen", schluessel: String(e.schluessel), daten: { korrektur_nr: nr } });
     return "angenommen";
   });
+}
+
+type Modellaufruf = { zweck: string; anbieter: string; modell: string; alias: string; tokens_ein: number; tokens_aus: number; latenz_ms: number; wartezeit_ms: number; status: string; fehler?: string; rueckfall_von?: string; gegenwert_cent?: number; wer?: string; lauf_id?: string };
+
+export function modellaufrufSchreiben(db: Register, m: Modellaufruf): void {
+  db.prepare("INSERT INTO modellaufruf (zeit, zweck, anbieter, modell, alias, tokens_ein, tokens_aus, latenz_ms, wartezeit_ms, status, fehler, rueckfall_von, gegenwert_cent, wer, lauf_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(uhr.jetzt(), m.zweck, m.anbieter, m.modell, m.alias, m.tokens_ein, m.tokens_aus, m.latenz_ms, m.wartezeit_ms, m.status, m.fehler?.slice(0, regelZahl("frei_fehler_zeichen")) ?? null, m.rueckfall_von ?? null, m.gegenwert_cent ?? 0, m.wer ?? null, m.lauf_id ?? null);
 }

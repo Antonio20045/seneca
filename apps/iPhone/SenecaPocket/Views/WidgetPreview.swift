@@ -59,7 +59,7 @@ struct TeilenDemo: View {
             guard let o = TeilenEingang.ordner, let d = FileManager.default.contents(atPath: pfad) else { return }
             try? FileManager.default.createDirectory(at: o, withIntermediateDirectories: true)
             try? d.write(to: o.appendingPathComponent("demo.png"))
-            TeilenEingang.teamMerken([["Engineer", "arbeitet"], ["Produkt", "fragt"], ["Prüfer", "arbeitet"]])
+            TeilenEingang.teamMerken([["Engineer", "arbeitet"], ["Produkt", "fragt"], ["Trainer", "arbeitet"]])
             modell.frage = "Warum geht das nicht?"
             modell.eintrag = TeilenEintrag(id: "demo", zeit: Date(), dateien: ["demo.png"], bilder: 1)
         }

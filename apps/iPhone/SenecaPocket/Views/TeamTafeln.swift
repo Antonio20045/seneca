@@ -361,7 +361,7 @@ struct AuftragBlatt: View {
             .padding(.top, 22)
             Text("\(auftrag.wer) hat den Auftrag.").font(Sundartha.serif(32)).foregroundStyle(.white).padding(.top, 10).padding(.bottom, 16)
             zeile("Was", auftrag.ziel ?? auftrag.titel)
-            zeile("Wer", auftrag.pruefer == true ? "\(auftrag.wer), danach schaut Prüfer drüber" : auftrag.wer)
+            zeile("Wer", auftrag.wer)
             if let b = auftrag.bis { zeile("Bis etwa", "\(HeuteTafelLogik.uhr(b))" + (auftrag.dauer_min.map { " · etwa \(Int($0)) Minuten" } ?? "")) }
             if let d = auftrag.danach { zeile("Danach", d) }
             zeile("Nach außen", "Nichts. Kein Anruf, keine Mail.", farbe: TafelFarbe.gruen)

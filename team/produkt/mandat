@@ -10,7 +10,7 @@ signale:
     was: "eigene Aufträge ohne Bewegung"
 rundgang: ["09:00"]
 befugnisse:
-  unterauftrag_an: [engineer, pruefer, recherche]
+  unterauftrag_an: [engineer, recherche]
   werkzeuge: [exec, browser, mcp:zoho-mail]
   ablage_schreiben: [Sundartha]
   live_nur_mit_ja: true

@@ -114,6 +114,7 @@ struct RahmenView: View {
             Task { await store.aktualisiereSitzungen() }
         }
         .task { await SnWeg.gemeinsam.laufe(modell.store) }
+        .task(id: modell.store.isConnected) { if modell.store.isConnected, MacPfade.profil == .echt { await MeetingDienst.gemeinsam.gleicheAb() } }
         .task(id: "\(modell.store.stand?.revision ?? 0)|\(modell.store.isConnected)") { await SnSeitenModell.gemeinsam.lade(modell.store) }
     }
 
@@ -134,6 +135,7 @@ struct RahmenView: View {
         case .entscheidungen: SnEntscheidenEcht(modell: modell, store: modell.store)
         case .statistik: SnUebersichtenSeite(modell: modell)
         case .team: SnTeamSeite(modell: modell, store: modell.store)
+        case .meetings: SnMeetingsSeite(modell: modell, store: modell.store, liste: modell.meetings)
         } }
         .environment(\.mehrZu) { modell.zeigeMehr($0) }
         .environment(\.blattOeffnen) { modell.blattId = $0 }

@@ -109,7 +109,7 @@ test("PF01 Unterauftrag auf Antonios Wort im Gespräch, sonst nur aus dem Lauf d
   um("14:00");
   const eltern = auftragVonAntonio(p.db, "Hermes: Server- und Repo-Umbau zu Ende bringen");
   const unter = (sitzung: string, wer: string, mehr: object = {}) => p.werkzeug("seneca_auftrag", sitzung, wer, {
-    art: "unterauftrag", eltern_id: eltern, an: "pruefer", wortlaut: "PR 6204 fachlich abnehmen", ziel: "Abnahme liegt vor", abnahme: "Befund mit Beleg", ...mehr,
+    art: "unterauftrag", eltern_id: eltern, an: "recherche", wortlaut: "Die Hinweise zum Umbau fachlich abnehmen", ziel: "Abnahme liegt vor", abnahme: "Befund mit Beleg", ...mehr,
   }) as Promise<{ auftrag_id?: string; fehler?: string }>;
   assert.match(String((await unter("agent:produkt:main", "produkt")).fehler), /Lauf des Elternauftrags oder Antonio/);
   p.nachricht("agent:produkt:main", "m7", "Leg den Prüfauftrag für PR 6204 an");

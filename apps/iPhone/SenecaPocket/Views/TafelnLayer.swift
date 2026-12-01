@@ -40,6 +40,7 @@ struct TafelnLayer: View {
     @State private var waagrecht = false
     @State private var eintragen = false
     @State private var gemeldet: Set<String> = []
+    @StateObject private var meetings = MeetingListeModell(geraet: "iphone")
 
     private struct Anlass: Equatable { var revision: Int?; var verbunden: Bool }
 
@@ -59,10 +60,10 @@ struct TafelnLayer: View {
 
     private var jetzt: Double { model.sicht?.jetzt ?? store.stand?.jetzt ?? Date().timeIntervalSince1970 * 1000 }
     private var tafeln: [TafelDaten] { model.sicht?.tafeln ?? [] }
-    private static let teamId = "team"
-    private var seitenIds: [String] { (store.stand == nil ? [] : [Self.teamId]) + bestand.geordnet.map { SeitenBestand.vorsatz + $0.id } + tafeln.map(\.id) }
+    private static let teamId = "team", meetingsId = "meetings"
+    private var seitenIds: [String] { (store.stand == nil ? [] : [Self.teamId, Self.meetingsId]) + bestand.geordnet.map { SeitenBestand.vorsatz + $0.id } + tafeln.map(\.id) }
     private func eigene(_ id: String) -> SeiteInfo? { id.hasPrefix(SeitenBestand.vorsatz) ? bestand.seiten.first { $0.id == id.dropFirst(SeitenBestand.vorsatz.count) } : nil }
-    private func titel(_ id: String) -> String { id == Self.teamId ? "Team" : eigene(id)?.titel ?? tafeln.first { $0.id == id }?.titel ?? "" }
+    private func titel(_ id: String) -> String { id == Self.teamId ? "Team" : id == Self.meetingsId ? "Meetings" : eigene(id)?.titel ?? tafeln.first { $0.id == id }?.titel ?? "" }
     private var index: Int { seitenIds.firstIndex(of: gewaehlt ?? "") ?? 0 }
 
     var body: some View {
@@ -101,7 +102,10 @@ struct TafelnLayer: View {
                 _ = store.daten?.handeln("eintrag.neu", wert: .objekt(["art": .text(art), "werte": .objekt(werte)]))
             }
         }
-        .task(id: Anlass(revision: store.stand?.revision, verbunden: store.isConnected)) { await model.laden(store: store) }
+        .task(id: Anlass(revision: store.stand?.revision, verbunden: store.isConnected)) {
+            meetings.lesen = { [store] p in try await store.rufe("seneca.lesen", params: p) }
+            await model.laden(store: store); await meetings.lade()
+        }
         .task(id: laeufe) { if laeufe || stat.daten == nil { await stat.laden(store: store) } }
         .task {
             if !store.demo { await StatHealthSync.shared.abgleichen(grund: .statistikOffen, fragen: true) }
@@ -116,7 +120,7 @@ struct TafelnLayer: View {
     }
 
     private func melde(_ id: String) {
-        guard id != Self.teamId, !gemeldet.contains(id) else { return }
+        guard id != Self.teamId, id != Self.meetingsId, !gemeldet.contains(id) else { return }
         gemeldet.insert(id)
         if let s = eigene(id) { bestand.ansehen(s.id, store: store) } else { store.handle("anzeige.angesehen", ziel: id) }
     }
@@ -178,6 +182,7 @@ struct TafelnLayer: View {
 
     @ViewBuilder private func seite(_ id: String) -> some View {
         if id == Self.teamId, let s = store.stand { teamSeite(s) }
+        else if id == Self.meetingsId { MeetingsSicht(m: m, liste: meetings) }
         else if let e = eigene(id) {
             if abs((seitenIds.firstIndex(of: id) ?? 0) - index) <= 1 { SeitenFenster(m: m, info: e, aktiv: id == seitenIds[min(index, seitenIds.count - 1)]) } else { Color.clear }
         }

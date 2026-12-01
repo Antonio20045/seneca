@@ -176,12 +176,12 @@ struct SnGespraecheBild: View {
         }
         if agent != Hauptagent.id {
             return [Zug(id: "t1", start: .user(id: "u1", text: "Bereite den Testanruf auf Staging vor. Ich will den Ablauf einmal mit echter Nummer hören.", ts: ms(9, 14), pending: false)),
-                    Zug(id: "t2", start: .ereignis(ZugEreignis(id: "e1", art: .system, titel: "Engineer hat angefangen · Prüfer schaut mit", ts: ms(9, 15))))]
+                    Zug(id: "t2", start: .ereignis(ZugEreignis(id: "e1", art: .system, titel: "Engineer hat angefangen", ts: ms(9, 15))))]
         }
         let gelesen = ["Kalender", "Hermes", "Nachricht", "Nachricht"].map { Schritt(art: .lesen, text: "gelesen", detail: $0) }
         return [Zug(id: "z1", start: .user(id: "u1", text: "Plan mir den Vormittag.", ts: ms(8, 52), pending: false), schritte: gelesen,
                     antwort: ZugAntwort(id: "a1", text: "Bis elf hast du Fokus. Danach eine Freigabe für Hermes, dann Mittag mit Nora.\n\nFragen aus dem Team halte ich bis dahin zurück. Hermes bleibt auf Kurs für den 1. Dezember.", ts: ms(8, 53)), von: ms(8, 53) - 14_000),
-                Zug(id: "z2", start: .ereignis(ZugEreignis(id: "e1", art: .system, titel: "Prüfer hat Hermes getestet, keine Fehler", ts: ms(9, 40)))),
+                Zug(id: "z2", start: .ereignis(ZugEreignis(id: "e1", art: .system, titel: "Engineer hat Hermes getestet, keine Fehler", ts: ms(9, 40)))),
                 Zug(id: "z3", start: .user(id: "u2", text: "Verschieb den Zahnarzt auf nächste Woche und sag Nora, dass ich zehn Minuten später komme.", ts: ms(10, 4), pending: false),
                     antwort: ZugAntwort(id: "a2", text: "Erledigt. Der Zahnarzt ist jetzt am Dienstag früh, und Nora weiß, dass du zehn Minuten später kommst.", ts: ms(10, 5)))]
     }

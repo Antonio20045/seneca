@@ -22,11 +22,7 @@ class SenecaApp extends Application.AppBase {
     }
 
     function anmelden() as Void {
-        var geplant = Background.getTemporalEventRegisteredTime();
-        var abstand = Regeln.abfrageS();
-        if (!(geplant instanceof Time.Duration) || geplant.value() != abstand) {
-            Background.registerForTemporalEvent(new Time.Duration(abstand));
-        }
+        Erinnerung.wecken();
     }
 
     function getInitialView() as [Views] or [Views, InputDelegates] {

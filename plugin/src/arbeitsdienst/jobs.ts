@@ -1,20 +1,22 @@
 import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync, statfsSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { aktiveLaeufe, auftraege, ereignisse, faelligeAuftraege, faelligeWirkungen, fragen, hole, naechsteFaelligkeit, termineAm, todos, uhr, vorschlagDaten, wert, werte, type Zeile } from "../register/lesen.ts";
+import { aktiveLaeufe, auftraege, claudeLaeufeNachArt, freiStandard, modellSicht, ereignisse, faelligeAuftraege, faelligeWirkungen, fragen, hole, naechsteFaelligkeit, termineAm, todos, uhr, vorschlagDaten, wert, werte, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { sichern } from "../register/sichern.ts";
 import { anzeigeEntfernen, auftragAnlegen, auftragSetzen, befund, ereignis, frageBeantworten, frageStellen, frageWirkt, vorschlagAnlegen, laufEnde, todoSetzen, uebergang, wertSetzen, type Wirkung } from "../register/schreiben.ts";
 import { regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { mandat, mitarbeiter } from "../team.ts";
+import { aboHalt, aboStand } from "./abo.ts";
 import { eingangEinsortieren, ergebnisAblegen } from "./ablage.ts";
-import { naechsterTermin, starteLauf, imWerkzeug, zurueckMitWartezeit, type Starter } from "./lauf.ts";
+import { laufFehlgeschlagen, naechsterTermin, starteLauf, imWerkzeug, zurueckMitWartezeit, type Starter } from "./lauf.ts";
+import { FREI } from "./modell.ts";
 
-async function starteOderBefund(db: Register, a: Zeile, starte: Starter): Promise<void> {
+async function starteOderBefund(db: Register, a: Zeile, starte: Starter): Promise<string> {
   try {
-    await starteLauf(db, a, starte);
+    return await starteLauf(db, a, starte);
   } catch (fehler) {
     befund(db, { art: "fehler", auftrag_id: String(a.id), satz: `Start nicht möglich: ${(fehler as Error).message}` });
-    zurueckMitWartezeit(db, hole(db, "auftrag", String(a.id)), "start_fehler");
+    zurueckMitWartezeit(db, hole(db, "auftrag", String(a.id)), "start_fehler"); return "fehler";
   }
 }
 
@@ -30,7 +32,7 @@ export function wahrheitPruefen(db: Register, jetzt: number): void {
 }
 
 export async function faelligeAuftraegeJob(db: Register, starte: Starter, sperre = ""): Promise<number | undefined> {
-  const jetzt = uhr.jetzt(), gesperrt = !!sperre && existsSync(sperre) && Number(readFileSync(sperre, "utf8")) > jetzt;
+  const jetzt = uhr.jetzt(), gesperrt = !!sperre && existsSync(sperre) && Number(readFileSync(sperre, "utf8")) > jetzt, frei = { voll: false, halt: gesperrt ? `Startsperre bis ${new Date(Number(readFileSync(sperre, "utf8"))).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : "", wer: new Map<string, string>() };
   wahrheitPruefen(db, jetzt);
   for (const f of fragen(db, "offen").filter((f) => f.von === "arbeitsdienst:kostenrahmen")) {
     uebergang(db, "frage", String(f.id), "zurueckgezogen", "kosten_ohne_grenze", { grund: "Kosten halten keinen Auftrag mehr an." });
@@ -38,11 +40,13 @@ export async function faelligeAuftraegeJob(db: Register, starte: Starter, sperre
   }
   for (const a of faelligeAuftraege(db, jetzt)) {
     const id = String(a.id);
-    if (a.zustand === "bereit") { if (!gesperrt) await starteOderBefund(db, a, starte); }
+    const wer = String(a.verantwortlich), halt = () => (aboStand(db, jetzt) ? (frei.halt = aboHalt(db, jetzt, wer)) : frei.wer.set(wer, aboHalt(db, jetzt, wer)));
+    if (a.zustand === "bereit") { if (!frei.halt && !frei.voll && !frei.wer.has(wer)) ({ abos: halt, voll: () => (frei.voll = true) } as Record<string, () => unknown>)[await starteOderBefund(db, a, starte)]?.(); }
     else if (a.zustand === "wartet") uebergang(db, "auftrag", id, "bereit", Number(a.naechster_anlass) <= jetzt ? "nachfassen" : "kind_haengt", { naechster_anlass: jetzt });
     else auftragSetzen(db, id, { naechster_anlass: regelUhrzeitNach("fenster", jetzt) }, "Abnahme rutscht ins nächste Fenster.");
   }
-  return gesperrt ? jetzt + regelMs("takt_s") : naechsteFaelligkeit(db);
+  for (const [k, v] of [["start:halt", frei.halt], ...mitarbeiter().map((m) => [`start:halt:${m}`, frei.wer.get(m) ?? ""])]) if ((wert(db, k)?.wert ?? "") !== v) wertSetzen(db, k, v, "arbeitsdienst");
+  return frei.halt ? jetzt + regelMs("takt_s") : naechsteFaelligkeit(db);
 }
 
 function wirkung(db: Register, f: Zeile, a: Zeile, jetzt: number): void {
@@ -108,7 +112,7 @@ export function kalenderWacheJob(db: Register): void {
     wertSetzen(db, `zuspaet:${t.uid}`, String(neu), "seneca");
     vorschlagAnlegen(db, {
       wortlaut: `${name} schreiben, dass Antonio um ${um} da ist. Danach ankunft:${t.uid} auf ${neu} setzen.`, wortlaut_quelle: `zuspaet:${t.uid}`, titel: `${name} schreiben: ${um} da`,
-      ziel: `${name} weiß, dass Antonio um ${um} kommt`, abnahme: "Nachricht ist raus", abnahme_durch: "beleg", pruefer_noetig: false, verantwortlich: regelText("dauerauftraege_von"),
+      ziel: `${name} weiß, dass Antonio um ${um} kommt`, abnahme: "Nachricht ist raus", abnahme_durch: "beleg", verantwortlich: regelText("dauerauftraege_von"),
       auftraggeber: regelText("dauerauftraege_von"), bereich: "Privat", arbeitsart: "standard", herkunft: `zuspaet:${t.uid}`,
       frage: { text: `Soll ich ${name} schreiben, dass du ${um} da bist?`, was_passiert_ist: `Du bist noch am Schreibtisch. ${t.titel} beginnt bald, der Weg dauert länger als die Zeit bis dahin.`, empfehlung: "Senden", frist: da, ja: "Senden" },
     });
@@ -144,6 +148,7 @@ export async function laeufePruefenJob(db: Register, stupse: Stupser, befehl: Be
       await abbrechen(db, l, befehl);
       continue;
     }
+    if (FREI.includes(String(l.stufe) as never) && !l.fortgeschrieben && jetzt - Number(l.gestartet) > regelMs("frei_erste_antwort_s") && Number(l.letzter_schritt_um) - Number(l.gestartet) < regelMs("frei_start_schritt_s")) { laufFehlgeschlagen(db, l, `keine erste Antwort in ${regelZahl("frei_erste_antwort_s")} s`); await abbrechen(db, l, befehl); continue; }
     if (l.zustand === "laeuft" && still > regelMs("haengt_leise_min")) uebergang(db, "lauf", String(l.id), "haengt", "kein Schritt");
     const stups = wert(db, `anstupsen:${l.id}`);
     if (stups?.wert === "offen" || (!stups && still > regelMs("haengt_stupsen_min"))) {
@@ -176,7 +181,7 @@ function dauerauftrag(db: Register, wer: string, arbeitsart: string, wortlaut: s
   const da = auftraege(db, ZUSTAENDE.slice(0, 6)).find((a) => a.quelle === "dauerauftrag" && a.verantwortlich === wer && a.arbeitsart === arbeitsart); if (da) return void (da.wortlaut !== wortlaut && auftragSetzen(db, String(da.id), { wortlaut, ziel: wortlaut, titel: wortlaut.split(":")[0] }, "Wortlaut aus dem Code"));
   auftragAnlegen(db, {
     art: "dauerauftrag", wortlaut, wortlaut_quelle: "mandat", titel: wortlaut.split(":")[0], ziel: wortlaut, abnahme: "Fortschreibung mit Beleg", abnahme_durch: "beleg",
-    pruefer_noetig: false, verantwortlich: wer, auftraggeber: wer, quelle: "dauerauftrag", bereich: mandat(wer).bereich[0], arbeitsart,
+    verantwortlich: wer, auftraggeber: wer, quelle: "dauerauftrag", bereich: mandat(wer).bereich[0], arbeitsart,
     naechster_anlass: naechsterTermin({ arbeitsart, verantwortlich: wer }, uhr.jetzt()),
   });
 }
@@ -234,4 +239,12 @@ export async function pflegenJob(db: Register, sicherungsOrdner: string, befehl?
   }
   for (const [art, wortlaut] of Object.entries(DAUERAUFTRAEGE)) dauerauftrag(db, regelText("dauerauftraege_von"), art, wortlaut);
   if (befehl) await tagesSicherung(db, tag, befehl);
+}
+
+export function freiAnteilJob(db: Register): void {
+  const jetzt = uhr.jetzt(), s = modellSicht(db, jetzt);
+  if (s.frei_laeufe + s.claude_laeufe < regelZahl("frei_anteil_min_laeufe") || s.anteil_laeufe_pct >= regelZahl("frei_anteil_ziel_pct")) return;
+  const aktuell = freiStandard(db), nie = regelListe("frei_nie_arbeitsarten"), art = claudeLaeufeNachArt(db, jetzt - regelMs("frei_anteil_pruefen_h")).find((x) => !aktuell.includes(x.art) && !nie.includes(x.art))?.art;
+  if (art) wertSetzen(db, "frei:standard", [...aktuell, art].join(","), "frei_anteil");
+  befund(db, { art: "frei_anteil", satz: art ? `Nur ${s.anteil_laeufe_pct} % der Läufe liefen frei (Ziel ${regelZahl("frei_anteil_ziel_pct")} %). „${art}“ lief ohne Not auf Claude und läuft jetzt standardmäßig frei.` : `Nur ${s.anteil_laeufe_pct} % der Läufe liefen frei, aber keine weitere Arbeitsart ist unbedenklich frei möglich.`, daten: s });
 }

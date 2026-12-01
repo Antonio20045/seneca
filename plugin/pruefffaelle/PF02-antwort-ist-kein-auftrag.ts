@@ -44,3 +44,15 @@ test("PF02 Gute Fragen: schlechte gehen mit Grund zurück, gute kommen durch", a
   assert.ok((await p.werkzeug("seneca_frage", "agent:seneca:main", "seneca", gut)).frage_id);
   assert.ok((await p.werkzeug("seneca_frage", "agent:seneca:main", "seneca", { ...gut, optionen: [...so(3), { wert: "spaeter", text: "Später", folge: "Es wartet." }] })).frage_id);
 });
+
+test("PF02 Einen Prüfer gibt es nicht: ein Auftrag an ihn wird abgewiesen, es entsteht nichts", async () => {
+  const p = ladePlugin();
+  um("10:00");
+  const vorher = auftraege(p.db, ALLE).length;
+  for (const [i, text] of ["PR 6864 bei Hermes prüfen", "Drei Bausystem-PRs abnehmen: 65, 64, 62", "Hermes: Astro-Pull-Request freigeben"].entries()) {
+    p.nachricht("agent:seneca:main", `h${i}`, text);
+    const r = await p.werkzeug("seneca_auftrag", "agent:seneca:main", "seneca", { art: "auftrag", nachricht_kennung: `h${i}`, wortlaut: text, an: "pruefer", ziel: "Urteil", abnahme: "Urteil liegt vor" });
+    assert.ok(r.fehler);
+  }
+  assert.equal(auftraege(p.db, ALLE).length, vorher);
+});

@@ -14,7 +14,7 @@ signale:
     was: "Bauaufträge ohne Bewegung, Befunde zu Gateway, Läufen und Abos"
 rundgang: ["07:30"]
 befugnisse:
-  unterauftrag_an: [pruefer, recherche]
+  unterauftrag_an: [recherche]
   werkzeuge: [exec, browser]
   ablage_schreiben: []
   live_nur_mit_ja: true

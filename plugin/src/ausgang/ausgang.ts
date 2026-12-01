@@ -84,7 +84,7 @@ function bezug(db: Register, a: Aufruf): string {
   if (da) return String(da.id);
   return auftragAnlegen(db, {
     art: "idee", wortlaut: `Außenkontakt aus dem Gespräch ${a.sitzung}`, wortlaut_quelle: a.sitzung, titel: `${a.werkzeug} aus dem Gespräch`, ziel: "Außenkontakt nach Freigabe",
-    abnahme: "Ergebnis des Werkzeugs", abnahme_durch: "beleg", pruefer_noetig: false, verantwortlich: regelText("dauerauftraege_von"), auftraggeber: "antonio",
+    abnahme: "Ergebnis des Werkzeugs", abnahme_durch: "beleg", verantwortlich: regelText("dauerauftraege_von"), auftraggeber: "antonio",
     quelle: "du", bereich: "Privat", arbeitsart: "aussenkontakt",
   }).id;
 }

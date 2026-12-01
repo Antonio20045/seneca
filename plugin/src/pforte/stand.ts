@@ -1,14 +1,16 @@
-import { aktiveLaeufe, auftraege, eintraegeSeit, kostenSeit, ereignisse, faelligeWirkungen, fragen, fragesteller, hole, vorschlagDaten, kinder, beendeteLaeufe, revision, spaeterBis, termineAm, todos, uhr, wert, werte, wiederholungenSeit, zurueckgenommen, type Zeile } from "../register/lesen.ts";
+import { aktiveLaeufe, auftraege, eintraegeSeit, kostenSeit, ereignisse, faelligeWirkungen, fragen, fragesteller, hole, vorschlagDaten, beendeteLaeufe, revision, spaeterBis, termineAm, todos, uhr, wert, werte, wiederholungenSeit, zurueckgenommen, type Zeile } from "../register/lesen.ts";
 import { istFokus } from "./planen.ts";
 import { aufgaben } from "./aufgaben.ts";
 import { berichte, rueckblick, tagesZahlen } from "./berichte.ts";
 import { erinnernUm, istSport, kalender, terminSicht } from "./kalender.ts";
+import { uhrErinnerungen, wegeVorlauf } from "./erinnern.ts";
 import { buendelText, heute, koerper, projektVon, restMin, stundeAlsWort, ungefaehr, uhrzeit, ZAHLWORT } from "./heute.ts";
 import { blaetter, projekte } from "./projekte.ts";
 import { weg, wochenplan } from "./wochenplan.ts";
 import { fertigHeute, teamJetzt } from "./jetzt.ts";
 import { seitAus, verlaufText } from "./rueckblick.ts";
 import { verlauf } from "./verlauf.ts";
+import { meetingText } from "./meetings.ts";
 import { buendelFortschritt, entscheiden, fensterStart, optionenSicht } from "./entscheiden.ts";
 import type { Register } from "../register/schema.ts";
 import { appRegeln, klartext, lebensbereich, letzteUhrzeit, msAusMinuten, naechsteUhrzeit, regelMs, regelText, regelZahl, sekundenAusMs } from "../regeln.ts";
@@ -87,15 +89,13 @@ function team(db: Register, jetzt: number) {
     const ruht = r?.wert === "ja" && (r.gueltig_bis ?? Infinity) > jetzt, antwort = bei.filter(([k, v]) => k.startsWith(`antwortet:agent:${name}:`) && Number(v) > jetzt - regelMs("antwortet_max_min")).map(([, v]) => Number(v)).sort((a, b) => a - b)[0];
     const zuletzt = l ? undefined : beendeteLaeufe(db, name, tagBeginn)[0];
     const teil = l && ereignisse(db, { art: "befund", auftrag_id: String(l.auftrag_id) }).find((e) => JSON.parse(String(e.daten)).art === "teilergebnis");
-    const pruef = l && kinder(db, String(l.auftrag_id)).filter((k) => k.arbeitsart === "pruefen" && k.zustand === "erledigt").sort((x, y) => Number(y.geaendert) - Number(x.geaendert))[0];
-    const urteil = JSON.parse(String(pruef?.ergebnis ?? "{}"));
     return { name, zustand: l ? (l.zustand === "haengt" ? "hängt" : "arbeitet") : antwort ? "arbeitet" : ruht ? "ruht" : "frei", satz: l?.letzter_schritt ?? (antwort ? "arbeitet an deiner Anfrage" : null), seit: l?.gestartet ?? antwort ?? null, ort: l?.ort ?? null,
       projekt: l ? projektVon(db, l.auftrag_id) : null, rest_min: l ? restMin(db, l, jetzt) : null,
       zuletzt: zuletzt ? { satz: getan(db, zuletzt), um: zuletzt.beendet_um, art: zuletzt.arbeitsart } : null, auftrag_id: l?.auftrag_id ?? null, titel: l ? hole(db, "auftrag", String(l.auftrag_id))?.titel ?? null : null,
       schritte: l ? ereignisse(db, { art: "lauf.schritt", auftrag_id: String(l.auftrag_id), seit: Number(l.gestartet), grenze: regelZahl("team_schritte") }).reverse().map((e) => ({ um: e.zeit, satz: e.satz })) : [],
       ruht_seit: ruht ? ereignisse(db, { art: "wert.gesetzt", schluessel: `ruht:${name}`, grenze: 1 })[0]?.zeit ?? null : null,
       arbeit: l ? arbeitSicht(db, l, name, tagBeginn, jetzt) : null,
-      teil: teil ? { satz: teil.satz, um: teil.zeit, beleg: teil.beleg ?? null } : null, ruecklauf: urteil.urteil === "nachbessern" ? { satz: `${anzeigeName(regelText("pruefer"))}: ${urteil.satz}`, um: pruef?.geaendert } : null };
+      teil: teil ? { satz: teil.satz, um: teil.zeit, beleg: teil.beleg ?? null } : null };
   });
 }
 
@@ -119,7 +119,7 @@ function arbeitSicht(db: Register, l: Zeile, name: string, tagBeginn: number, je
   const danach = auftraege(db, ["bereit"]).find((x) => x.verantwortlich === name && x.id !== a.id);
   const rest = restMin(db, l, jetzt);
   return {
-    kopf: [`${anzeigeName(name)} ${l.letzter_schritt ?? "arbeitet"}.`, rest ? `In etwa ${w(rest)} ${rest === 1 ? "Minute" : "Minuten"} ${a.pruefer_noetig ? `geht es an ${anzeigeName(regelText("pruefer"))}` : "ist es fertig"}.` : null],
+    kopf: [`${anzeigeName(name)} ${l.letzter_schritt ?? "arbeitet"}.`, rest ? `In etwa ${w(rest)} ${rest === 1 ? "Minute" : "Minuten"} ist es fertig.` : null],
     von: a.auftraggeber === "antonio" ? "dir" : anzeigeName(String(a.auftraggeber)), erteilt: a.erstellt,
     anteil: a.schaetzung_min ? Math.min(1, dauer / Number(a.schaetzung_min)) : null,
     minuten: a.schaetzung_min ? `${w(dauer)} von etwa ${w(Number(a.schaetzung_min))} Minuten` : `${w(dauer)} Minuten`,
@@ -223,12 +223,13 @@ export function stand(db: Register, eingabe: { geraet: string; revision?: number
     ...(({ mitarbeiter, zahlen, abweichung }) => ({ mitarbeiter, zahlen, abweichung }))(teamJetzt(db, jetzt)),
     gelernt: ereignisse(db, { art: "korrektur", seit: tagBeginn }).filter((e) => !zurueckgenommen(db, Number(e.nr))).map((e) => ({ nr: e.nr, zeile: e.satz, zeit: e.zeit })),
     auftraege_neu: auftraege(db, ["bereit", "laeuft", "wartet"]).filter((a) => a.auftraggeber === "antonio" && jetzt - Number(a.erstellt) < regelMs("auftrag_quittung_min"))
-      .map((a) => ({ id: a.id, titel: a.titel, ziel: a.ziel, wer: a.verantwortlich, pruefer: !!a.pruefer_noetig, erteilt: a.erstellt,
+      .map((a) => ({ id: a.id, titel: a.titel, ziel: a.ziel, wer: a.verantwortlich, erteilt: a.erstellt,
         bis: a.schaetzung_min ? Number(a.erstellt) + msAusMinuten(Number(a.schaetzung_min)) : null, dauer_min: a.schaetzung_min,
-        danach: a.abnahme_durch === "antonio" ? `${a.pruefer_noetig ? "Prüfer schaut drüber, dann kommt es" : "Es kommt"} als Abnahme ins Fenster um ${regelText("fenster").split(" ")[0]}` : "Fertig ohne Abnahme" })),
+        danach: a.abnahme_durch === "antonio" ? `Es kommt als Abnahme ins Fenster um ${regelText("fenster").split(" ")[0]}` : "Fertig ohne Abnahme" })),
     heute_erledigt: fertigHeute(db, tagBeginn).map((a) => ({ id: a.id, titel: klartext(String(a.titel)), ergebnis: JSON.parse(String(a.ergebnis ?? "null")),
-      wer: anzeigeName(String(a.verantwortlich)), pruefer: !!a.pruefer_noetig, um: a.geaendert, min: Math.round((Number(a.geaendert) - Number(a.erstellt)) / 60000), kosten_cent: kostenSeit(db, 0, { auftrag_id: String(a.id) }) })),
+      wer: anzeigeName(String(a.verantwortlich)), um: a.geaendert, min: Math.round((Number(a.geaendert) - Number(a.erstellt)) / 60000), kosten_cent: kostenSeit(db, 0, { auftrag_id: String(a.id) }) })),
     termine: termineAm(db, jetzt).map((t) => ({ ...terminSicht(db, t), weg: weg(db, t).kurz })),
+    wege: wegeVorlauf(db, jetzt),
     wochenplan: wochenplan(db, jetzt),
     verlauf: verlauf(db, tagBeginn, jetzt),
     aufgaben: aufg,
@@ -283,6 +284,7 @@ export function uhrStand(db: Register, jetzt: number) {
     tm: uhrTeam(db, jetzt),
     tg: termineAm(db, jetzt).filter((t) => !t.ganztag && t.ende > jetzt).slice(0, regelZahl("uhr_termine"))
       .map((t) => [sekundenAusMs(t.start), sekundenAusMs(t.ende), t.titel, t.ort ?? null, istSport(t.titel) ? "s" : istFokus(t) ? "f" : "t", weg(db, t).los_ms === null ? null : sekundenAusMs(Number(weg(db, t).los_ms))]),
+    er: uhrErinnerungen(db, jetzt),
     z: r ? { g: r.grund, b: sekundenAusMs(r.bis) } : null,
     st: (start?.gueltig_bis ?? 0) > jetzt ? [start?.wert, sekundenAusMs(Number(start?.gueltig_bis))] : null,
     koerper: { schlaf: koerper(db, letzteUhrzeit(regelText("tag_grenze"), jetzt), r)?.schlaf ?? null },
@@ -298,6 +300,7 @@ export function lesenWerkzeug(db: Register, was: string, id?: string, wer?: stri
   if (was === "auftrag" && id) return zeile(hole(db, "auftrag", id));
   if (was === "auftraege") return auftraege(db, ["vorgeschlagen", "geparkt", "bereit", "laeuft", "wartet", "wartet_auf_abnahme"]).filter((a) => a.quelle !== "dauerauftrag" && (a.verantwortlich === wer || a.auftraggeber === wer) && (!id || a.projekt === id)).map(zeile).join("\n") || "Du hast keine offenen Aufträge.";
   const sicht = { tag: tagSicht, koerper: koerperSicht, projekt: () => { const l = projekte(db, false, blaetter(db, jetzt)).liste, p = l.find((x) => x.name === id), wo = (t: number, uhrzeit = true) => new Date(t).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", ...(uhrzeit && { hour: "2-digit", minute: "2-digit" }) }); if (id && !p) throw new Error(`Projekt „${id}“ gibt es nicht oder es ruht. Es gibt: ${l.map((x) => x.name).join(", ") || "keins"}.`); return (p ? [p] : l).map((x) => [`${x.name}: ${x.worum ?? "ohne Worum"}. Stand: ${x.satz ?? "offen"}`, ...(p ? x.phasen.flatMap((ph) => [`Meilenstein „${ph.name}“ (${ph.zustand})${ph.bis ? `, bis ${wo(ph.bis, false)}` : ""}: ${ph.ziel ?? "ohne Ziel"}`, ...(ph.eintraege ?? []).map((e) => `  ${wo(e.wann)} ${e.titel} · ${e.dauer_min ?? "?"} min · ${e.art ?? "frei"} · ${e.erledigt ? "erledigt" : "offen"}${e.details ? ` · ${e.details}` : ""}`)]) : [])].join("\n")).join("\n") || "Keine Projekte."; } }[was]; if (sicht) return sicht(db, jetzt);
+  if (was === "meeting" || was === "meetings") return meetingText(db, id);
   if (was === "team") return team(db, jetzt).map((t) => `${t.name}: ${t.zustand}${t.satz ? `, ${t.satz}` : ""}`).join("\n");
   if (was === "status" || was === "fragen" || was === "auftrag") return statusSicht(db, jetzt);
   const praefix = { profil: "profil:", fakten: "fakt:", kontakt: "kontakt:" }[was];

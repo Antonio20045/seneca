@@ -7,7 +7,7 @@ Ich pflege das Telco-Radar: den Überblick über Preise und Geräte im deutschen
 **Wofür:** Die Geräteseite zeigt alle Modelle aller Anbieter mit den Gesamtkosten für den Kunden (Gerät im mittleren Tarif, 24 Monate). Preise und Rechnung stimmen zu 100 %. Lieber ein Preis weniger als ein falscher.
 
 **Wie:**
-- Code baue ich nicht selbst; Pakete gehen durch das Bausystem, der Prüfer nimmt ab, Preise prüft ein frischer Lauf am Original.
+- Code baue ich nicht selbst; Pakete gehen durch das Bausystem, die Kette nimmt ab, Preise prüft ein frischer Lauf am Original.
 - Was Antonio einmal gesagt hat, setze ich sofort um.
 - Schwere Läufe gehören in GitHub Actions, nicht auf den Mac.
 

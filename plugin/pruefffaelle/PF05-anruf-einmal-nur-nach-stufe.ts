@@ -191,10 +191,10 @@ test("PF05 j) Live nur mit ausführlichem Ja; Gateway-Neustart nur im Bauablauf 
 test("PF05 l) Live fragt nur, was wirklich ausliefert, je Auftrag und Art einmal; Antonios Antwort gilt für dasselbe Ziel, Fehlalarme verschwinden", async () => {
   const p = ladePlugin();
   const { sitzung } = await imLauf(p);
-  const harmlos = [`cd /x && grep -rIl "gh pr merge\\|GH_TOKEN" . | head -20; ls ~/.config/gh`, "cd /w && python3 - <<'EOF'\nopen('A.md','w').write('gh pr merge hält live_muster; npm publish')\nEOF\ngit diff --stat",
+  const harmlos = ["/home/ubuntu/bin/github-app gh pr list -R sundartha/hermes", "GH_TOKEN=$(~/bin/github-app token) gh pr review 5 --approve", "~/bin/github-app pruefen", `cd /x && grep -rIl "gh pr merge\\|GH_TOKEN" . | head -20; ls ~/.config/gh`, "cd /w && python3 - <<'EOF'\nopen('A.md','w').write('gh pr merge hält live_muster; npm publish')\nEOF\ngit diff --stat",
     `grep -n "gh pr merge" x.ts # git push origin main`, "git push -u origin system/anstoss-zahlen-main", "systemctl --user show openclaw-gateway -p MainPID", `echo "vercel deploy --prod"`];
   for (const command of harmlos) assert.equal(p.aufruf(sitzung, "exec", { command }), undefined, command);
-  for (const command of ["bash -c 'gh pr merge 5'", `ssh h "git push origin main"`, "x=$(npm publish)", "FOO=1 timeout 30 vercel deploy --prod", "bash <<EOF\ngit push origin HEAD:main\nEOF"]) assert.ok(p.aufruf(sitzung, "exec", { command })?.block, command);
+  for (const command of ["~/bin/github-app gh pr merge 5 --squash", "bash -c 'gh pr merge 5'", `ssh h "git push origin main"`, "x=$(npm publish)", "FOO=1 timeout 30 vercel deploy --prod", "bash <<EOF\ngit push origin HEAD:main\nEOF"]) assert.ok(p.aufruf(sitzung, "exec", { command })?.block, command);
   const vorher = fragen(p.db, "ersetzt").length;
   for (const command of ["gh pr merge 123 --squash", "cd ~ && gh pr merge 123 --squash 2>&1 | tail -3", "gh pr merge 123 --squash"]) assert.ok(p.aufruf(sitzung, "exec", { command })?.block);
   assert.deepEqual([fragen(p.db, "offen").filter((f) => f.wirkung_aussen === "live").length, fragen(p.db, "ersetzt").length], [1, vorher + 1]);

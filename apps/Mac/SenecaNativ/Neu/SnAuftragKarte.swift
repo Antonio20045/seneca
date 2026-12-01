@@ -41,14 +41,11 @@ struct SnAuftragLebenslaufBild: View {
 
     var body: some View {
         let e = stand.team?.first { $0.id == "engineer" }
-        let p = stand.team?.first { $0.id == "pruefer" }
         let zeilen: [(String, String, String, SenecaStand.Mitglied?, SenecaStand)] = [
             ("05", "Angenommen", "Engineer bestätigt", e, mit(stand) { $0.team = $0.team?.map { m in var m = m; if m.id == "engineer" { m.schritte = [] }; return m } }),
             ("06", "In Arbeit", "erster Schritt", e, mit(stand) { $0.auftraege_neu = [] }),
             ("07", "Teilergebnis", "erste Fassung", e, mit(stand) { $0.auftraege_neu = []; $0.team = $0.team?.map { m in var m = m; if m.id == "engineer" { m.teil = .init(satz: "Fassung mit 9,4 s liegt bereit", um: stand.jetzt, beleg: nil) }; return m } }),
-            ("08", "Prüfer übernimmt", "Engineer übergibt", p, stand),
-            ("09", "Zurück an Engineer", "Prüfer findet einen Fehler", e, mit(stand) { $0.auftraege_neu = []; $0.team = $0.team?.map { m in var m = m; if m.id == "engineer" { m.ruecklauf = .init(satz: "Prüfer: „Rückruf“ wird verschluckt.", um: stand.jetzt) }; return m } }),
-            ("10", "Fertig", "Prüfer gibt frei", e, mit(stand) { $0.team = $0.team?.map { m in var m = m; m.zustand = "frei"; return m } }),
+            ("08", "Fertig", "Engineer schließt mit Beleg ab", e, mit(stand) { $0.team = $0.team?.map { m in var m = m; m.zustand = "frei"; return m } }),
             ("–", "Hängt", "zehn Minuten ohne Schritt", e, mit(stand) { s in s.jetzt += 540_000; s.team = s.team?.map { m in var m = m; if m.id == "engineer" { m.zustand = "hängt" }; return m } }),
         ]
         return VStack(alignment: .leading, spacing: 26) {

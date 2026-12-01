@@ -3,6 +3,7 @@ import type { Register } from "../register/schema.ts";
 import { regelListe, regelMs, regelZahl, sekundenAusMs, wochenbeginn } from "../regeln.ts";
 import { anzeigeName, mandat } from "../team.ts";
 import { teamJetzt } from "./jetzt.ts";
+import { meetingListe, meetingVoll } from "./meetings.ts";
 import { blaetter, projekte } from "./projekte.ts";
 import { seitAus, verlaufDaten } from "./rueckblick.ts";
 
@@ -47,6 +48,8 @@ const WEGE: Record<string, Weg> = {
     return { daten: { wochen, ausgang_cent: ausgang, ziel_cent: ausgang === null ? null : Math.round((ausgang * regelZahl("verbrauch_ziel_prozent")) / 100) } };
   },
   kennzahlen: (db, f) => (nur(f, [], "kennzahlen"), { daten: kennzahlen(db), frisch: kennzahlen(db)?.stand }),
+  meetings: (db, f) => ((g) => ({ daten: meetingListe(db, g.suche) }))(nur(f, ["suche"], "meetings")),
+  meeting: (db, f) => ((g) => ({ daten: meetingVoll(db, String(g.id)) }))(nur(f, ["id"], "meeting")),
 };
 
 export const WEGE_NAMEN = Object.keys(WEGE);

@@ -27,7 +27,7 @@ final class AppModell: ObservableObject {
     @Published var gespraechAn: Bool
     @Published var mehrFrage: String?
     @Published var blattId: String?
-    @Published var meetingOffen = false
+    let meetings = MeetingListeModell(geraet: "mac")
     @Published var meetingTermin: String?
     let ansichten: AnsichtModell
     let dienste = MacDienste()

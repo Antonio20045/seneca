@@ -354,8 +354,7 @@ final class MacDienste: ObservableObject {
             case ("erkannt", ...0): Task { await m.starte() }
             case ("erkannt", 2): m.nieBei()
             case ("erkannt", _): m.vorschlagVerwerfen()
-            case ("fertig", 1): m.uebernimmVorschlaege()
-            default: modell?.meetingOffen = true; modell?.zeigeFenster(Route(.heute))
+            default: modell?.zeigeFenster(Route(.meetings))
             }
         }
         waechter.zentrale = self

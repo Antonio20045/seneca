@@ -1,0 +1,27 @@
+#!/bin/bash
+# FREI_KETTE=groq-oss frei "Frage" [Datei ...]  (Kette sonst automatisch)   Material aus Dateien und/oder stdin; Antwort eines freien Modells auf stdout.
+set -eu
+export PATH="$HOME/.npm-global/bin:$PATH"
+[ $# -ge 1 ] || { echo 'Aufruf: frei "Frage" [Datei ...]  (Material auch über stdin)' >&2; exit 2; }
+frage="$1"; shift
+ordner="$HOME/.openclaw/seneca/frei"; mkdir -p "$ordner"
+paket="$ordner/$(date +%s)-$$.txt"
+for f in "$@"; do printf '=== Datei: %s ===\n' "$f" >> "$paket"; cat "$f" >> "$paket"; printf '\n' >> "$paket"; done
+[ -t 0 ] || cat >> "$paket"
+[ -s "$paket" ] || printf '(kein Material)\n' >> "$paket"
+params=$(PAKET="$paket" FRAGE="$frage" KETTE="${FREI_KETTE:-}" python3 -c 'import json,os;d={"datei":os.environ["PAKET"],"frage":os.environ["FRAGE"]};k=os.environ["KETTE"];d.update({"kette":k} if k else {});print(json.dumps(d))')
+antwort=$(openclaw gateway call seneca.modell --json --timeout 900000 --params "$params")
+rm -f "$paket"
+printf '%s' "$antwort" | python3 -c '
+import json,sys
+d=json.load(sys.stdin)
+def finde(x):
+    if isinstance(x,dict):
+        if "text" in x and "modell" in x: return x
+        for v in x.values():
+            r=finde(v)
+            if r: return r
+    return None
+r=finde(d)
+if not r: sys.exit("Keine Antwort: "+json.dumps(d)[:300])
+print(r["text"]); sys.stderr.write("[frei: "+str(r["modell"])+"]\n")'

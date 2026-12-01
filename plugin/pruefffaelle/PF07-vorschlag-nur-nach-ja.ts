@@ -55,7 +55,7 @@ test("PF07 Sensor, WhatsApp und Regel: nur sichere Vorschläge, ja/nein an der U
 
   const regel = vorschlagAnlegen(p.db, {
     wortlaut: "Dreimal Ja zu Mails an Nora", wortlaut_quelle: "rundgang:kontakt", titel: "Mails an Nora ohne Frage", ziel: "Nora frei", abnahme: "Wert gesetzt", abnahme_durch: "beleg",
-    pruefer_noetig: false, verantwortlich: "seneca", auftraggeber: "seneca", bereich: "Privat", arbeitsart: "regel", herkunft: "rundgang",
+    verantwortlich: "seneca", auftraggeber: "seneca", bereich: "Privat", arbeitsart: "regel", herkunft: "rundgang",
     frage: { text: "Sollen Mails an Nora künftig ohne Frage laufen?", was_passiert_ist: "Du hast dreimal Ja gesagt.", empfehlung: "Ja" }, wirkung: { wert: { schluessel: "kontakt:nora@example.org", wert: "frei" } },
   });
   frageBeantworten(p.db, { frage_id: String(offeneFrage(p.db, regel)?.id), antwort: "ja", geraet: "iphone", kennung: "j1" });
@@ -89,7 +89,7 @@ test("PF07 Geparkte Aufträge: Ja auf den Sammel-Vorschlag nimmt alle auf, einze
   um("10:00");
   const geparkt = ["Idee A", "Idee B", "Idee C"].map((w) => auftragVonAntonio(p.db, w, { art: "idee" }));
   const v = vorschlagAnlegen(p.db, { wortlaut: "Alte Aufträge", wortlaut_quelle: "umzug", titel: "3 alte Aufträge – welche wieder aufnehmen", ziel: "Antonio entscheidet", abnahme: "Antwort", abnahme_durch: "beleg",
-    pruefer_noetig: false, verantwortlich: "seneca", auftraggeber: "seneca", bereich: "Privat", arbeitsart: "mechanisch", herkunft: "umzug",
+    verantwortlich: "seneca", auftraggeber: "seneca", bereich: "Privat", arbeitsart: "mechanisch", herkunft: "umzug",
     frage: { text: "Welche von 3 alten Aufträgen wieder aufnehmen?", was_passiert_ist: "Idee A, Idee B, Idee C", empfehlung: "Alle", ja: "Alle 3" }, wirkung: { fortsetzen: geparkt.slice(0, 2) } });
   p.nachricht("agent:seneca:main", "m9", "Nimm Idee C wieder auf");
   assert.match((await p.werkzeug("seneca_auftrag", "agent:seneca:main", "seneca", { art: "fortsetzen", auftrag_id: geparkt[2], nachricht_kennung: "m8" })).fehler, /Antonios Nachricht/);
@@ -113,7 +113,7 @@ test("PF07 Antonios Anweisung im Gespräch: Seneca handelt selbst, auch bei frem
   const [w1, w2, w3] = ["Wackler", "Bausystem", "Staging"].map((w, i) => auftragVonAntonio(p.db, w, { verantwortlich: i < 2 ? "engineer" : "produkt" }));
   for (const id of [w1, w2, w3]) p.methode("seneca.handeln", { kennung: `park-${id}`, geraet: "mac", art: "auftrag.anhalten", ziel: id });
   const v = vorschlagAnlegen(p.db, { wortlaut: "Alte Aufträge", wortlaut_quelle: "umzug", titel: "3 alte Aufträge", ziel: "Antonio entscheidet", abnahme: "Antwort", abnahme_durch: "beleg",
-    pruefer_noetig: false, verantwortlich: "seneca", auftraggeber: "seneca", bereich: "Privat", arbeitsart: "mechanisch", herkunft: "umzug",
+    verantwortlich: "seneca", auftraggeber: "seneca", bereich: "Privat", arbeitsart: "mechanisch", herkunft: "umzug",
     frage: { text: "Welche von 3 alten Aufträgen wieder aufnehmen?", was_passiert_ist: "drei", empfehlung: "Alle", ja: "Alle 3" }, wirkung: { fortsetzen: [w1, w2, w3] } });
   const frage = String(offeneFrage(p.db, v)?.id), status = await p.werkzeug("seneca_lesen", "agent:seneca:main", "seneca", { was: "status" }) as unknown as string;
   assert.match(String(status), new RegExp(`Nr\\. 2 ${w2} „Bausystem“`));

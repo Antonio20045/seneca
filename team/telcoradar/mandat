@@ -5,7 +5,7 @@ ziele:
     ziel: "0"
 rundgang: []
 befugnisse:
-  unterauftrag_an: [engineer, pruefer, recherche]
+  unterauftrag_an: [engineer, recherche]
   werkzeuge: [browser, exec]
   ablage_schreiben: [Vodafone]
   live_nur_mit_ja: true

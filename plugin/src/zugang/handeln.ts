@@ -1,4 +1,4 @@
-import { auftraege, hole, laeufe, laufZurSitzung, revision, spaeterBis, termineAm, uhr, wert } from "../register/lesen.ts";
+import { auftraege, ereignisse, hole, laeufe, laufZurSitzung, meetingZeilen, revision, spaeterBis, termineAm, uhr, wert } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import {
   anzeigeEntfernen, anzeigeGesehen, auftragAnlegen, auftragSetzen, entscheidungFesthalten, ereignis, eintragAendern, eintragSetzen, korrekturZuruecknehmen, frageBeantworten, frageVertagen, frageZuruecknehmen, handlung, todoSetzen, uebergang, wertSetzen,
@@ -49,6 +49,7 @@ const setze = (schluessel: (h: Handlung) => string, dauer?: () => number) => ja(
 });
 
 function wegSetzen(db: Register, uid: string, w: Wert, geraet: string): void {
+  if (geraet !== "iphone" && ereignisse(db, { art: "wert.gesetzt", schluessel: `wegzeit:${uid}`, grenze: 1 })[0]?.wer === "iphone") return;
   wertSetzen(db, `wegzeit:${uid}`, String(Math.round(Number(w.weg_min))), geraet);
   wertSetzen(db, `entfernung:${uid}`, String(Math.round(Number(w.entfernung_m))), geraet);
   if (w.art) wertSetzen(db, `wegart:${uid}`, String(w.art), geraet);
@@ -66,7 +67,7 @@ function terminVerschieben(db: Register, kennung: string, uid: string, w: Wert):
   }
   const wortlaut = `Termin „${t.titel}“ auf ${uhrzeit(start)} verschieben. Erst die anderen fragen, dann verschieben.`;
   auftragAnlegen(db, { art: "system", wortlaut, wortlaut_quelle: `handlung:${kennung}`, titel: `${t.titel} auf ${uhrzeit(start)}`.slice(0, regelZahl("titel_zeichen")),
-    ziel: `${t.titel} liegt um ${uhrzeit(start)}`, abnahme: "Zusage der anderen und Termin verschoben", abnahme_durch: "beleg", pruefer_noetig: false,
+    ziel: `${t.titel} liegt um ${uhrzeit(start)}`, abnahme: "Zusage der anderen und Termin verschoben", abnahme_durch: "beleg",
     verantwortlich: regelText("dauerauftraege_von"), auftraggeber: "antonio", quelle: "du", bereich: "Privat", arbeitsart: "steuern" });
   return "angenommen";
 }
@@ -77,7 +78,7 @@ const seiteMelden = (art: string) => (db: Register, h: Handlung): string => {
   ereignis(db, { art, wer: h.geraet, schluessel: String(h.ziel), daten: { fassung: w.fassung, meldung } });
   if (!auftraege(db, ["geparkt", "bereit", "laeuft", "wartet", "wartet_auf_abnahme", "erledigt"]).some((a) => a.wortlaut_quelle === quelle)) {
     auftragAnlegen(db, { art: "system", wortlaut: `Die Seite „${s.titel}“ (Fassung ${w.fassung}) lädt im Gerät nicht sauber: ${meldung}. Ändere sie mit seneca_seite so, dass sie fehlerfrei lädt.`, wortlaut_quelle: quelle,
-      titel: `Seite „${s.titel}“ nachbessern`.slice(0, regelZahl("titel_zeichen")), ziel: "Die Seite lädt im Gerät fehlerfrei", abnahme: "Neue Fassung angelegt", abnahme_durch: "beleg", pruefer_noetig: false,
+      titel: `Seite „${s.titel}“ nachbessern`.slice(0, regelZahl("titel_zeichen")), ziel: "Die Seite lädt im Gerät fehlerfrei", abnahme: "Neue Fassung angelegt", abnahme_durch: "beleg",
       verantwortlich: String(s.besitzer), auftraggeber: "antonio", quelle: "du", bereich: "Seneca", arbeitsart: "bauen" });
   }
   return "angenommen";
@@ -144,12 +145,21 @@ const ARTEN: Record<string, (db: Register, h: Handlung) => string> = {
   },
   "eingang.datei": (db, h) => eingang(db, h, "teilen"),
   "eingang.meeting": (db, h) => eingang(db, h, "meeting"),
+  "meeting.ablegen": ja((db, h) => {
+    const w = (h.wert ?? {}) as Wert, aufnahme = String(w.aufnahme ?? "");
+    if (!/^\d{8}-\d{6}$/.test(aufnahme) || !w.titel || !Number(w.beginn)) throw new Error("meeting_unvollstaendig");
+    if (JSON.stringify(w).length > regelZahl("meeting_kb") * 1024) throw new Error("meeting_zu_gross");
+    const alt = meetingZeilen(db).find((z) => JSON.parse(String(z.werte)).aufnahme === aufnahme), war = JSON.parse(String(alt?.werte ?? "{}")) as Wert;
+    const weiter = !w.nachgetragen && w.stand === "vollstaendig" && !war.eingang, neu = { ...w, eingang: Boolean(war.eingang) || weiter };
+    const id = alt ? (eintragAendern(db, String(alt.id), { werte: neu }, h.geraet), String(alt.id)) : eintragSetzen(db, { art: "meeting", werte: neu, zeit: Number(w.beginn), quelle: h.geraet, handlung_kennung: `meeting:${aufnahme}` });
+    if (weiter) ereignis(db, { art: "eingang", geraet: h.geraet, schluessel: h.kennung, daten: { quelle: "meeting", verweis: { meeting: id, titel: w.titel } } });
+  }),
   "auftrag.anlegen": (db, h) => {
     const w = (h.wert ?? {}) as Wert, text = String(w.text ?? ""), quelle = String(w.quelle || h.kennung);
     if (auftraege(db, ["bereit", "laeuft", "wartet", "erledigt"]).some((a) => a.wortlaut_quelle === quelle)) return "angenommen";
     auftragAnlegen(db, { art: "auftrag", wortlaut: text, wortlaut_quelle: quelle, titel: text.slice(0, 60), ziel: "Ergebnis mit Beleg", abnahme: "Beleg liegt vor",
-      abnahme_durch: "antonio", pruefer_noetig: false, verantwortlich: String(w.wer), auftraggeber: "antonio", quelle: "meeting", bereich: String(w.bereich || "Seneca"),
-      arbeitsart: String(w.arbeitsart || (w.wer === "pruefer" ? "pruefen" : "bauen")), nachricht: { kennung: h.kennung, text } });
+      abnahme_durch: "antonio", verantwortlich: String(w.wer), auftraggeber: "antonio", quelle: "meeting", bereich: String(w.bereich || "Seneca"),
+      arbeitsart: String(w.arbeitsart || "bauen"), nachricht: { kennung: h.kennung, text } });
     return "angenommen";
   },
   "eingang.sensor": (db, h) => eingang(db, h, "sensor"),
