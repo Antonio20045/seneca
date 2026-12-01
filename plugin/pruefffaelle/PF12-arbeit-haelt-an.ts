@@ -104,13 +104,13 @@ test("PF12 Fremde Konto-Reihenfolge: Limit von Konto 2 trifft nur Konto 2, falsc
   const datei = join(mkdtempSync(join(tmpdir(), "konto-")), "konto-wahl"), zurueck = regelnMit({ konto_wahl_datei: datei }), p = ladePlugin(), s = (a: string) => wert(p.db, `abo_pause:${a}`)?.wert, bis = Date.UTC(2026, 11, 5, 23);
   um("09:00");
   auftragVonAntonio(p.db, "Etwas bauen"); spaeter(6000);
-  for (const k of ["regius", "sundartha:pruefer", "antonio:pruefer", "regius:pruefer"]) wertSetzen(p.db, `abo_pause:anthropic:${k}`, "am Limit", "arbeitsdienst", bis);
+  for (const k of ["regius", "sundartha:engineer", "antonio:engineer", "regius:engineer"]) wertSetzen(p.db, `abo_pause:anthropic:${k}`, "am Limit", "arbeitsdienst", bis);
   spaeter(1000); kontenJob(p.db, dirname(datei));
   const echt = "You've hit your weekly limit · resets Dec 6, 12am (Europe/Berlin)";
-  aboFehler(p.db, "anthropic:regius", echt, uhr.jetzt()); wertSetzen(p.db, "abo_pause:eigen:pruefer", "frei", "arbeitsdienst", uhr.jetzt());
-  assert.equal(aboFehler(p.db, "anthropic:antonio", echt, uhr.jetzt(), "pruefer"), "Konto 2 am Limit", "derselbe Reset-Zeitpunkt gehört zu Konto 2, nicht zum gewählten Konto 1");
-  assert.deepEqual([s("anthropic:antonio:pruefer"), s("anthropic:antonio")], ["frei", undefined]);
-  assert.deepEqual(["sundartha:pruefer", "antonio:pruefer", "regius:pruefer", "eigen:pruefer"].map((k) => s(k.startsWith("eigen") ? k : `anthropic:${k}`)), ["frei", "frei", "am Limit", "Konto 2 am Limit"]);
+  aboFehler(p.db, "anthropic:regius", echt, uhr.jetzt()); wertSetzen(p.db, "abo_pause:eigen:engineer", "frei", "arbeitsdienst", uhr.jetzt());
+  assert.equal(aboFehler(p.db, "anthropic:antonio", echt, uhr.jetzt(), "engineer"), "Konto 2 am Limit", "derselbe Reset-Zeitpunkt gehört zu Konto 2, nicht zum gewählten Konto 1");
+  assert.deepEqual([s("anthropic:antonio:engineer"), s("anthropic:antonio")], ["frei", undefined]);
+  assert.deepEqual(["sundartha:engineer", "antonio:engineer", "regius:engineer", "eigen:engineer"].map((k) => s(k.startsWith("eigen") ? k : `anthropic:${k}`)), ["frei", "frei", "am Limit", "Konto 2 am Limit"]);
   assert.match(readFileSync(datei, "utf8"), /\nbestes=[13]\nmeiden=2\n$/);
   assert.equal(fragen(p.db, "offen").length, 0);
   assert.match(String(wert(p.db, "hinweis:abos")?.wert), /^Konto 1 frei, Konto 2 am Limit bis So\., 6\.12\., 00:00, Konto 3 frei;/);

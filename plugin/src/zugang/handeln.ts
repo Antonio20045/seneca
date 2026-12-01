@@ -67,7 +67,7 @@ function terminVerschieben(db: Register, kennung: string, uid: string, w: Wert):
   }
   const wortlaut = `Termin „${t.titel}“ auf ${uhrzeit(start)} verschieben. Erst die anderen fragen, dann verschieben.`;
   auftragAnlegen(db, { art: "system", wortlaut, wortlaut_quelle: `handlung:${kennung}`, titel: `${t.titel} auf ${uhrzeit(start)}`.slice(0, regelZahl("titel_zeichen")),
-    ziel: `${t.titel} liegt um ${uhrzeit(start)}`, abnahme: "Zusage der anderen und Termin verschoben", abnahme_durch: "beleg", pruefer_noetig: false,
+    ziel: `${t.titel} liegt um ${uhrzeit(start)}`, abnahme: "Zusage der anderen und Termin verschoben", abnahme_durch: "beleg",
     verantwortlich: regelText("dauerauftraege_von"), auftraggeber: "antonio", quelle: "du", bereich: "Privat", arbeitsart: "steuern" });
   return "angenommen";
 }
@@ -78,7 +78,7 @@ const seiteMelden = (art: string) => (db: Register, h: Handlung): string => {
   ereignis(db, { art, wer: h.geraet, schluessel: String(h.ziel), daten: { fassung: w.fassung, meldung } });
   if (!auftraege(db, ["geparkt", "bereit", "laeuft", "wartet", "wartet_auf_abnahme", "erledigt"]).some((a) => a.wortlaut_quelle === quelle)) {
     auftragAnlegen(db, { art: "system", wortlaut: `Die Seite „${s.titel}“ (Fassung ${w.fassung}) lädt im Gerät nicht sauber: ${meldung}. Ändere sie mit seneca_seite so, dass sie fehlerfrei lädt.`, wortlaut_quelle: quelle,
-      titel: `Seite „${s.titel}“ nachbessern`.slice(0, regelZahl("titel_zeichen")), ziel: "Die Seite lädt im Gerät fehlerfrei", abnahme: "Neue Fassung angelegt", abnahme_durch: "beleg", pruefer_noetig: false,
+      titel: `Seite „${s.titel}“ nachbessern`.slice(0, regelZahl("titel_zeichen")), ziel: "Die Seite lädt im Gerät fehlerfrei", abnahme: "Neue Fassung angelegt", abnahme_durch: "beleg",
       verantwortlich: String(s.besitzer), auftraggeber: "antonio", quelle: "du", bereich: "Seneca", arbeitsart: "bauen" });
   }
   return "angenommen";
@@ -158,8 +158,8 @@ const ARTEN: Record<string, (db: Register, h: Handlung) => string> = {
     const w = (h.wert ?? {}) as Wert, text = String(w.text ?? ""), quelle = String(w.quelle || h.kennung);
     if (auftraege(db, ["bereit", "laeuft", "wartet", "erledigt"]).some((a) => a.wortlaut_quelle === quelle)) return "angenommen";
     auftragAnlegen(db, { art: "auftrag", wortlaut: text, wortlaut_quelle: quelle, titel: text.slice(0, 60), ziel: "Ergebnis mit Beleg", abnahme: "Beleg liegt vor",
-      abnahme_durch: "antonio", pruefer_noetig: false, verantwortlich: String(w.wer), auftraggeber: "antonio", quelle: "meeting", bereich: String(w.bereich || "Seneca"),
-      arbeitsart: String(w.arbeitsart || (w.wer === "pruefer" ? "pruefen" : "bauen")), nachricht: { kennung: h.kennung, text } });
+      abnahme_durch: "antonio", verantwortlich: String(w.wer), auftraggeber: "antonio", quelle: "meeting", bereich: String(w.bereich || "Seneca"),
+      arbeitsart: String(w.arbeitsart || "bauen"), nachricht: { kennung: h.kennung, text } });
     return "angenommen";
   },
   "eingang.sensor": (db, h) => eingang(db, h, "sensor"),

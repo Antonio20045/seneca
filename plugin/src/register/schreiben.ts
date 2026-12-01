@@ -73,7 +73,7 @@ const WIRKUNG: Record<string, (db: Register, id: string, nach: string) => void> 
   uebergabe_wecken: (db, id, nach) => {
     const k = hole(db, "auftrag", id), e = k.eltern_id ? hole(db, "auftrag", String(k.eltern_id)) : undefined;
     if (!e || e.zustand !== "wartet" || e.verantwortlich === k.verantwortlich) return;
-    if (nach === "laeuft" && (k.arbeitsart === "pruefen" || laeufe(db, id).length)) return;
+    if (nach === "laeuft" && laeufe(db, id).length) return;
     ereignis(db, { art: "befund", auftrag_id: String(e.id), satz: `${k.verantwortlich} hat deine Übergabe „${k.titel}“ ${{ laeuft: "aufgenommen", geparkt: "angehalten", verworfen: "verworfen" }[nach] ?? nach}.`, daten: { art: "uebergabe", kind: id, nach } });
     uebergang(db, "auftrag", String(e.id), "bereit", "uebergabe", { naechster_anlass: uhr.jetzt() });
   },
@@ -104,16 +104,10 @@ export function uebergang(db: Register, art: Maschine, id: string, nach: string,
 export type NeuerAuftrag = {
   art: "auftrag" | "unterauftrag" | "vorschlag" | "idee" | "dauerauftrag" | "system" | "eigener";
   wortlaut: string; wortlaut_quelle: string; titel: string; ziel: string; abnahme: string; abnahme_durch: string;
-  pruefer_noetig: boolean; verantwortlich: string; auftraggeber: string; quelle: string; bereich: string; arbeitsart: string;
+  verantwortlich: string; auftraggeber: string; quelle: string; bereich: string; arbeitsart: string;
   eltern_id?: string; projekt?: string; stufe_fest?: string; schaetzung_min?: number; frist?: number; naechster_anlass?: number;
   nachricht?: { kennung: string; text: string };
 };
-
-export function hermesPr(...texte: (string | undefined | null)[]): boolean {
-  const t = texte.filter(Boolean).join(" ");
-  return /\bPRs?\s*#?\d+\b/i.test(t) || /Antonio20045\/seneca\/pull|\bBausystem-PRs?\b/i.test(t) || (/\bhermes\b/i.test(t) && /\b(PRs?|pull[- ]?requests?|merge|approve|freigabe)\b/i.test(t));
-}
-const HERMES_PR_SATZ = "Hermes- und Bausystem-PRs prüft nur die Kette mit ihrem eigenen Prüfer, nicht der Prüfer von OpenClaw. Es wird kein Auftrag an den Prüfer angelegt: Starte oder führe das Paket mit paket-start, die Kette liest und gibt frei.";
 
 const START = { auftrag: "bereit", unterauftrag: "bereit", dauerauftrag: "bereit", system: "bereit", eigener: "bereit", vorschlag: "vorgeschlagen", idee: "geparkt" };
 
@@ -128,16 +122,15 @@ export function auftragAnlegen(db: Register, a: NeuerAuftrag, zusatz: object = {
     if (fehlt.length) throw new Error(`Auftrag: ${fehlt.join(", ")} fehlt`);
     if (a.art === "auftrag" && !a.nachricht?.text.includes(a.wortlaut)) throw new Error("Der Wortlaut steht so nicht in der Nachricht.");
     if (a.nachricht && verbrauchtAls(db, a.nachricht.kennung) === "antwort") throw new Error("Diese Nachricht war schon eine Antwort.");
-    if (a.verantwortlich === "pruefer" && hermesPr(a.wortlaut, a.titel, a.ziel, a.abnahme, a.projekt)) throw new Error(HERMES_PR_SATZ);
     if (a.art === "unterauftrag" && !a.eltern_id) throw new Error("Unterauftrag braucht eltern_id.");
     const zustand = START[a.art];
     regel("auftrag", NEU, zustand);
     const id = neueId();
     const t = uhr.jetzt();
-    const { art, nachricht, pruefer_noetig, ...rest } = a;
+    const { art, nachricht, ...rest } = a;
     einfuegen(db, "auftrag", {
       ...rest, eltern_id: a.eltern_id ?? null, projekt: a.projekt ?? null, stufe_fest: a.stufe_fest ?? null, schaetzung_min: a.schaetzung_min ?? null, frist: inMs(a.frist),
-      id, zustand, pruefer_noetig: pruefer_noetig ? 1 : 0, kostenrahmen_cent: 0, anlass: "neu", erstellt: t, geaendert: t,
+      id, zustand, pruefer_noetig: 0, kostenrahmen_cent: 0, anlass: "neu", erstellt: t, geaendert: t,
       naechster_anlass: a.naechster_anlass ?? (zustand === "bereit" ? t + regelMs("rueckgaengig_s") : null),
     });
     ereignis(db, { art: "auftrag.angelegt", wer: a.auftraggeber, auftrag_id: id, schluessel: nachricht?.kennung, satz: a.titel,
@@ -448,7 +441,7 @@ export function korrekturZuruecknehmen(db: Register, nr: number): string {
     if (umkehr) {
       auftragAnlegen(db, {
         art: "system", wortlaut: umkehr, wortlaut_quelle: `korrektur:${nr}`, titel: umkehr.slice(0, regelZahl("titel_zeichen")),
-        ziel: "Der alte Stand gilt wieder", abnahme: k.ort === "skill" ? "skill_workshop meldet die Änderung" : "Prüffall zeigt den alten Stand", abnahme_durch: "beleg", pruefer_noetig: k.ort !== "skill",
+        ziel: "Der alte Stand gilt wieder", abnahme: k.ort === "skill" ? "skill_workshop meldet die Änderung" : "Prüffall zeigt den alten Stand", abnahme_durch: "beleg",
         verantwortlich: k.ort === "skill" ? String(e.wer ?? "seneca") : String(sperre?.verantwortlich), auftraggeber: "antonio", quelle: "du", bereich: "Privat", arbeitsart: k.ort === "skill" ? "skill" : "bauen",
       });
     }

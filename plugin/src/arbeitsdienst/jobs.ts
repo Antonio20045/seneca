@@ -111,7 +111,7 @@ export function kalenderWacheJob(db: Register): void {
     wertSetzen(db, `zuspaet:${t.uid}`, String(neu), "seneca");
     vorschlagAnlegen(db, {
       wortlaut: `${name} schreiben, dass Antonio um ${um} da ist. Danach ankunft:${t.uid} auf ${neu} setzen.`, wortlaut_quelle: `zuspaet:${t.uid}`, titel: `${name} schreiben: ${um} da`,
-      ziel: `${name} weiß, dass Antonio um ${um} kommt`, abnahme: "Nachricht ist raus", abnahme_durch: "beleg", pruefer_noetig: false, verantwortlich: regelText("dauerauftraege_von"),
+      ziel: `${name} weiß, dass Antonio um ${um} kommt`, abnahme: "Nachricht ist raus", abnahme_durch: "beleg", verantwortlich: regelText("dauerauftraege_von"),
       auftraggeber: regelText("dauerauftraege_von"), bereich: "Privat", arbeitsart: "standard", herkunft: `zuspaet:${t.uid}`,
       frage: { text: `Soll ich ${name} schreiben, dass du ${um} da bist?`, was_passiert_ist: `Du bist noch am Schreibtisch. ${t.titel} beginnt bald, der Weg dauert länger als die Zeit bis dahin.`, empfehlung: "Senden", frist: da, ja: "Senden" },
     });
@@ -179,7 +179,7 @@ function dauerauftrag(db: Register, wer: string, arbeitsart: string, wortlaut: s
   const da = auftraege(db, ZUSTAENDE.slice(0, 6)).find((a) => a.quelle === "dauerauftrag" && a.verantwortlich === wer && a.arbeitsart === arbeitsart); if (da) return void (da.wortlaut !== wortlaut && auftragSetzen(db, String(da.id), { wortlaut, ziel: wortlaut, titel: wortlaut.split(":")[0] }, "Wortlaut aus dem Code"));
   auftragAnlegen(db, {
     art: "dauerauftrag", wortlaut, wortlaut_quelle: "mandat", titel: wortlaut.split(":")[0], ziel: wortlaut, abnahme: "Fortschreibung mit Beleg", abnahme_durch: "beleg",
-    pruefer_noetig: false, verantwortlich: wer, auftraggeber: wer, quelle: "dauerauftrag", bereich: mandat(wer).bereich[0], arbeitsart,
+    verantwortlich: wer, auftraggeber: wer, quelle: "dauerauftrag", bereich: mandat(wer).bereich[0], arbeitsart,
     naechster_anlass: naechsterTermin({ arbeitsart, verantwortlich: wer }, uhr.jetzt()),
   });
 }

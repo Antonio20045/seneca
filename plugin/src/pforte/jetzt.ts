@@ -58,15 +58,14 @@ function haelt(db: Register, a: Zeile, fragenOffen: Set<string>, jetzt: number) 
 export function teamJetzt(db: Register, jetzt: number) {
   const tagBeginn = letzteUhrzeit(regelText("tag_grenze"), jetzt), aktiv = aktiveLaeufe(db), offen = fragen(db, "offen"), offenIds = new Set(offen.map((f) => String(f.id)));
   const wartend = auftraege(db, ["wartet"]).filter(eigen), bereit = auftraege(db, ["bereit"]).filter(eigen), fertig = fertigHeute(db, tagBeginn), bei = [...werte(db, "antwortet:agent:")];
-  const paket = pakete(db, tagBeginn), bauer = regelText("bahnen_von"), pruefer = regelText("pruefer"), ci = paket.liste.filter((b) => b.phase === "ci" && b.zustand === "laeuft");
+  const paket = pakete(db, tagBeginn), bauer = regelText("bahnen_von");
   const alle = mitarbeiter().map((name) => {
     const l = aktiv.filter((x) => x.mitarbeiter === name), lauf = l.find((x) => x.zustand !== "haengt");
     const antwort = bei.filter(([k, v]) => k.startsWith(`antwortet:agent:${name}:`) && Number(v) > jetzt - regelMs("antwortet_max_min")).map(([, v]) => Number(v)).sort((x, y) => x - y)[0];
     const luecke = lauf || antwort ? undefined : beendeteLaeufe(db, name, jetzt - regelMs("team_luecke_s")).find((x) => ["bereit", "laeuft"].includes(String(hole(db, "auftrag", String(x.auftrag_id)).zustand)));
     const arbeit = lauf ?? luecke, a = arbeit ? hole(db, "auftrag", String(arbeit.auftrag_id)) : undefined;
     const jetztSatz = a && arbeit ? { auftrag_id: a.id, titel: klartext(String(a.titel)), satz: arbeit.letzter_schritt ?? null, schritt_um: arbeit.letzter_schritt_um, seit: seitArbeit(db, String(a.id), jetzt), ort: arbeit.ort }
-      : antwort ? { auftrag_id: null, titel: null, satz: "antwortet dir", schritt_um: null, seit: antwort, ort: null }
-        : name === pruefer && ci.length ? { auftrag_id: null, titel: null, satz: `prüft ${ci.length} ${ci.length === 1 ? "Paket" : "Pakete"} in CI und Abnahme`, schritt_um: null, seit: Math.min(...ci.map((b) => b.seit)), ort: "Server" } : null;
+      : antwort ? { auftrag_id: null, titel: null, satz: "antwortet dir", schritt_um: null, seit: antwort, ort: null } : null;
     const haelt_ = [...l.filter((x) => x.zustand === "haengt").map((x) => ({ auftrag_id: x.auftrag_id, titel: klartext(String(hole(db, "auftrag", String(x.auftrag_id)).titel)), grund: klartext(`Kein neuer Schritt${x.letzter_schritt ? `, zuletzt: ${x.letzter_schritt}` : ""}`), seit: x.letzter_schritt_um,
       alter_min: minuten(jetzt - Number(x.letzter_schritt_um)), wiedervorlage: false, ohne_frage: false, ohne_uebergabe: null, satz: null })),
       ...wartend.filter((x) => x.verantwortlich === name).map((x) => haelt(db, x, offenIds, jetzt)).filter((x) => x !== null)];
@@ -97,7 +96,7 @@ export function abgleichJob(db: Register): void {
   const an = regelText("bausystem"), titel = `Anzeige weicht ab: ${probleme[0] ?? ""}`.slice(0, regelZahl("titel_zeichen"));
   if (probleme.length && !auftraege(db, ["bereit", "laeuft", "wartet", "geparkt"]).some((a) => a.verantwortlich === an && a.titel === titel)) {
     const id = auftragAnlegen(db, { art: "eigener", quelle: "eigene_idee", wortlaut: `${satz} Finde die Ursache in pforte/jetzt.ts oder im Register und behebe sie. Das ist ein Auftrag für Engineering, keine Frage an Antonio.`, wortlaut_quelle: "abgleich", titel, ziel: "Anzeige und Register zeigen dasselbe",
-      abnahme: "Der Abgleich meldet nichts mehr", abnahme_durch: "beleg", pruefer_noetig: false, verantwortlich: an, auftraggeber: "seneca", bereich: mandat(an).bereich[0], arbeitsart: "bauen" }).id;
+      abnahme: "Der Abgleich meldet nichts mehr", abnahme_durch: "beleg", verantwortlich: an, auftraggeber: "seneca", bereich: mandat(an).bereich[0], arbeitsart: "bauen" }).id;
     befund(db, { art: "abgleich", auftrag_id: id, satz });
   }
   for (const m of t.mitarbeiter) for (const h of m.haelt) {

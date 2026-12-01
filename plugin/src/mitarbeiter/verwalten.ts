@@ -14,7 +14,7 @@ export async function mitarbeiterVerwalten(db: Register, befehl: Befehl, p: Eing
   const { aktion, name } = p, repo = dirname(ordner()), ws = join(homedir(), ".openclaw", "team", name), ort = join(ordner(), name), seneca = join(ordner(), regelText("dauerauftraege_von"), "mandat");
   if (!/^[a-z][a-z0-9-]{1,30}$/.test(name)) throw new Error("Der Name besteht aus kleinen Buchstaben, Ziffern und Bindestrichen.");
   if (mitarbeiter().includes(name) === (aktion === "anlegen")) throw new Error(`${name} ${aktion === "anlegen" ? "gibt es schon" : "gibt es nicht"}.`);
-  if (aktion !== "aendern" && [regelText("dauerauftraege_von"), regelText("pruefer")].includes(name)) throw new Error(`${name} bleibt.`);
+  if (aktion !== "aendern" && name === regelText("dauerauftraege_von")) throw new Error(`${name} bleibt.`);
   const gateway = async (methode: string, params: object) => {
     const r = await befehl([regelText("openclaw_befehl"), "gateway", "call", methode, "--json", "--params", JSON.stringify(params)], regelMs("takt_job_haengt_s"));
     if (r.code !== 0) throw new Error(`${methode}: ${r.stderr.slice(0, 200)}`);

@@ -33,7 +33,7 @@ export function auftragVonAntonio(db: Register, wortlaut: string, mehr: Partial<
   const kennung = `msg-${wortlaut.length}-${uhr.jetzt()}`;
   return auftragAnlegen(db, {
     art: "auftrag", wortlaut, wortlaut_quelle: kennung, titel: wortlaut.slice(0, 40), ziel: "Ergebnis mit Beleg", abnahme: "Beleg liegt vor",
-    abnahme_durch: "antonio", pruefer_noetig: false, verantwortlich: "produkt", auftraggeber: "antonio", quelle: "du", bereich: "Sundartha",
+    abnahme_durch: "antonio", verantwortlich: "produkt", auftraggeber: "antonio", quelle: "du", bereich: "Sundartha",
     arbeitsart: "bauen", nachricht: { kennung, text: `Antonio: ${wortlaut}` }, ...mehr,
   }).id;
 }

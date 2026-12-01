@@ -11,7 +11,7 @@ function anstossen(db: Register, an: string, thema: string, wortlaut: string, zi
   if (wert(db, `statistik:offen:${thema}`)) return undefined;
   const { id } = auftragAnlegen(db, {
     art: "eigener", quelle: "eigene_idee", wortlaut, wortlaut_quelle: `statistik:${thema}`, titel: `Übersicht: ${was}`.slice(0, regelZahl("titel_zeichen")), ziel,
-    abnahme: "Übersicht gebaut oder angepasst, oder ein Satz, warum keine nötig ist", abnahme_durch: "beleg", pruefer_noetig: false,
+    abnahme: "Übersicht gebaut oder angepasst, oder ein Satz, warum keine nötig ist", abnahme_durch: "beleg",
     verantwortlich: an, auftraggeber: an, bereich: mandat(an).bereich[0], arbeitsart: "oberflaeche_bauen",
   });
   wertSetzen(db, `statistik:offen:${thema}`, id, an, uhr.jetzt() + regelMs("statistik_anlass_tage"));

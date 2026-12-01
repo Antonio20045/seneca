@@ -45,14 +45,12 @@ function entschiedenSicht(db: Register, f: Zeile) {
   return { zeit: f.antwort_um, titel, unter: [GERAET[String(f.antwort_geraet)], folge].filter(Boolean).join(" · ") };
 }
 
-function abnahmeSicht(db: Register, a: Zeile) {
+function abnahmeSicht(a: Zeile) {
   const e = JSON.parse(String(a.ergebnis ?? "null")) ?? {};
-  const pruefung = db.prepare("SELECT ergebnis, geaendert FROM auftrag WHERE eltern_id = ? AND arbeitsart = 'pruefen' AND zustand = 'erledigt' ORDER BY geaendert DESC").get(String(a.id));
-  const urteil = JSON.parse(String(pruefung?.ergebnis ?? "null"))?.satz;
   const { kursiv, transkript, geaendert, vorher, vorher_s, unterschied, dateien, folge, ergebnis } = e;
-  return { id: a.id, titel: a.titel, projekt: a.projekt ?? a.bereich, art: e.art ?? null, satz: [e.satz, urteil && `Prüfer: ${urteil}`].filter(Boolean).join(" ") || null,
+  return { id: a.id, titel: a.titel, projekt: a.projekt ?? a.bereich, art: e.art ?? null, satz: e.satz || null,
     hoerprobe_s: e.hoerprobe_s ?? null, beleg: e.links?.[0] ?? null, an: anzeigeName(String(a.verantwortlich)), art_name: ART[e.art]?.[1] ?? null,
-    pruefer: urteil ?? null, geprueft: pruefung?.geaendert ?? null, kursiv, transkript, geaendert, vorher, vorher_s, unterschied, dateien, folge, ergebnis };
+    kursiv, transkript, geaendert, vorher, vorher_s, unterschied, dateien, folge, ergebnis };
 }
 
 function zaehlen<T>(liste: T[], schluessel: (x: T) => string): [string, number][] {
@@ -66,7 +64,7 @@ export function buendelFortschritt(db: Register, offen: Zeile[], jetzt: number) 
     .filter((d) => d.ergebnis === "angenommen" && (d.art === "abnahme.passt" || d.art === "abnahme.nachbessern")).reverse();
   const fertig = [...new Map(handlungen.map((d) => [d.ziel, d])).values()].map((d) => ({ art: d.art, a: hole(db, "auftrag", d.ziel) }));
   const sortiert = [...offen].sort((x, y) => Number(x.naechster_anlass ?? 0) - Number(y.naechster_anlass ?? 0));
-  const liste = sortiert.map((a) => abnahmeSicht(db, a));
+  const liste = sortiert.map((a) => abnahmeSicht(a));
   const rest = liste.slice(1);
   const arten = (l: { art: string | null }[]) => Object.keys(ART).map((k) => [k, l.filter((r) => r.art === k).length] as const).filter(([, n]) => n).map(([k, n]) => zahl(n, ART[k]));
   const gesamt = fertig.length + offen.length;

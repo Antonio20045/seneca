@@ -48,7 +48,7 @@ function wecke(db: Register, wer: string, text: string, jetzt: number): boolean 
   if (a && !["wartet", "bereit"].includes(String(a.zustand))) return false;
   const id = a ? String(a.id) : auftragAnlegen(db, {
     art: "eigener", quelle: "eigene_idee", wortlaut: WORTLAUT, wortlaut_quelle: "bahnen", titel: "Hermes-Bahnen führen", ziel: "Alle Hermes-Pakete laufen, halten mit Grund oder sind abgelegt; die Plätze sind voll, solange Pakete offen sind.",
-    abnahme: "Stand der Bahnen mit Beleg", abnahme_durch: "beleg", pruefer_noetig: false, verantwortlich: wer, auftraggeber: wer, bereich: mandat(wer).bereich[0], arbeitsart: "bahnen", naechster_anlass: jetzt,
+    abnahme: "Stand der Bahnen mit Beleg", abnahme_durch: "beleg", verantwortlich: wer, auftraggeber: wer, bereich: mandat(wer).bereich[0], arbeitsart: "bahnen", naechster_anlass: jetzt,
   }).id;
   befund(db, { art: "bahnen", auftrag_id: id, satz: text });
   if (a?.zustand === "wartet") uebergang(db, "auftrag", id, "bereit", "bahnen", { naechster_anlass: jetzt });

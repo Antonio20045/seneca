@@ -42,7 +42,7 @@ function sperreAnEngineering(db: Register, nr: number, kern: string, wortlaut: s
   if (alt) uebergang(db, "auftrag", String(alt.id), "verworfen", `Eintrag ${nr} ersetzt Eintrag ${ersetzt}`);
   if (!anlegen || offen.some((a) => a !== alt && a.titel === titel && a.verantwortlich === an)) return;
   auftragAnlegen(db, { art: "eigener", quelle: "du", wortlaut, wortlaut_quelle: `eintrag:${nr}`, titel, ziel: `Die Regel „${kern}“ (Eintrag ${nr}) ist technisch gesperrt, mit Prüffall`, abnahme: "Prüffall zeigt die Sperre", abnahme_durch: "antonio",
-    pruefer_noetig: true, verantwortlich: an, auftraggeber: "antonio", bereich: mandat(an).bereich[0], arbeitsart: "bauen" }, { eintrag: nr });
+    verantwortlich: an, auftraggeber: "antonio", bereich: mandat(an).bereich[0], arbeitsart: "bauen" }, { eintrag: nr });
 }
 
 function paketHalten(nr: string, grund: string): void {
