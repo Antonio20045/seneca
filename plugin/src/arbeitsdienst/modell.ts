@@ -14,15 +14,14 @@ const MODELL: Record<Exclude<Stufe, "lokal">, () => string> = {
   groq: () => regelText("modell_groq"),
 };
 
-export function freiGrund(stufe: string, verantwortlich: string, text: string, arbeitsart = ""): string | undefined {
+export function freiGrund(stufe: string, verantwortlich: string, text: string): string | undefined {
   if (!FREI.includes(stufe as Stufe)) return undefined;
   if (!regelListe("frei_werkzeuge").includes(stufe)) return `${stufe} kann in Läufen mit Werkzeugen noch nicht eingesetzt werden (nicht nachgewiesen). Wähle haiku, sonnet oder opus.`;
-  if (regelListe("frei_ohne_pruefung_arbeitsarten").includes(arbeitsart)) return undefined;
   if (regelListe("frei_verboten_mitarbeiter").includes(verantwortlich) || new RegExp(regelListe("frei_code_mitarbeiter").includes(verantwortlich) ? regelText("frei_verboten_wort_code") : regelText("frei_verboten_wort"), "i").test(text)) return "Live-Kundendaten von Hermes gehen nie an ein freies Modell. Wähle sonnet.";
   return undefined;
 }
 
-export const freiMoeglich = (art: string, wer: string, text: string, frei: string[]): boolean => (frei.includes(art) || (art === "standard" && regelListe("frei_standard_mitarbeiter").includes(wer))) && !freiGrund("gemini", wer, text, art);
+export const freiMoeglich = (art: string, wer: string, text: string, frei: string[]): boolean => (frei.includes(art) || (art === "standard" && regelListe("frei_standard_mitarbeiter").includes(wer))) && !freiGrund("gemini", wer, text);
 
 export function waehle(a: Zeile, m: Mandat, frei: string[] = []): { stufe: Exclude<Stufe, "lokal">; modell: string; ort: Ort; lokal: boolean } {
   const eintrag = m.modellstufen.arbeitsarten[String(a.arbeitsart)] ?? m.modellstufen.standard, mandatStufe = typeof eintrag === "string" ? eintrag : eintrag.stufe;

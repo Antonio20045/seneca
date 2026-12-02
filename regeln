@@ -379,9 +379,8 @@ frei_verboten_wort hermes|kunde|render-datenbank|zoho|produktionslog
 frei_code_mitarbeiter engineer
 frei_verboten_wort_code kunde|render-datenbank|zoho|produktionslog
 modell_grund_zeichen 15
-frei_standard_arbeitsarten rundgang,morgenbericht,briefing,rueckblick,statistik_anlegen,tafel_bauen,eingang,recherche,bahnen
+frei_standard_arbeitsarten rundgang,morgenbericht,briefing,rueckblick,statistik_anlegen,tafel_bauen,eingang,recherche
 frei_standard_mitarbeiter seneca,trainer,branding,recherche,produkt,engineer
-frei_ohne_pruefung_arbeitsarten bahnen
 kontext_zeichen_frei 2500
 kontext_gilt_frei 3
 frei_tage_sicht 7
@@ -389,7 +388,7 @@ frei_anteil_ziel_pct 50
 frei_anteil_pruefen_h 24
 frei_anteil_min_laeufe 10
 gegenwert_lauf_ein_cent_je_mio 37
-frei_nie_arbeitsarten bauen,pruefen,steuern,bau,code,oberflaeche_bauen,standard
+frei_nie_arbeitsarten bahnen,bauen,pruefen,steuern,bau,code,oberflaeche_bauen,standard
 modell_wahl opus,sonnet,haiku,gemini,mistral,groq
 frei_warte_kurz_s 2
 frei_schluesseldatei /home/ubuntu/.config/openclaw-konten/dienste.env
