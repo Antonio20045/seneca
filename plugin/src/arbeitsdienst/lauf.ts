@@ -4,6 +4,7 @@ import { auftragAnlegen, auftragSetzen, echt, befund, modellaufrufSchreiben, ere
 import { naechsteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { bauregeln, mandat, mitarbeiter, rolle } from "../team.ts";
 import { aboFehler, aboFrei, aboReihenfolge } from "./abo.ts";
+import { bahnenOffen } from "./bahnen.ts";
 import { euro, kostenCent } from "./kosten.ts";
 import { FREI, freiGrund, freiMoeglich, waehle } from "./modell.ts";
 import { knoten } from "./rechenknoten.ts";
@@ -64,7 +65,7 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
     return "ruht";
   }
   const m = mandat(wer);
-  if (aktiveLaeufe(db).length >= regelZahl("parallel_max")) return "voll";
+  if (aktiveLaeufe(db).length >= regelZahl("parallel_max") + Number(a.arbeitsart === "bahnen")) return "voll";
   const { stufe, modell, ort, lokal } = waehle(a, m, freiStandard(db)), frei = FREI.includes(stufe);
   const abos = aboReihenfolge(db, jetzt, true, wer);
   if (!abos.length && !frei) return "abos";
@@ -272,7 +273,7 @@ export function werkzeugFortschreiben(db: Register, sitzung: string, p: Fortschr
   const l = laufender(db, sitzung), a = hole(db, "auftrag", String(l.auftrag_id)), wer = String(l.mitarbeiter), bei = p.hebel_bei === wer ? "ich" : String(p.hebel_bei ?? "").toLowerCase(), pflicht = !regelListe("engpass_ohne_arbeitsarten").includes(String(a.arbeitsart)), offen = pflicht && p.ergebnis !== "fertig";
   if (pflicht && String(p.schneller ?? "").length < regelZahl("schneller_zeichen_min")) throw new Error("schneller fehlt: ein konkreter Vorsatz, wie dein nächster Lauf schneller wird (z. B. „Prüfläufe parallel starten statt nacheinander“)."); if (offen && (String(p.engpass ?? "").length < regelZahl("engpass_zeichen_min") || !["ich", "antonio", ...mitarbeiter()].includes(bei))) throw new Error(`engpass fehlt: kritischer Pfad deines Ziels (was fehlt noch, was hängt, wie lange noch) und der eine größte Hebel, der die Restzeit am stärksten verkürzt; hebel_bei: ich, antonio oder ${mitarbeiter().filter((x) => x !== wer).join(", ")}.`);
   if (offen && bei !== "ich" && !(bei === "antonio" ? fragtAntonio(db, String(a.id)) : kinder(db, String(a.id)).some((k) => k.verantwortlich === bei && (Number(k.erstellt) >= Number(l.gestartet) || ["bereit", "laeuft"].includes(String(k.zustand)))) || ereignisse(db, { art: "befund", lauf_id: String(l.id) }).some((e) => !!e.auftrag_id && hole(db, "auftrag", String(e.auftrag_id)).verantwortlich === bei))) throw new Error(`Der größte Hebel liegt bei ${bei}. Schieb ihn in diesem Lauf an: ${bei === "antonio" ? "seneca_frage mit Empfehlung" : `Übergabe (seneca_auftrag art unterauftrag, an ${bei}) oder nachfassen`}, Satz „Das ist der größte Hebel: …“. Dann schreib fort.`);
-  if (p.ergebnis === "wartet" && !(p.wartet_auf && p.folge && p.nachfass_um)) throw new Error("wartet braucht wartet_auf, Folge und Nachfasszeit."); if (p.nachfass_um !== undefined && !(p.nachfass_um > uhr.jetzt())) throw new Error("nachfass_um liegt nicht in der Zukunft. Zeit in Millisekunden angeben.");
+  const unbelegt = a.arbeitsart === "bahnen" ? bahnenOffen(db, l, `${p.letzter_stand} ${(p.befunde ?? []).join(" ")}`) : []; if (unbelegt.length) throw new Error(`Diese Bahnen stehen noch (Halt, Startgrenze, Konflikt, rote Prüfung, vergessen oder Platz frei): ${unbelegt.map((n) => `#${n}`).join(", ")}. Tu je Kette etwas in diesem Lauf: mit ~/bin/paket-start <Nr> nach einer Änderung neu starten (oder --ablegen <Nr> <Grund>), die Code-Arbeit mit seneca_auftrag unterauftrag an engineer übergeben oder Antonio mit seneca_frage fragen. Schreib dann in letzter_stand je Kette „#<Nr>: was du getan hast“.`); if (p.ergebnis === "wartet" && !(p.wartet_auf && p.folge && p.nachfass_um)) throw new Error("wartet braucht wartet_auf, Folge und Nachfasszeit."); if (p.nachfass_um !== undefined && !(p.nachfass_um > uhr.jetzt())) throw new Error("nachfass_um liegt nicht in der Zukunft. Zeit in Millisekunden angeben.");
   if (p.ergebnis === "wartet" && wartetAufAntonio(p.wartet_auf) && !fragtAntonio(db, String(l.auftrag_id))) throw new Error(OHNE_FRAGE);
   if (p.ergebnis === "fertig" && !p.beleg) throw new Error("fertig braucht einen Beleg.");
   if (a.quelle === "dauerauftrag" && (p.befunde ?? []).some((b) => b.length > 140 || /\b(PR|Issue|Staging|Render|Commit|Beleg)\b|_arbeit|\d{5,}/.test(b))) throw new Error("Berichtszeile für Antonio: höchstens 140 Zeichen in Alltagssprache, ohne PR, Issue, Staging, Pfade oder Nummern; Belege gehören in den Beleg."); for (const satz of p.befunde ?? []) befund(db, { art: "teilergebnis", satz, auftrag_id: String(l.auftrag_id), lauf_id: String(l.id), beleg: p.beleg });
