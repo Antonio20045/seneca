@@ -170,7 +170,7 @@ test("PF16 Standardarbeit geht frei, auch beim Engineer mit Hermes-Repo im Text,
   assert.notEqual(stufe((await neu("Kundenliste prüfen")).auftrag_id), "gemini");
   assert.match(String((await neu("Kette prüfen", { modell: "sonnet" })).fehler), /modell_grund/);
   const mit = await neu("Kette prüfen", { modell: "sonnet", modell_grund: "viele Dateien, gemini scheitert" });
-  assert.equal(stufe(mit.auftrag_id), "sonnet"); assert.ok(ereignisse(p.db, { art: "befund" }).some((e) => /gemini scheitert/.test(String(e.satz)))); zurueck();
+  assert.equal(hole(p.db, "auftrag", mit.auftrag_id).stufe_fest, "sonnet"); assert.equal(stufe(mit.auftrag_id), "gemini", "Claude nur als Rückfall"); assert.ok(ereignisse(p.db, { art: "befund" }).some((e) => /gemini scheitert/.test(String(e.satz)))); zurueck();
 });
 
 const FEHLER_503 = { role: "assistant", content: [], stopReason: "error", errorMessage: '503 {"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}' };
@@ -211,5 +211,17 @@ test("PF16 Freier Lauf ohne Fortschreibung bekommt im selben Lauf einmal den Hin
   p.ende(String(l.sitzung), 40);
   assert.equal(laeufe(p.db, id)[0].zustand, "abgebrochen"); assert.equal(p.starts.length, vorher + 1, "nur einmal nachgehakt");
   assert.equal((await naechsterLauf(p, id)).modell, KETTE[1]);
+  zurueck();
+});
+
+test("PF16 Festes sonnet des Erstellers gilt erst nach der freien Kette, genau dieses Modell statt Haiku; opus, Kundendaten und bauen bleiben sofort bei Claude", async () => {
+  const p = ladePlugin(), zurueck = regelnMit({ frei_werkzeuge: "gemini", parallel_max: "9" }); um("10:00"); nurWach(p.db, "engineer");
+  const neu = async (text: string, mehr: object) => ((await p.werkzeug("seneca_auftrag", "agent:engineer:s", "engineer", { art: "eigener", wortlaut: text, ziel: "Zahl 3 Stück", frist: uhr.jetzt() + 86400000, abnahme: "liegt vor", modell_grund: "viele Dateien, gemini scheitert", ...mehr })) as Record<string, string>).auftrag_id;
+  const id = await neu("Kette prüfen", { modell: "sonnet" }), opus = await neu("Kette zwei prüfen", { modell: "opus" }), bau = await neu("Kette drei bauen", { modell: "sonnet", arbeitsart: "bauen" });
+  spaeter(60000); await faelligeAuftraegeJob(p.db, p.starte);
+  assert.equal(laeufe(p.db, id)[0].modell, KETTE[0]); assert.equal(laeufe(p.db, opus)[0].stufe, "opus"); assert.equal(laeufe(p.db, bau)[0].stufe, "sonnet");
+  assert.ok(ereignisse(p.db, { art: "befund" }).some((e) => /Ersteller wollte sonnet; frei zuerst/.test(String(e.satz))));
+  for (let i = 0; i < KETTE.length; i++) { const l = i ? await naechsterLauf(p, id) : laeufe(p.db, id)[0]; p.ende(String(l.sitzung), 40); p.ende(String(l.sitzung), 40); }
+  const h = await naechsterLauf(p, id); assert.equal(h.stufe, "sonnet"); assert.ok(ereignisse(p.db, { art: "befund" }).some((e) => /dieser Lauf auf sonnet/.test(String(e.satz))));
   zurueck();
 });
