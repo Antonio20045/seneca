@@ -360,7 +360,7 @@ frei_max_aus_max 16384
 frei_max_aus_orchestrator 4096
 frei_temperatur 0.2
 frei_sperre_429_s 60
-frei_sperre_5xx_s 30
+frei_sperre_5xx_s 5
 frei_sperre_auth_min 60
 frei_fehler_fenster_h 24
 frei_stichprobe_min 20
@@ -373,8 +373,9 @@ gegenwert_aus_cent_je_mio 1000
 mio_token 1000000
 prozent 100
 frei_sperre_tag_h 6
-frei_kette gemini-frei/gemini-3.5-flash-lite,gemini-frei/gemini-3.1-flash-lite,gemini-frei/gemini-flash-lite-latest,gemini-frei/gemma-4-31b-it,gemini-frei/gemma-4-26b-a4b-it
+frei_kette gemini-frei/gemini-3.5-flash-lite,gemini-frei/gemini-3.1-flash-lite,gemini-frei/gemini-flash-lite-latest
 frei_sperre_lauf_min 10
+frei_wiederholen_max_s 60
 modell_mistral mistral/mistral-medium-latest
 modell_groq groq/openai/gpt-oss-120b
 frei_werkzeuge gemini

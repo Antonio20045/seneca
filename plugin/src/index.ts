@@ -12,7 +12,7 @@ import { abgleichJob } from "./pforte/jetzt.ts";
 import { faelligeAuftraegeJob, faelligeWirkungenJob, gespraecheJob, kalenderWacheJob, laeufePruefenJob, nachNeustart, pflegenJob, type Befehl } from "./arbeitsdienst/jobs.ts";
 import { freiAnteilJob } from "./arbeitsdienst/jobs.ts";
 import { aboGesetzt, kontenJob } from "./arbeitsdienst/abo.ts";
-import { agentEnde, fragenZurueckziehen, laufGestoppt, unteragentFehler, werkzeugBeginn, werkzeugProtokoll, kontext, merkeNachricht, nachrichtVon, werkzeugAntwort, werkzeugAuftrag, werkzeugFortschreiben, werkzeugFrage, werkzeugVerstanden, type AuftragEingabe, type Fortschreibung } from "./arbeitsdienst/lauf.ts";
+import { agentEnde, nachhaken, fragenZurueckziehen, laufGestoppt, unteragentFehler, werkzeugBeginn, werkzeugProtokoll, kontext, merkeNachricht, nachrichtVon, werkzeugAntwort, werkzeugAuftrag, werkzeugFortschreiben, werkzeugFrage, werkzeugVerstanden, type AuftragEingabe, type Fortschreibung } from "./arbeitsdienst/lauf.ts";
 import { takt } from "./arbeitsdienst/takt.ts";
 import { lesenWerkzeug, ruhe, stand, uhrStand } from "./pforte/stand.ts";
 import { planenJob } from "./pforte/planen.ts";
@@ -191,7 +191,9 @@ export default {
       const summe = (f: (u: Nutzung) => number | undefined) => nutzung.reduce((n, u) => n + (f(u) ?? 0), 0);
       const dollar = nutzung.some((u) => u.cost?.total !== undefined) ? summe((u) => u.cost?.total) : undefined;
       const tokens = { ein: summe((u) => (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0)), aus: summe((u) => u.output), cent: dollar === undefined ? undefined : Math.round(dollar * 100) };
-      agentEnde(db, ctx.sessionKey ?? "", `${event.error ?? ""}${JSON.stringify(event.messages.at(-1) ?? "")}`, tokens);
+      const letzte = `${event.error ?? ""}${JSON.stringify(event.messages.at(-1) ?? "")}`, weiter = event.error ? undefined : nachhaken(db, ctx.sessionKey ?? "", letzte, tokens.ein + tokens.aus);
+      if (weiter) { api.runtime.subagent.run({ sessionKey: ctx.sessionKey ?? "", message: weiter.text, model: weiter.modell, idempotencyKey: weiter.schluessel, toolsAlsoAllow: alle.map((w) => w[0]), deliver: false }).catch((f) => agentEnde(db, ctx.sessionKey ?? "", String(f), tokens)); return; }
+      agentEnde(db, ctx.sessionKey ?? "", letzte, tokens);
       unteragentEnde(db, ctx.sessionKey ?? "", tokens); antwortet(db, ctx.sessionKey ?? "", false);
       nachlese(db, ctx.sessionKey ?? "", nachrichtVon(ctx.sessionKey ?? ""), event.messages);
     });
