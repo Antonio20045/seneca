@@ -7,7 +7,7 @@ import { faelligeAuftraegeJob, laeufePruefenJob } from "../src/arbeitsdienst/job
 import { frei, ueberVerteiler, verteilerZuruecksetzen } from "../src/modelle/verteiler.ts";
 import { ereignisse, freiStandard, hole, laeufe, modellBericht, uhr } from "../src/register/lesen.ts";
 import { mandat } from "../src/team.ts";
-import { frischesRegister, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
+import { HEBEL, frischesRegister, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
 
 type Verhalten = (n: number) => { status: number; kopf?: Record<string, string>; inhalt?: string };
 
@@ -103,8 +103,7 @@ test("PF16 Wahl pro Auftrag: freies Modell nur mit bewiesenen Werkzeugen und nie
   assert.equal(start?.model, "gemini-frei/gemini-flash-lite-latest", "ohne @Abo");
   const lauf = laeufe(p.db, r.auftrag_id)[0];
   assert.equal(lauf.stufe, "gemini");
-  p.ende(String(lauf.sitzung), 40);
-  const a = hole(p.db, "auftrag", r.auftrag_id);
+  p.ende(String(lauf.sitzung), 40); const a = hole(p.db, "auftrag", r.auftrag_id);
   assert.equal(a.stufe_fest, "haiku", "gescheitert: nächster Versuch auf Haiku");
   assert.ok(ereignisse(p.db, { art: "befund" }).some((e) => /nächster Versuch auf haiku/.test(String(e.satz))));
   zurueck();
@@ -122,7 +121,8 @@ test("PF16 Freier Lauf ohne erste Antwort (90 s) oder mit Startfehler: abgebroch
     assert.deepEqual([laeufe(p.db, r.auftrag_id)[0].zustand, hole(p.db, "auftrag", r.auftrag_id).stufe_fest], ["abgebrochen", "haiku"]);
     assert.ok(p.db.prepare("SELECT 1 FROM modellaufruf WHERE lauf_id = ? AND status = 'keine' AND alias = 'gemini'").get(String(lauf.id)));
     spaeter(60000); await faelligeAuftraegeJob(p.db, p.starte);
-    assert.equal(laeufe(p.db, r.auftrag_id).at(-1)?.stufe, "haiku", art); zurueck();
+    const h = laeufe(p.db, r.auftrag_id).at(-1); assert.equal(h?.stufe, "haiku", art); zurueck();
+    await p.werkzeug("seneca_fortschreiben", String(h?.sitzung), "trainer", { ...HEBEL, letzter_stand: "x", naechster_schritt: "y", ergebnis: "weiter" }); p.ende(String(h?.sitzung), 40); assert.equal(hole(p.db, "auftrag", r.auftrag_id).stufe_fest, null, "nach dem Haiku-Versuch wieder Standardwahl");
   }
 });
 
