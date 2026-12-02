@@ -60,10 +60,12 @@ export function freiGrund(stufe: string, verantwortlich: string, text: string, a
 
 export const freiMoeglich = (art: string, wer: string, text: string, frei: string[]): boolean => (frei.includes(art) || (art === "standard" && regelListe("frei_standard_mitarbeiter").includes(wer))) && !freiGrund("gemini", wer, text, art);
 
-export function waehle(a: Zeile, m: Mandat, frei: string[] = []): { stufe: Exclude<Stufe, "lokal">; modell: string; ort: Ort; lokal: boolean } {
-  const eintrag = m.modellstufen.arbeitsarten[String(a.arbeitsart)] ?? m.modellstufen.standard, mandatStufe = typeof eintrag === "string" ? eintrag : eintrag.stufe;
-  const standard = !a.stufe_fest && freiMoeglich(String(a.arbeitsart), String(a.verantwortlich), `${a.wortlaut} ${a.ziel}`, frei) ? "gemini" : mandatStufe;
-  const gewuenscht = (a.stufe_fest ?? standard) as Stufe, ort = typeof eintrag === "string" ? "server" : eintrag.ort;
+export const weichFest = (a: Zeile, frei: string[]): string | undefined => (["haiku", "sonnet"].includes(String(a.stufe_fest)) && (a.arbeitsart === "standard" || !regelListe("frei_nie_arbeitsarten").includes(String(a.arbeitsart))) && freiMoeglich(String(a.arbeitsart), String(a.verantwortlich), `${a.wortlaut} ${a.ziel}`, frei) ? String(a.stufe_fest) : undefined);
+
+export function waehle(a: Zeile, m: Mandat, frei: string[] = [], hart = false): { stufe: Exclude<Stufe, "lokal">; modell: string; ort: Ort; lokal: boolean } {
+  const eintrag = m.modellstufen.arbeitsarten[String(a.arbeitsart)] ?? m.modellstufen.standard, mandatStufe = typeof eintrag === "string" ? eintrag : eintrag.stufe, fest = hart ? a.stufe_fest : weichFest(a, frei) ? null : a.stufe_fest;
+  const standard = !fest && freiMoeglich(String(a.arbeitsart), String(a.verantwortlich), `${a.wortlaut} ${a.ziel}`, frei) ? "gemini" : mandatStufe;
+  const gewuenscht = (fest ?? standard) as Stufe, ort = typeof eintrag === "string" ? "server" : eintrag.ort;
   const stufe = gewuenscht === "lokal" ? "haiku" : gewuenscht === "fable" && !a.fable_ja ? "opus" : gewuenscht;
   return { stufe, modell: MODELL[stufe](), ort: FREI.includes(stufe) ? "server" : ort, lokal: gewuenscht === "lokal" };
 }

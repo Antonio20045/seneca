@@ -6,7 +6,7 @@ import { bauregeln, mandat, mitarbeiter, rolle } from "../team.ts";
 import { aboFehler, aboFrei, aboReihenfolge } from "./abo.ts";
 import { bahnenOffen } from "./bahnen.ts";
 import { euro, kostenCent } from "./kosten.ts";
-import { FREI, freiGrund, freiKette, freiMoeglich, freiSperren, freiWieder, freiWiederVerbraucht, waehle } from "./modell.ts";
+import { FREI, freiGrund, freiKette, freiMoeglich, freiSperren, freiWieder, freiWiederVerbraucht, waehle, weichFest } from "./modell.ts";
 import { knoten } from "./rechenknoten.ts";
 import { nachfassen, rundgangSicht, rundgangVorbereiten, tempoSatz } from "./rundgang.ts";
 
@@ -65,8 +65,8 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
   if (stufe === "gemini") {
     const kette = freiKette(db, a), belegt = new Set(aktiveLaeufe(db).map((l) => String(l.modell))), offen = kette.find((k) => !belegt.has(k));
     if (kette.length && !offen) return "belegt";
-    if (offen) modell = offen, freiWiederVerbraucht(db, a);
-    else ({ stufe, modell, ort } = waehle({ ...a, stufe_fest: "haiku" }, m)), befund(db, { art: "eskalation", auftrag_id: String(a.id), satz: "Alle freien Modelle gesperrt oder gescheitert, dieser Lauf auf haiku." });
+    if (offen) { modell = offen, freiWiederVerbraucht(db, a); if (weichFest(a, freiStandard(db)) && !laeufe(db, String(a.id)).length) befund(db, { art: "modellwahl", auftrag_id: String(a.id), satz: `Ersteller wollte ${a.stufe_fest}; frei zuerst.` }); }
+    else { const pin = weichFest(a, freiStandard(db)) ?? "haiku"; ({ stufe, modell, ort } = waehle({ ...a, stufe_fest: pin }, m, [], true)), befund(db, { art: "eskalation", auftrag_id: String(a.id), satz: `Alle freien Modelle gesperrt oder gescheitert, dieser Lauf auf ${pin}.` }); }
   }
   const frei = FREI.includes(stufe);
   const abos = aboReihenfolge(db, jetzt, true, wer);
