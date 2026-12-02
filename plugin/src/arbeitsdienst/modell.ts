@@ -16,19 +16,39 @@ const MODELL: Record<Exclude<Stufe, "lokal">, () => string> = {
   groq: () => regelText("modell_groq"),
 };
 
+function fehllaeufe(db: Register, a: Zeile): Zeile[] {
+  const r: Zeile[] = [];
+  for (const l of laeufe(db, String(a.id)).reverse()) if (l.zustand === "beendet") break; else if (l.grund !== "gestoppt") r.push(l);
+  return r;
+}
+
 export function freiKette(db: Register, a: Zeile): string[] {
-  const probiert = new Set<string>();
-  for (const l of laeufe(db, String(a.id)).reverse()) if (l.zustand === "beendet") break; else if (l.grund !== "gestoppt") probiert.add(String(l.modell));
+  const probiert = new Set(fehllaeufe(db, a).map((l) => String(l.modell))), nochmal = wert(db, `frei_wieder:${a.id}`)?.wert;
+  if (nochmal) probiert.delete(nochmal);
   return regelListe("frei_kette").filter((k) => !probiert.has(k) && Number(wert(db, `frei_pause:${k}`)?.gueltig_bis ?? 0) <= uhr.jetzt());
 }
 
-export function freiSperren(db: Register, modell: string, fehler: string, immer: boolean): string | undefined {
+function freiDauer(fehler: string, immer: boolean): { status: string; ms: number } | undefined {
   const quota = /\b429\b|quota|RESOURCE_EXHAUSTED|rate limit/i.test(fehler), laut = /\b50[0234]\b|UNAVAILABLE|overloaded/i.test(fehler), sek = Number(/(?:retry in|retry-after|retryDelay)\W*(\d+(?:\.\d+)?)/i.exec(fehler)?.[1]);
   if (!quota && !laut && !immer) return undefined;
   const ms = /per ?day/i.test(fehler) ? regelMs("frei_sperre_tag_h") : sek ? Math.ceil(sek * EINHEIT_MS.s) : quota ? regelMs("frei_sperre_429_s") : laut ? regelMs("frei_sperre_5xx_s") : regelMs("frei_sperre_lauf_min");
-  wertSetzen(db, `frei_pause:${modell}`, fehler.slice(0, regelZahl("frei_fehler_zeichen")), "arbeitsdienst", uhr.jetzt() + ms);
-  return quota ? "429" : laut ? "5xx" : "keine";
+  return { status: quota ? "429" : laut ? "5xx" : "keine", ms };
 }
+
+export function freiSperren(db: Register, modell: string, fehler: string, immer: boolean): string | undefined {
+  const d = freiDauer(fehler, immer);
+  if (d) wertSetzen(db, `frei_pause:${modell}`, fehler.slice(0, regelZahl("frei_fehler_zeichen")), "arbeitsdienst", uhr.jetzt() + d.ms);
+  return d?.status;
+}
+
+export function freiWieder(db: Register, a: Zeile, modell: string, fehler: string): number {
+  const d = freiDauer(fehler, false);
+  if (!d || d.ms > regelMs("frei_wiederholen_max_s") || fehllaeufe(db, a).filter((l) => l.modell === modell).length > 1) return 0;
+  wertSetzen(db, `frei_wieder:${a.id}`, modell, "arbeitsdienst");
+  return d.ms;
+}
+
+export const freiWiederVerbraucht = (db: Register, a: Zeile): void => { if (wert(db, `frei_wieder:${a.id}`)?.wert) wertSetzen(db, `frei_wieder:${a.id}`, "", "arbeitsdienst"); };
 
 export function freiGrund(stufe: string, verantwortlich: string, text: string, arbeitsart = ""): string | undefined {
   if (!FREI.includes(stufe as Stufe)) return undefined;

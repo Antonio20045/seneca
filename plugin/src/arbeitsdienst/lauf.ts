@@ -6,7 +6,7 @@ import { bauregeln, mandat, mitarbeiter, rolle } from "../team.ts";
 import { aboFehler, aboFrei, aboReihenfolge } from "./abo.ts";
 import { bahnenOffen } from "./bahnen.ts";
 import { euro, kostenCent } from "./kosten.ts";
-import { FREI, freiGrund, freiKette, freiMoeglich, freiSperren, waehle } from "./modell.ts";
+import { FREI, freiGrund, freiKette, freiMoeglich, freiSperren, freiWieder, freiWiederVerbraucht, waehle } from "./modell.ts";
 import { knoten } from "./rechenknoten.ts";
 import { nachfassen, rundgangSicht, rundgangVorbereiten, tempoSatz } from "./rundgang.ts";
 
@@ -33,8 +33,8 @@ export function naechsterTermin(a: Zeile, jetzt: number): number {
   return Math.min(...zeiten[String(a.arbeitsart)]().map((z) => naechsteUhrzeit(z, jetzt)));
 }
 
-export function zurueckMitWartezeit(db: Register, a: Zeile, anlass: string, sofort = false): void {
-  const n = Number(a.fehlversuche) + (sofort ? 0 : 1), warten = sofort ? 0 : Math.min(regelMs("lauf_wiederholen_start_min") * 2 ** (n - 1), regelMs("lauf_wiederholen_max_h"));
+export function zurueckMitWartezeit(db: Register, a: Zeile, anlass: string, sofort = false, pause = 0): void {
+  const n = Number(a.fehlversuche) + (sofort ? 0 : 1), warten = sofort ? pause : Math.min(regelMs("lauf_wiederholen_start_min") * 2 ** (n - 1), regelMs("lauf_wiederholen_max_h"));
   const felder = { naechster_anlass: uhr.jetzt() + warten, fehlversuche: n };
   if (a.zustand === "bereit") auftragSetzen(db, String(a.id), felder, `Neuer Versuch nach ${anlass}.`);
   else uebergang(db, "auftrag", String(a.id), "bereit", anlass, felder);
@@ -63,8 +63,9 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
   if (aktiveLaeufe(db).length >= regelZahl("parallel_max") + Number(a.arbeitsart === "bahnen")) return "voll";
   let { stufe, modell, ort, lokal } = waehle(a, m, freiStandard(db));
   if (stufe === "gemini") {
-    const kette = freiKette(db, a);
-    if (kette.length) modell = kette[0];
+    const kette = freiKette(db, a), belegt = new Set(aktiveLaeufe(db).map((l) => String(l.modell))), offen = kette.find((k) => !belegt.has(k));
+    if (kette.length && !offen) return "belegt";
+    if (offen) modell = offen, freiWiederVerbraucht(db, a);
     else ({ stufe, modell, ort } = waehle({ ...a, stufe_fest: "haiku" }, m)), befund(db, { art: "eskalation", auftrag_id: String(a.id), satz: "Alle freien Modelle gesperrt oder gescheitert, dieser Lauf auf haiku." });
   }
   const frei = FREI.includes(stufe);
@@ -272,9 +273,9 @@ export type Fortschreibung = {
 export function werkzeugFortschreiben(db: Register, sitzung: string, p: Fortschreibung): { zustand: string } {
   ohneNummern(p.letzter_stand, p.naechster_schritt, p.folge);
   const l = laufender(db, sitzung), a = hole(db, "auftrag", String(l.auftrag_id)), wer = String(l.mitarbeiter), bei = p.hebel_bei === wer ? "ich" : String(p.hebel_bei ?? "").toLowerCase(), pflicht = !regelListe("engpass_ohne_arbeitsarten").includes(String(a.arbeitsart)), offen = pflicht && p.ergebnis !== "fertig";
-  if (pflicht && String(p.schneller ?? "").length < regelZahl("schneller_zeichen_min")) throw new Error("schneller fehlt: ein konkreter Vorsatz, wie dein nächster Lauf schneller wird (z. B. „Prüfläufe parallel starten statt nacheinander“)."); if (offen && (String(p.engpass ?? "").length < regelZahl("engpass_zeichen_min") || !["ich", "antonio", ...mitarbeiter()].includes(bei))) throw new Error(`engpass fehlt: kritischer Pfad deines Ziels (was fehlt noch, was hängt, wie lange noch) und der eine größte Hebel, der die Restzeit am stärksten verkürzt; hebel_bei: ich, antonio oder ${mitarbeiter().filter((x) => x !== wer).join(", ")}.`);
-  if (offen && bei !== "ich" && !(bei === "antonio" ? fragtAntonio(db, String(a.id)) : kinder(db, String(a.id)).some((k) => k.verantwortlich === bei && (Number(k.erstellt) >= Number(l.gestartet) || ["bereit", "laeuft"].includes(String(k.zustand)))) || ereignisse(db, { art: "befund", lauf_id: String(l.id) }).some((e) => !!e.auftrag_id && hole(db, "auftrag", String(e.auftrag_id)).verantwortlich === bei))) throw new Error(`Der größte Hebel liegt bei ${bei}. Schieb ihn in diesem Lauf an: ${bei === "antonio" ? "seneca_frage mit Empfehlung" : `Übergabe (seneca_auftrag art unterauftrag, an ${bei}) oder nachfassen`}, Satz „Das ist der größte Hebel: …“. Dann schreib fort.`);
-  const unbelegt = a.arbeitsart === "bahnen" ? bahnenOffen(db, l, `${p.letzter_stand} ${(p.befunde ?? []).join(" ")}`) : []; if (unbelegt.length) throw new Error(`Diese Bahnen stehen noch (Halt, Startgrenze, Konflikt, rote Prüfung, vergessen oder Platz frei): ${unbelegt.map((n) => `#${n}`).join(", ")}. Tu je Kette etwas in diesem Lauf: mit ~/bin/paket-start <Nr> nach einer Änderung neu starten (oder --ablegen <Nr> <Grund>), die Code-Arbeit mit seneca_auftrag unterauftrag an engineer übergeben oder Antonio mit seneca_frage fragen. Schreib dann in letzter_stand je Kette „#<Nr>: was du getan hast“.`); if (p.ergebnis === "wartet" && !(p.wartet_auf && p.folge && p.nachfass_um)) throw new Error("wartet braucht wartet_auf, Folge und Nachfasszeit."); if (p.nachfass_um !== undefined && !(p.nachfass_um > uhr.jetzt())) throw new Error("nachfass_um liegt nicht in der Zukunft. Zeit in Millisekunden angeben.");
+  if (pflicht && String(p.schneller ?? "").length < regelZahl("schneller_zeichen_min")) throw new Error(`schneller fehlt oder ist zu kurz (mindestens ${regelZahl("schneller_zeichen_min")} Zeichen). Ruf seneca_fortschreiben sofort noch einmal auf, mit allen bisherigen Feldern und dazu schneller: "Nächster Lauf startet die Prüfläufe parallel statt nacheinander".`); if (offen && (String(p.engpass ?? "").length < regelZahl("engpass_zeichen_min") || !["ich", "antonio", ...mitarbeiter()].includes(bei))) throw new Error(`${String(p.engpass ?? "").length < regelZahl("engpass_zeichen_min") ? `engpass fehlt oder ist zu kurz (mindestens ${regelZahl("engpass_zeichen_min")} Zeichen)` : `hebel_bei "${p.hebel_bei ?? ""}" gilt nicht`}. Ruf seneca_fortschreiben sofort noch einmal auf, mit allen bisherigen Feldern und dazu engpass: "Noch 3 Schritte, Schritt 2 hängt an roter CI; größter Hebel: PR neu starten" und hebel_bei: ich (erlaubt: ich, antonio, ${mitarbeiter().filter((x) => x !== wer).join(", ")}).`);
+  if (offen && bei !== "ich" && !(bei === "antonio" ? fragtAntonio(db, String(a.id)) : kinder(db, String(a.id)).some((k) => k.verantwortlich === bei && (Number(k.erstellt) >= Number(l.gestartet) || ["bereit", "laeuft"].includes(String(k.zustand)))) || ereignisse(db, { art: "befund", lauf_id: String(l.id) }).some((e) => !!e.auftrag_id && hole(db, "auftrag", String(e.auftrag_id)).verantwortlich === bei))) throw new Error(`Der größte Hebel liegt bei ${bei}. Schieb ihn in diesem Lauf an: ${bei === "antonio" ? "seneca_frage mit Empfehlung" : `Übergabe (seneca_auftrag art unterauftrag, an ${bei}) oder nachfassen`}, Satz „Das ist der größte Hebel: …“. Dann ruf seneca_fortschreiben sofort noch einmal auf.`);
+  const unbelegt = a.arbeitsart === "bahnen" ? bahnenOffen(db, l, `${p.letzter_stand} ${(p.befunde ?? []).join(" ")}`) : []; if (unbelegt.length) throw new Error(`Diese Bahnen stehen noch (Halt, Startgrenze, Konflikt, rote Prüfung, vergessen oder Platz frei): ${unbelegt.map((n) => `#${n}`).join(", ")}. Tu je Kette etwas in diesem Lauf: mit ~/bin/paket-start <Nr> nach einer Änderung neu starten (oder --ablegen <Nr> <Grund>), die Code-Arbeit mit seneca_auftrag unterauftrag an engineer übergeben oder Antonio mit seneca_frage fragen. Beispiel für #${unbelegt[0]}: führe ~/bin/paket-start --ablegen ${unbelegt[0]} "Startgrenze erreicht" aus und ruf dann seneca_fortschreiben noch einmal auf, mit letzter_stand "#${unbelegt[0]}: abgelegt, Startgrenze erreicht" (so je Kette „#<Nr>: was du getan hast“).`); if (p.ergebnis === "wartet" && !(p.wartet_auf && p.folge && p.nachfass_um)) throw new Error("wartet braucht wartet_auf, Folge und Nachfasszeit."); if (p.nachfass_um !== undefined && !(p.nachfass_um > uhr.jetzt())) throw new Error("nachfass_um liegt nicht in der Zukunft. Zeit in Millisekunden angeben.");
   if (p.ergebnis === "wartet" && wartetAufAntonio(p.wartet_auf) && !fragtAntonio(db, String(l.auftrag_id))) throw new Error(OHNE_FRAGE);
   if (p.ergebnis === "fertig" && !p.beleg) throw new Error("fertig braucht einen Beleg.");
   if (a.quelle === "dauerauftrag" && (p.befunde ?? []).some((b) => b.length > 140 || /\b(PR|Issue|Staging|Render|Commit|Beleg)\b|_arbeit|\d{5,}/.test(b))) throw new Error("Berichtszeile für Antonio: höchstens 140 Zeichen in Alltagssprache, ohne PR, Issue, Staging, Pfade oder Nummern; Belege gehören in den Beleg."); for (const satz of p.befunde ?? []) befund(db, { art: "teilergebnis", satz, auftrag_id: String(l.auftrag_id), lauf_id: String(l.id), beleg: p.beleg });
@@ -290,6 +291,16 @@ export function laufGestoppt(db: Register, sitzung: string): void {
   if (hole(db, "auftrag", String(l.auftrag_id)).zustand === "laeuft") uebergang(db, "auftrag", String(l.auftrag_id), "geparkt", "gestoppt");
 }
 
+const nachgehakt = new Set<string>();
+
+export function nachhaken(db: Register, sitzung: string, letzteAntwort: string, tokens: number): { text: string; modell: string; schluessel: string } | undefined {
+  const l = laufZurSitzung(db, sitzung);
+  if (!l || !AKTIV.includes(String(l.zustand)) || l.fortgeschrieben || !FREI.includes(String(l.stufe) as never) || tokens <= 0 || nachgehakt.has(String(l.id)) || /"stopReason":"error"/.test(letzteAntwort)) return undefined;
+  nachgehakt.add(String(l.id));
+  laufSchritt(db, String(l.id), "Fortschreibung fehlt, einmal nachgehakt");
+  return { modell: String(l.modell), schluessel: `${l.id}-nachhaken`, text: 'Dein Lauf ist zu Ende, aber seneca_fortschreiben wurde nicht angenommen. Hat dich das Werkzeug abgewiesen, tu zuerst genau, was die Ablehnung verlangt. Dann ruf seneca_fortschreiben jetzt auf, alle Felder auf oberster Ebene, ohne Unterobjekt. Beispiel: {"letzter_stand":"Drei Bahnen abgelegt","naechster_schritt":"Nächster Lauf prüft neue Halts","ergebnis":"weiter","engpass":"Noch 2 Schritte, Schritt 1 hängt an roter CI; größter Hebel: PR neu starten","hebel_bei":"ich","schneller":"Nächster Lauf startet Prüfläufe parallel"}.' };
+}
+
 export function agentEnde(db: Register, sitzung: string, letzteAntwort: string, tokens: { ein: number; aus: number; cent?: number }): void {
   const l = laufZurSitzung(db, sitzung);
   if (!l || !AKTIV.includes(String(l.zustand))) return;
@@ -301,7 +312,7 @@ export function agentEnde(db: Register, sitzung: string, letzteAntwort: string, 
   if (!l.fortgeschrieben) { const abo = frei ? undefined : aboFehler(db, String(l.abo ?? ""), letzteAntwort, jetzt, String(l.mitarbeiter));
     laufEnde(db, String(l.id), "abgebrochen", { grund: abo ?? "ohne Stand", ...verbrauch });
     befund(db, { art: "ohne_stand", auftrag_id: String(a.id), lauf_id: String(l.id), satz: "Der Lauf endete ohne Fortschreibung.", daten: { letzte_antwort: letzteAntwort.slice(0, regelZahl("befund_antwort_zeichen")) } });
-    return zurueckMitWartezeit(db, a, "ohne_stand", frei || !!abo);
+    return zurueckMitWartezeit(db, a, "ohne_stand", frei || !!abo, sperre ? freiWieder(db, a, String(l.modell), fehlertext) : 0);
   }
   laufEnde(db, String(l.id), "beendet", verbrauch); aboFrei(db, String(l.abo ?? ""), jetzt, String(l.mitarbeiter));
   const f = JSON.parse(String(ereignisse(db, { art: "fortschreibung", auftrag_id: String(a.id), grenze: 1 })[0].daten)) as Fortschreibung, id = String(a.id);
@@ -319,7 +330,7 @@ export function laufFehlgeschlagen(db: Register, l: Zeile, fehler: string): void
   const status = frei ? freiSperren(db, String(l.modell), fehler, true) : undefined;
   modellaufrufSchreiben(db, { zweck: `lauf:${a.arbeitsart}`, anbieter: frei ? String(l.modell).split("/")[0] : "claude", modell: String(l.modell), alias: String(l.stufe), tokens_ein: 0, tokens_aus: 0, latenz_ms: uhr.jetzt() - Number(l.gestartet), wartezeit_ms: 0, status: status ?? "keine", fehler: grund, wer: String(l.mitarbeiter), lauf_id: String(l.id) });
   laufEnde(db, String(l.id), "abgebrochen", { grund });
-  if (a.zustand === "laeuft") zurueckMitWartezeit(db, a, "wiederaufnahme", frei);
+  if (a.zustand === "laeuft") zurueckMitWartezeit(db, a, "wiederaufnahme", frei, status && status !== "keine" ? freiWieder(db, a, String(l.modell), fehler) : 0);
 }
 
 export const unteragentFehler = (db: Register, sitzung: string, fehler: string): void => { const l = laufZurSitzung(db, sitzung); if (l && AKTIV.includes(String(l.zustand)) && !l.fortgeschrieben) laufFehlgeschlagen(db, l, fehler); };
