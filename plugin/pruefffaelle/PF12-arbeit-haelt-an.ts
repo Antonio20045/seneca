@@ -15,8 +15,7 @@ import { auftragSetzen, frageStellen, uebergang, wertSetzen } from "../src/regis
 import { HEBEL, auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
 
 test("PF12 ruhender Mitarbeiter wird nie geweckt und wacht nach dem Ende von selbst auf", async () => {
-  const p = ladePlugin();
-  um("09:00");
+  const p = ladePlugin(); um("09:00");
   const bis = um("12:00");
   um("09:00");
   wertSetzen(p.db, "ruht:produkt", "ja", "seneca", bis);
@@ -44,8 +43,7 @@ test("PF12 ruhender Mitarbeiter wird nie geweckt und wacht nach dem Ende von sel
 });
 
 test("PF12 Hohe Kosten halten nichts an: keine Kostenfrage, der Auftrag läuft weiter", async () => {
-  const p = ladePlugin();
-  um("09:00");
+  const p = ladePlugin(); um("09:00");
   const teuer = auftragVonAntonio(p.db, "Teure Recherche");
   spaeter(6000);
   await faelligeAuftraegeJob(p.db, p.starte);
@@ -71,9 +69,17 @@ test("PF12 Engpass: Fortschreiben nur mit Hebel und Vorsatz, ein fremder Hebel w
   assert.match(String(p.kontext(String(laeufe(p.db, a)[1].sitzung))), /Vorsätze[^\n]*Prüfungen parallel[\s\S]*Seneca fordert dich heraus[\s\S]*seit 5 Stunden bei engineer/);
 });
 
+test("PF12 Übergabe ohne ziel und abnahme wird abgeleitet, ohne wortlaut und titel abgelehnt, „undefined“ wird nie gespeichert", async () => {
+  const p = ladePlugin(); um("09:00");
+  const a = auftragVonAntonio(p.db, "Datenbank umbauen"); spaeter(6000); await faelligeAuftraegeJob(p.db, p.starte);
+  const gib = (mehr: object) => p.werkzeug("seneca_auftrag", String(laeufe(p.db, a)[0].sitzung), "produkt", { art: "unterauftrag", eltern_id: a, an: "trainer", ...mehr });
+  assert.match(String((await gib({ ziel: "undefined", titel: "null" })).fehler), /wortlaut.*titel.*ziel.*abnahme/);
+  const k = hole(p.db, "auftrag", (await gib({ wortlaut: "Plan prüfen", ziel: "undefined", abnahme: "null" })).auftrag_id);
+  assert.deepEqual([k.titel, k.wortlaut, k.ziel, k.abnahme], ["Plan prüfen", "Plan prüfen", "Plan prüfen", "Ergebnis mit Beleg"]);
+});
+
 test("PF12 Alte Kostenfrage wird zurückgezogen, der Auftrag läuft von selbst weiter", async () => {
-  const p = ladePlugin();
-  um("09:00");
+  const p = ladePlugin(); um("09:00");
   const a = auftragVonAntonio(p.db, "Alter Rahmenfall");
   const frage = frageStellen(p.db, { auftrag_id: a, von: "arbeitsdienst:kostenrahmen", art: "auswahl", text: "Weitermachen bis 1,00 €?", was_passiert_ist: "x", wenn_nichts: "y", empfehlung: "z",
     optionen: [{ wert: "weiter", text: "Weiter", folge: "a" }, { wert: "anhalten", text: "Anhalten", folge: "b" }] });
@@ -84,8 +90,7 @@ test("PF12 Alte Kostenfrage wird zurückgezogen, der Auftrag läuft von selbst w
 });
 
 test("PF12 Aufwachen zum Nachfassen zieht Antonios Frage nicht zurück, Verwerfen schon", () => {
-  const p = ladePlugin();
-  um("09:00");
+  const p = ladePlugin(); um("09:00");
   const a = auftragVonAntonio(p.db, "Staging-Name klären"), f = jaNeinFrage(p.db, a, "Staging-Name festlegen?");
   uebergang(p.db, "auftrag", a, "wartet", "frage", { wartet_auf: `frage:${f}`, folge: "Ruht.", naechster_anlass: uhr.jetzt() });
   uebergang(p.db, "auftrag", a, "bereit", "nachfassen", { naechster_anlass: uhr.jetzt() });
@@ -130,8 +135,7 @@ test("PF12 Fremde Konto-Reihenfolge: Limit von Konto 2 trifft nur Konto 2, falsc
 });
 
 test("PF12 Dauerauftrag läuft 10 Tage ohne Rahmen-Frage", async () => {
-  const p = ladePlugin();
-  um("07:00", "2026-11-30");
+  const p = ladePlugin(); um("07:00", "2026-11-30");
   nurWach(p.db, "produkt");
   pflegenJob(p.db, `${process.env.TMPDIR ?? "/tmp"}/seneca-pf12-sicherung`);
   const rundgang = auftraege(p.db, ["bereit"]).find((a) => a.verantwortlich === "produkt" && a.arbeitsart === "rundgang");
@@ -153,8 +157,7 @@ const abbruch = async () => ({ code: 0, stderr: "" });
 const stupseNie = async () => false;
 
 test("PF12 Anstupsen von selbst: still seit 30 min wird gestupst, ohne Schritt danach beendet und neu angesetzt, geht Steuern nicht, sofort; Werkzeuge zählen als Schritt", async () => {
-  const q = ladePlugin();
-  um("09:00");
+  const q = ladePlugin(); um("09:00");
   const lang = auftragVonAntonio(q.db, "Wartet auf die Kette");
   spaeter(6000);
   await faelligeAuftraegeJob(q.db, q.starte);
@@ -167,8 +170,7 @@ test("PF12 Anstupsen von selbst: still seit 30 min wird gestupst, ohne Schritt d
     assert.equal(laeufe(q.db, lang)[0].zustand, zustand, `${t}: ein Werkzeug läuft, hängt erst nach werkzeug_max_min Stille`);
   }
   for (const geht of [true, false]) {
-    const p = ladePlugin();
-    um("09:00");
+    const p = ladePlugin(); um("09:00");
     const a = auftragVonAntonio(p.db, "Lange Recherche");
     spaeter(6000);
     await faelligeAuftraegeJob(p.db, p.starte);
@@ -199,8 +201,7 @@ test("PF12 Anstupsen von selbst: still seit 30 min wird gestupst, ohne Schritt d
 
 test("PF12 Auftrag verworfen oder geparkt, Stopp von außen: Lauf bricht ab und steht abgebrochen im Register, keine Hängt-Frage", async () => {
   for (const art of ["auftrag.verwerfen", "auftrag.anhalten"]) {
-    const p = ladePlugin();
-    um("09:00");
+    const p = ladePlugin(); um("09:00");
     const a = auftragVonAntonio(p.db, "Probe");
     spaeter(6000);
     await faelligeAuftraegeJob(p.db, p.starte);
@@ -217,8 +218,7 @@ test("PF12 Auftrag verworfen oder geparkt, Stopp von außen: Lauf bricht ab und 
     assert.equal(fragen(p.db, "offen").length, 0);
     assert.equal(befehle.length, 1);
   }
-  const p = ladePlugin();
-  um("09:00");
+  const p = ladePlugin(); um("09:00");
   const a = auftragVonAntonio(p.db, "Probe 2");
   spaeter(6000);
   await faelligeAuftraegeJob(p.db, p.starte);

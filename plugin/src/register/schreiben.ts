@@ -116,9 +116,11 @@ function verbrauchtAls(db: Register, kennung: string): string | undefined {
   return z ? (z.art === "auftrag.angelegt" ? "auftrag" : "antwort") : undefined;
 }
 
+export const echt = (v: unknown): string | undefined => String(v ?? "").trim().replace(/^(undefined|null)$/i, "") || undefined;
+
 export function auftragAnlegen(db: Register, a: NeuerAuftrag, zusatz: object = {}): { id: string } {
   return schritt(db, () => {
-    const fehlt = (["wortlaut", "ziel", "abnahme", "verantwortlich", "arbeitsart", "bereich"] as const).filter((f) => !a[f]);
+    const fehlt = (["wortlaut", "titel", "ziel", "abnahme", "verantwortlich", "arbeitsart", "bereich"] as const).filter((f) => !echt(a[f]));
     if (fehlt.length) throw new Error(`Auftrag: ${fehlt.join(", ")} fehlt`);
     if (a.art === "auftrag" && !a.nachricht?.text.includes(a.wortlaut)) throw new Error("Der Wortlaut steht so nicht in der Nachricht.");
     if (a.nachricht && verbrauchtAls(db, a.nachricht.kennung) === "antwort") throw new Error("Diese Nachricht war schon eine Antwort.");

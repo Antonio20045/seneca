@@ -1,6 +1,6 @@
 import { aktiveLaeufe, antwortSatz, freiStandard, auftraege, ereignisse, fragtAntonio, hole, kinder, kostenSeit, laeufe, laufZurSitzung, offeneFrage, ruht, uebergaben, uhr, unbestaetigt, wartetAufAntonio, wasGilt, wert, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { auftragAnlegen, auftragSetzen, befund, modellaufrufSchreiben, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, wertSetzen, type NeueFrage } from "../register/schreiben.ts";
+import { auftragAnlegen, auftragSetzen, echt, befund, modellaufrufSchreiben, ereignis, fortschreibung, frageBeantworten, frageStellen, kurzFrage, ohneNummern, laufAnlegen, laufEnde, laufSchritt, schritt, uebergang, vorschlagAnlegen, wertSetzen, type NeueFrage } from "../register/schreiben.ts";
 import { naechsteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
 import { bauregeln, mandat, mitarbeiter, rolle } from "../team.ts";
 import { aboFehler, aboFrei, aboReihenfolge } from "./abo.ts";
@@ -179,6 +179,8 @@ export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: str
   }
   const n = antonios(ctx.sitzung, p.nachricht_kennung), lauf = p.art === "auftrag" ? undefined : laufZurSitzung(db, ctx.sitzung);
   if (p.art === "auftrag" && !n) throw new Error("Ein Auftrag entsteht nur aus Antonios Nachricht in diesem Gespräch.");
+  const wortlaut = echt(p.wortlaut) ?? echt(p.titel), titel = echt(p.titel) ?? wortlaut?.slice(0, regelZahl("titel_zeichen")) ?? "", ziel = echt(p.ziel) ?? titel;
+  if (!wortlaut) throw new Error(`Ohne Inhalt kein Auftrag (art ${p.art}). Sende wortlaut (was genau zu tun ist, in ganzen Sätzen, mit allem, was der andere braucht), titel (kurze Überschrift), ziel (was am Ende da sein soll) und abnahme (woran man es prüft).`);
   let geber = ctx.agent;
   if (p.art === "unterauftrag") {
     const eltern = hole(db, "auftrag", String(p.eltern_id)), l = laufZurSitzung(db, ctx.sitzung), aufAntoniosWort = !!n && [String(eltern.verantwortlich), "seneca"].includes(ctx.agent);
@@ -186,15 +188,15 @@ export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: str
     geber = String(eltern.verantwortlich);
     if (!mitarbeiter().includes(String(p.an)) || p.an === geber) throw new Error(`Übergabe geht an einen Kollegen (${mitarbeiter().filter((x) => x !== geber).join(", ")}), nicht an ${p.an}.`);
     if (ruht(db, String(p.an), uhr.jetzt())) throw new Error(`${p.an} ruht gerade. Gib es einem anderen Kollegen oder Seneca.`);
-    if (geber === "produkt" && p.an === "engineer" && !/^Bausystem:[\s\S]*Beleg:/.test(String(p.wortlaut))) throw new Error("Hermes-Arbeit startest du selbst: ~/bin/paket-start <Issue>. Engineer nur für Fehler im Bausystem, mit Beleg (Wortlaut beginnt mit „Bausystem:“ und enthält „Beleg:“).");
+    if (geber === "produkt" && p.an === "engineer" && !/^Bausystem:[\s\S]*Beleg:/.test(wortlaut)) throw new Error("Hermes-Arbeit startest du selbst: ~/bin/paket-start <Issue>. Engineer nur für Fehler im Bausystem, mit Beleg (Wortlaut beginnt mit „Bausystem:“ und enthält „Beleg:“).");
   }
-  if (p.art === "eigener" && !(/\d/.test(String(p.ziel)) && Number(p.frist) > uhr.jetzt() && Number(p.frist) <= uhr.jetzt() + regelMs("eigenes_ziel_frist_max_tage"))) throw new Error(`Ein eigenes Ziel braucht eine Zahl im ziel (wie viel, wie schnell, messbar) und frist (ms) innerhalb von ${regelText("eigenes_ziel_frist_max_tage")} Tagen, ehrgeizig genug, dass es deine Vorwoche schlägt. ${tempoSatz(db, ctx.agent, uhr.jetzt())}`);
+  if (p.art === "eigener" && !(/\d/.test(echt(p.ziel) ?? "") && Number(p.frist) > uhr.jetzt() && Number(p.frist) <= uhr.jetzt() + regelMs("eigenes_ziel_frist_max_tage"))) throw new Error(`Ein eigenes Ziel braucht eine Zahl im ziel (wie viel, wie schnell, messbar) und frist (ms) innerhalb von ${regelText("eigenes_ziel_frist_max_tage")} Tagen, ehrgeizig genug, dass es deine Vorwoche schlägt. ${tempoSatz(db, ctx.agent, uhr.jetzt())}`);
   const verantwortlich = p.art === "eigener" ? ctx.agent : p.an ?? ctx.agent;
   const felder = {
-    wortlaut: String(p.wortlaut), wortlaut_quelle: n?.kennung ?? `lauf:${lauf?.id ?? ctx.sitzung}`, titel: p.titel ?? String(p.wortlaut).slice(0, regelZahl("titel_zeichen")),
-    ziel: String(p.ziel), abnahme: String(p.abnahme), abnahme_durch: p.abnahme_durch ?? (p.art === "eigener" ? "beleg" : "antonio"), verantwortlich,
+    wortlaut, wortlaut_quelle: n?.kennung ?? `lauf:${lauf?.id ?? ctx.sitzung}`, titel,
+    ziel, abnahme: echt(p.abnahme) ?? "Ergebnis mit Beleg", abnahme_durch: p.abnahme_durch ?? (p.art === "eigener" ? "beleg" : "antonio"), verantwortlich,
     auftraggeber: p.art === "auftrag" ? "antonio" : geber, bereich: p.bereich ?? mandat(verantwortlich).bereich[0], projekt: p.projekt, frist: p.frist,
-    arbeitsart: p.arbeitsart ?? "standard", schaetzung_min: p.schaetzung_min, eltern_id: p.eltern_id, stufe_fest: modellWahl(p.modell, verantwortlich, `${p.wortlaut} ${p.ziel} ${p.projekt ?? ""}`),
+    arbeitsart: p.arbeitsart ?? "standard", schaetzung_min: p.schaetzung_min, eltern_id: p.eltern_id, stufe_fest: modellWahl(p.modell, verantwortlich, `${wortlaut} ${ziel} ${p.projekt ?? ""}`),
   };
   if (p.art === "vorschlag") {
     if (p.termin && wert(db, `vorschlag:lassen:${new Date(p.termin.start).getDay()}:${p.termin.titel}`)) throw new Error("Antonio will diesen Vorschlag an diesem Wochentag nicht mehr.");
