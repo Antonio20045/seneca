@@ -59,6 +59,4 @@ export function kontenJob(db: Register, ordner = regelText("bahnen_ordner")): vo
   aboStand(db, (kettenGelesen = jetzt));
 }
 
-export function aboGesetzt(r: { code: number | null; stderr: string } | undefined): void {
-  if (r && r.code !== 0 && !/persisted and updated the active Gateway/.test(r.stderr)) throw new Error(`Abo-Reihenfolge nicht gesetzt: ${r.stderr.slice(0, 200)}`);
-}
+export const aboGesetzt = (r: { code: number | null; stderr: string } | undefined): void => { if (r && r.code !== 0 && !/persisted and updated the active Gateway/.test(r.stderr)) throw new Error(`Abo-Reihenfolge nicht gesetzt: ${r.stderr.slice(0, 200)}`); };

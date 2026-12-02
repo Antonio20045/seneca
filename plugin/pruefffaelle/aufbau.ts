@@ -9,25 +9,15 @@ import { auftragAnlegen, frageStellen, type NeuerAuftrag, wertSetzen } from "../
 import { mitarbeiter } from "../src/team.ts";
 import plugin from "../src/index.ts";
 
-export function frischesRegister(): Register {
-  return oeffne(join(mkdtempSync(join(tmpdir(), "seneca-")), "register.sqlite"));
-}
+export const HEBEL = { engpass: "Noch zwei Schritte bis zur Abnahme; größter Hebel: den zweiten Teil selbst fertig bauen", hebel_bei: "ich", schneller: "Prüfungen parallel statt nacheinander starten" };
 
-export function um(hhmm: string, tag = "2026-11-27"): number {
-  const t = new Date(`${tag}T${hhmm}:00`).getTime();
-  uhr.jetzt = () => t;
-  return t;
-}
+export const frischesRegister = (): Register => oeffne(join(mkdtempSync(join(tmpdir(), "seneca-")), "register.sqlite"));
 
-export function nurWach(db: Register, ...namen: string[]): void {
-  for (const m of mitarbeiter()) if (!namen.includes(m)) wertSetzen(db, `ruht:${m}`, "ja", "test");
-}
+export const um = (hhmm: string, tag = "2026-11-27"): number => ((t) => (uhr.jetzt = () => t, t))(new Date(`${tag}T${hhmm}:00`).getTime());
 
-export function spaeter(ms: number): number {
-  const t = uhr.jetzt() + ms;
-  uhr.jetzt = () => t;
-  return t;
-}
+export const nurWach = (db: Register, ...namen: string[]): void => { for (const m of mitarbeiter()) if (!namen.includes(m)) wertSetzen(db, `ruht:${m}`, "ja", "test"); };
+
+export const spaeter = (ms: number): number => ((t) => (uhr.jetzt = () => t, t))(uhr.jetzt() + ms);
 
 export function auftragVonAntonio(db: Register, wortlaut: string, mehr: Partial<NeuerAuftrag> = {}): string {
   const kennung = `msg-${wortlaut.length}-${uhr.jetzt()}`;

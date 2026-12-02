@@ -55,6 +55,16 @@ rundgang_muster_anzahl 3 vorschlag
 rundgang_aehnlich_tage 28
 rundgang_eingaenge 20
 rundgang_zeilen 60
+engpass_ohne_arbeitsarten morgenbericht,briefing,rueckblick,statistik_anlegen,tafel_bauen,eingang,mechanisch,zusammenfassen,regel,pruefen,nachlese
+engpass_zeichen_min 40
+schneller_zeichen_min 20
+eigenes_ziel_frist_max_tage 14
+hebel_pruefen_min 30
+hebel_wartet_h 4
+hebel_fortschreibungen 50
+herausforderung_abstand_h 12
+tempo_rueckstand_prozent 20
+kontext_schneller 3
 anzeige_veraltet_tage 14 zu_messen
 anzeige_ungesehen_tage 14
 morgenbericht_um 08:50
@@ -73,6 +83,7 @@ koerper_laeufe 10
 uebersicht_max 8
 frage_nachklang_s 6 app
 lange_wartend_h 24
+freigabe_gilt_h 12
 push_abstand_min 20
 tag_grenze 04:00
 stand_max_kb 384 zu_messen
@@ -270,6 +281,9 @@ bahnen_mac_max 8
 bahnen_mac_min 10
 bahnen_mac_ordner /home/ubuntu/Developer/openclaw-mac/cloud
 bahnen_alt_tage 2
+bahnen_halt_min 10
+bahnen_platz_min 10
+bahnen_platte_min 5
 wache_arbeitsarten bahnen
 team_abgleich_min 10
 halt_wiedervorlage_min 240
@@ -347,7 +361,7 @@ frei_max_aus_max 16384
 frei_max_aus_orchestrator 4096
 frei_temperatur 0.2
 frei_sperre_429_s 60
-frei_sperre_5xx_s 30
+frei_sperre_5xx_s 5
 frei_sperre_auth_min 60
 frei_fehler_fenster_h 24
 frei_stichprobe_min 20
@@ -360,12 +374,17 @@ gegenwert_aus_cent_je_mio 1000
 mio_token 1000000
 prozent 100
 frei_sperre_tag_h 6
-modell_gemini gemini-frei/gemini-flash-lite-latest
+frei_kette gemini-frei/gemini-3.6-flash,gemini-frei/gemini-3.5-flash,gemini-frei/gemini-3.8-flash,gemini-frei/gemini-3.7-flash,gemini-frei/gemini-3.5-flash-lite,gemini-frei/gemini-3.1-flash-lite,gemini-frei/gemini-flash-lite-latest
+frei_sperre_lauf_min 10
+frei_wiederholen_max_s 60
 modell_mistral mistral/mistral-medium-latest
 modell_groq groq/openai/gpt-oss-120b
 frei_werkzeuge gemini
 frei_verboten_mitarbeiter produkt
 frei_verboten_wort hermes|kunde|render-datenbank|zoho|produktionslog
+frei_code_mitarbeiter engineer
+frei_verboten_wort_code kunde|render-datenbank|zoho|produktionslog
+modell_grund_zeichen 15
 frei_standard_arbeitsarten rundgang,morgenbericht,briefing,rueckblick,statistik_anlegen,tafel_bauen,eingang,recherche,bahnen
 frei_standard_mitarbeiter seneca,trainer,branding,recherche,produkt,engineer
 frei_ohne_pruefung_arbeitsarten bahnen

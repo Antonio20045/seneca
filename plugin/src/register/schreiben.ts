@@ -116,9 +116,11 @@ function verbrauchtAls(db: Register, kennung: string): string | undefined {
   return z ? (z.art === "auftrag.angelegt" ? "auftrag" : "antwort") : undefined;
 }
 
+export const echt = (v: unknown): string | undefined => String(v ?? "").trim().replace(/^(undefined|null)$/i, "") || undefined;
+
 export function auftragAnlegen(db: Register, a: NeuerAuftrag, zusatz: object = {}): { id: string } {
   return schritt(db, () => {
-    const fehlt = (["wortlaut", "ziel", "abnahme", "verantwortlich", "arbeitsart", "bereich"] as const).filter((f) => !a[f]);
+    const fehlt = (["wortlaut", "titel", "ziel", "abnahme", "verantwortlich", "arbeitsart", "bereich"] as const).filter((f) => !echt(a[f]));
     if (fehlt.length) throw new Error(`Auftrag: ${fehlt.join(", ")} fehlt`);
     if (a.art === "auftrag" && !a.nachricht?.text.includes(a.wortlaut)) throw new Error("Der Wortlaut steht so nicht in der Nachricht.");
     if (a.nachricht && verbrauchtAls(db, a.nachricht.kennung) === "antwort") throw new Error("Diese Nachricht war schon eine Antwort.");
@@ -340,7 +342,7 @@ export function fortschreibung(db: Register, laufId: string, f: { letzter_stand:
     setzen(db, "lauf", laufId, { fortgeschrieben: 1 });
     setzen(db, "auftrag", auftragId, { letzter_stand: f.letzter_stand, naechster_schritt: f.naechster_schritt, schritt_nr: f.schritt_nr ?? null,
       schritt_gesamt: f.schritt_gesamt ?? null, geaendert: uhr.jetzt() });
-    ereignis(db, { art: "fortschreibung", lauf_id: laufId, auftrag_id: auftragId, beleg: f.beleg, satz: f.letzter_stand, daten: f });
+    ereignis(db, { art: "fortschreibung", wer: String(l.mitarbeiter), lauf_id: laufId, auftrag_id: auftragId, beleg: f.beleg, satz: f.letzter_stand, daten: f });
     return hole(db, "auftrag", auftragId);
   });
 }
