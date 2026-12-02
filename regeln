@@ -373,7 +373,7 @@ gegenwert_aus_cent_je_mio 1000
 mio_token 1000000
 prozent 100
 frei_sperre_tag_h 6
-frei_kette gemini-frei/gemini-3.5-flash-lite,gemini-frei/gemini-3.1-flash-lite,gemini-frei/gemini-flash-lite-latest
+frei_kette gemini-frei/gemini-3.6-flash,gemini-frei/gemini-3.5-flash,gemini-frei/gemini-3.8-flash,gemini-frei/gemini-3.7-flash,gemini-frei/gemini-3.5-flash-lite,gemini-frei/gemini-3.1-flash-lite,gemini-frei/gemini-flash-lite-latest
 frei_sperre_lauf_min 10
 frei_wiederholen_max_s 60
 modell_mistral mistral/mistral-medium-latest
