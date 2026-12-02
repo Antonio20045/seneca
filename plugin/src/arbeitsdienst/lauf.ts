@@ -5,7 +5,7 @@ import { naechsteUhrzeit, regelListe, regelMs, regelText, regelUhrzeitNach, rege
 import { bauregeln, mandat, mitarbeiter, rolle } from "../team.ts";
 import { aboFehler, aboFrei, aboReihenfolge } from "./abo.ts";
 import { euro, kostenCent } from "./kosten.ts";
-import { FREI, freiGrund, waehle } from "./modell.ts";
+import { FREI, freiGrund, freiMoeglich, waehle } from "./modell.ts";
 import { knoten } from "./rechenknoten.ts";
 import { nachfassen, rundgangSicht, rundgangVorbereiten, tempoSatz } from "./rundgang.ts";
 
@@ -136,7 +136,7 @@ export function kontext(db: Register, sitzung: string, skill: SkillLeser): strin
 export type AuftragEingabe = {
   art: "auftrag" | "unterauftrag" | "vorschlag" | "idee" | "eigener" | "nachfassen" | "abnahme" | "verwerfen" | "fortsetzen" | "erledigt" | "anhalten" | "aendern" | "termin";
   nachricht_kennung?: string; wortlaut?: string; titel?: string; ziel?: string; abnahme?: string; abnahme_durch?: string;
-  an?: string; bereich?: string; projekt?: string; frist?: number; arbeitsart?: string; modell?: string; schaetzung_min?: number; eltern_id?: string;
+  an?: string; bereich?: string; projekt?: string; frist?: number; arbeitsart?: string; modell?: string; modell_grund?: string; schaetzung_min?: number; eltern_id?: string;
   auftrag_id?: string; urteil?: "passt" | "nachbessern"; zustand?: string; wartet_auf?: string; folge?: string; nachfass_um?: number; satz?: string; herkunft?: string; termin?: { titel: string; start: number; ende: number; ort?: string };
 };
 
@@ -146,11 +146,11 @@ function laufender(db: Register, sitzung: string): Zeile {
   return l;
 }
 
-function modellWahl(wahl: string | undefined, verantwortlich: string, text: string): string | undefined {
-  if (!wahl) return undefined;
+function modellWahl(db: Register, p: AuftragEingabe, verantwortlich: string, text: string): string | undefined {
+  const wahl = p.modell; if (!wahl) return undefined;
   if (!regelListe("modell_wahl").includes(wahl)) throw new Error(`modell: ${regelListe("modell_wahl").join(", ")}.`);
-  const grund = freiGrund(wahl, verantwortlich, text);
-  if (grund) throw new Error(grund);
+  const grund = freiGrund(wahl, verantwortlich, text); if (grund) throw new Error(grund);
+  if (!FREI.includes(wahl as never) && freiMoeglich(p.arbeitsart ?? "standard", verantwortlich, text, freiStandard(db)) && String(p.modell_grund ?? "").trim().length < regelZahl("modell_grund_zeichen")) throw new Error("Standardarbeit läuft kostenlos auf gemini. Willst du Claude, nenne in modell_grund kurz, warum gemini es hier nicht kann.");
   return wahl;
 }
 
@@ -196,7 +196,7 @@ export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: str
     wortlaut, wortlaut_quelle: n?.kennung ?? `lauf:${lauf?.id ?? ctx.sitzung}`, titel,
     ziel, abnahme: echt(p.abnahme) ?? "Ergebnis mit Beleg", abnahme_durch: p.abnahme_durch ?? (p.art === "eigener" ? "beleg" : "antonio"), verantwortlich,
     auftraggeber: p.art === "auftrag" ? "antonio" : geber, bereich: p.bereich ?? mandat(verantwortlich).bereich[0], projekt: p.projekt, frist: p.frist,
-    arbeitsart: p.arbeitsart ?? "standard", schaetzung_min: p.schaetzung_min, eltern_id: p.eltern_id, stufe_fest: modellWahl(p.modell, verantwortlich, `${wortlaut} ${ziel} ${p.projekt ?? ""}`),
+    arbeitsart: p.arbeitsart ?? "standard", schaetzung_min: p.schaetzung_min, eltern_id: p.eltern_id, stufe_fest: modellWahl(db, p, verantwortlich, `${wortlaut} ${ziel} ${p.projekt ?? ""}`),
   };
   if (p.art === "vorschlag") {
     if (p.termin && wert(db, `vorschlag:lassen:${new Date(p.termin.start).getDay()}:${p.termin.titel}`)) throw new Error("Antonio will diesen Vorschlag an diesem Wochentag nicht mehr.");
@@ -207,8 +207,8 @@ export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: str
     ...felder, art: p.art, quelle: { auftrag: "du", unterauftrag: "kollege", idee: "eigene_idee", eigener: "eigene_idee" }[p.art],
     nachricht: n && p.art === "auftrag" ? { kennung: n.kennung, text: n.text } : undefined,
   }, { sitzung: ctx.sitzung });
-  const satz = `Notiert. ${verantwortlich} kümmert sich.`;
-  return { auftrag_id: id, satz };
+  if (p.modell_grund) befund(db, { art: "modellwahl", auftrag_id: id, satz: `${p.modell}: ${p.modell_grund}` });
+  return { auftrag_id: id, satz: `Notiert. ${verantwortlich} kümmert sich.` };
 }
 
 export function werkzeugFrage(db: Register, sitzung: string, f: NeueFrage): string {
@@ -302,7 +302,7 @@ export function agentEnde(db: Register, sitzung: string, letzteAntwort: string, 
   }
   laufEnde(db, String(l.id), "beendet", verbrauch); aboFrei(db, String(l.abo ?? ""), jetzt, String(l.mitarbeiter));
   const f = JSON.parse(String(ereignisse(db, { art: "fortschreibung", auftrag_id: String(a.id), grenze: 1 })[0].daten)) as Fortschreibung, id = String(a.id);
-  if (a.quelle === "dauerauftrag") return uebergang(db, "auftrag", id, "bereit", "termin", { naechster_anlass: naechsterTermin(a, jetzt), fehlversuche: 0 });
+  if (a.quelle === "dauerauftrag") return uebergang(db, "auftrag", id, "bereit", "termin", { naechster_anlass: naechsterTermin(a, jetzt), fehlversuche: 0, stufe_fest: null });
   if (f.ergebnis === "weiter" && regelListe("wache_arbeitsarten").includes(String(a.arbeitsart))) return uebergang(db, "auftrag", id, "wartet", "wache", { wartet_auf: "Seneca weckt bei der nächsten Änderung, die eine Entscheidung braucht", folge: f.naechster_schritt || null, naechster_anlass: jetzt + regelMs("halt_wiedervorlage_min"), fehlversuche: 0 }); if (f.ergebnis === "weiter") return uebergang(db, "auftrag", id, "bereit", "weiter", { naechster_anlass: jetzt, fehlversuche: 0 });
   if (f.ergebnis === "wartet") return uebergang(db, "auftrag", id, "wartet", "fortschreibung", { wartet_auf: f.wartet_auf ?? null, folge: f.folge ?? null, naechster_anlass: f.nachfass_um ?? null });
   const ergebnis = JSON.stringify({ satz: f.letzter_stand, links: [f.beleg], art: f.abnahme_art, hoerprobe_s: f.hoerprobe_s, ...f.abnahme });

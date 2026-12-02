@@ -139,7 +139,7 @@ test("PF12 Dauerauftrag läuft 10 Tage ohne Rahmen-Frage", async () => {
   nurWach(p.db, "produkt");
   pflegenJob(p.db, `${process.env.TMPDIR ?? "/tmp"}/seneca-pf12-sicherung`);
   const rundgang = auftraege(p.db, ["bereit"]).find((a) => a.verantwortlich === "produkt" && a.arbeitsart === "rundgang");
-  assert.ok(rundgang);
+  assert.ok(rundgang); auftragSetzen(p.db, String(rundgang.id), { stufe_fest: "haiku" }, "Test: nach gescheitertem freiem Lauf");
   for (let tag = 0; tag < 10; tag++) {
     um("09:00", `2026-12-${String(tag + 1).padStart(2, "0")}`);
     await faelligeAuftraegeJob(p.db, p.starte);
@@ -149,7 +149,7 @@ test("PF12 Dauerauftrag läuft 10 Tage ohne Rahmen-Frage", async () => {
     p.ende(String(l?.sitzung), 26000);
     faelligeWirkungenJob(p.db);
   }
-  assert.equal(laeufe(p.db, String(rundgang.id)).length, 10);
+  assert.equal(laeufe(p.db, String(rundgang.id)).length, 10); assert.equal(hole(p.db, "auftrag", String(rundgang.id)).stufe_fest, null);
   assert.equal(fragen(p.db, "offen").length, 0);
 });
 

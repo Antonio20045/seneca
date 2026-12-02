@@ -376,6 +376,9 @@ modell_groq groq/openai/gpt-oss-120b
 frei_werkzeuge gemini
 frei_verboten_mitarbeiter produkt
 frei_verboten_wort hermes|kunde|render-datenbank|zoho|produktionslog
+frei_code_mitarbeiter engineer
+frei_verboten_wort_code kunde|render-datenbank|zoho|produktionslog
+modell_grund_zeichen 15
 frei_standard_arbeitsarten rundgang,morgenbericht,briefing,rueckblick,statistik_anlegen,tafel_bauen,eingang,recherche,bahnen
 frei_standard_mitarbeiter seneca,trainer,branding,recherche,produkt,engineer
 frei_ohne_pruefung_arbeitsarten bahnen

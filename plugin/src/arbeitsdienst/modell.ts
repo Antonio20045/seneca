@@ -18,14 +18,15 @@ export function freiGrund(stufe: string, verantwortlich: string, text: string, a
   if (!FREI.includes(stufe as Stufe)) return undefined;
   if (!regelListe("frei_werkzeuge").includes(stufe)) return `${stufe} kann in Läufen mit Werkzeugen noch nicht eingesetzt werden (nicht nachgewiesen). Wähle haiku, sonnet oder opus.`;
   if (regelListe("frei_ohne_pruefung_arbeitsarten").includes(arbeitsart)) return undefined;
-  if (regelListe("frei_verboten_mitarbeiter").includes(verantwortlich) || new RegExp(regelText("frei_verboten_wort"), "i").test(text)) return "Live-Kundendaten von Hermes gehen nie an ein freies Modell. Wähle sonnet.";
+  if (regelListe("frei_verboten_mitarbeiter").includes(verantwortlich) || new RegExp(regelListe("frei_code_mitarbeiter").includes(verantwortlich) ? regelText("frei_verboten_wort_code") : regelText("frei_verboten_wort"), "i").test(text)) return "Live-Kundendaten von Hermes gehen nie an ein freies Modell. Wähle sonnet.";
   return undefined;
 }
 
+export const freiMoeglich = (art: string, wer: string, text: string, frei: string[]): boolean => (frei.includes(art) || (art === "standard" && regelListe("frei_standard_mitarbeiter").includes(wer))) && !freiGrund("gemini", wer, text, art);
+
 export function waehle(a: Zeile, m: Mandat, frei: string[] = []): { stufe: Exclude<Stufe, "lokal">; modell: string; ort: Ort; lokal: boolean } {
   const eintrag = m.modellstufen.arbeitsarten[String(a.arbeitsart)] ?? m.modellstufen.standard, mandatStufe = typeof eintrag === "string" ? eintrag : eintrag.stufe;
-  const art = String(a.arbeitsart), freiArt = frei.includes(art) || (art === "standard" && regelListe("frei_standard_mitarbeiter").includes(String(a.verantwortlich)));
-  const standard = !a.stufe_fest && freiArt && !freiGrund("gemini", String(a.verantwortlich), `${a.wortlaut} ${a.ziel}`, art) ? "gemini" : mandatStufe;
+  const standard = !a.stufe_fest && freiMoeglich(String(a.arbeitsart), String(a.verantwortlich), `${a.wortlaut} ${a.ziel}`, frei) ? "gemini" : mandatStufe;
   const gewuenscht = (a.stufe_fest ?? standard) as Stufe, ort = typeof eintrag === "string" ? "server" : eintrag.ort;
   const stufe = gewuenscht === "lokal" ? "haiku" : gewuenscht === "fable" && !a.fable_ja ? "opus" : gewuenscht;
   return { stufe, modell: MODELL[stufe](), ort: FREI.includes(stufe) ? "server" : ort, lokal: gewuenscht === "lokal" };
