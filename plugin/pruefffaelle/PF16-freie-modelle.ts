@@ -87,7 +87,7 @@ test("PF16 Fehlerrate über der Schwelle schaltet die freie Kette selbst ab", as
   a.ende(); b.ende(); ab();
 });
 
-const KETTE = ["gemini-frei/gemma-4-31b-it", "gemini-frei/gemini-3.5-flash-lite", "gemini-frei/gemini-3.1-flash-lite", "gemini-frei/gemma-4-26b-a4b-it", "gemini-frei/gemini-flash-lite-latest"];
+const KETTE = ["gemini-frei/gemini-3.5-flash-lite", "gemini-frei/gemini-3.1-flash-lite", "gemini-frei/gemini-flash-lite-latest", "gemini-frei/gemma-4-31b-it", "gemini-frei/gemma-4-26b-a4b-it"];
 const FEHLER_429 = (s: number) => ({ role: "assistant", content: [], stopReason: "error", errorMessage: `429 {"error":{"code":429,"message":"You exceeded your current quota. Quota exceeded for metric: free_tier_input_token_count. Please retry in ${s}s.","status":"RESOURCE_EXHAUSTED"}}` });
 
 async function freierAuftrag(p: ReturnType<typeof ladePlugin>, titel = "Fasse den Bericht zusammen") {
