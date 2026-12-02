@@ -39,6 +39,7 @@ export function zurueckMitWartezeit(db: Register, a: Zeile, anlass: string, sofo
   else uebergang(db, "auftrag", String(a.id), "bereit", anlass, felder);
 }
 
+const GATEWAY_AUS = /Gateway not reachable|ECONNREFUSED/;
 const OFFEN = ["bereit", "laeuft", "wartet", "wartet_auf_abnahme", "geparkt"];
 const OHNE_FRAGE = "Du wartest auf Antonio, hast ihn aber nichts gefragt. Stelle ihm die Frage mit seneca_frage (der Auftrag wartet dann von selbst) oder arbeite ohne ihn weiter.";
 
@@ -81,6 +82,11 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
     });
     laufSchritt(db, laufId, `arbeitet an ${a.titel}`, { run_id: runId });
   } catch (fehler) {
+    if (GATEWAY_AUS.test(String(fehler))) {
+      laufEnde(db, laufId, "abgebrochen", { grund: "Gateway startet neu" });
+      uebergang(db, "auftrag", String(a.id), "bereit", "gateway_neustart", { naechster_anlass: uhr.jetzt() + regelMs("gateway_neustart_warten_min") });
+      return "gestartet";
+    }
     if (frei) eskalieren(db, a, stufe, String(fehler));
     const abo = frei ? undefined : aboFehler(db, abos[0], String(fehler), uhr.jetzt(), wer), grund = abo ?? `Start abgelehnt: ${String(fehler)}`, wieder = !abo && laeufe(db, String(a.id)).at(-2)?.grund === grund;
     laufEnde(db, laufId, "abgebrochen", { grund });
