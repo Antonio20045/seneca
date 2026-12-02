@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { faelligeAuftraegeJob, faelligeWirkungenJob } from "../src/arbeitsdienst/jobs.ts";
 import { unklarePruefen } from "../src/ausgang/ausgang.ts";
 import { ereignisse, fragen, hole, kinder, laeufe } from "../src/register/lesen.ts";
-import { auftragSetzen, frageBeantworten, frageZuruecknehmen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
+import { auftragSetzen, frageBeantworten, frageStellen, frageZuruecknehmen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { zustellenJob } from "../src/pforte/zustellen.ts";
 import { auftragVonAntonio, jaNeinFrage, ladePlugin, spaeter, um } from "./aufbau.ts";
 
@@ -236,4 +236,34 @@ test("PF05 k) Die Frage zum Anruf trägt ihren eigenen Grund (wer, wen, wozu), n
   const l = fragen(p.db, "offen").find((x) => x.wirkung_aussen === "live");
   assert.match(`${l?.text} ${l?.was_passiert_ist}`, /^Produkt will PR 6556 bei sundartha\/hermes in den Hauptstand übernehmen\. Freigeben\? .*Das wirkt auf Live: aus dem Hauptstand wird an die Kunden ausgeliefert/);
   assert.match(String((p.methode("seneca.stand", { geraet: "mac" }) as { braucht_dich: { von: string }[] }).braucht_dich[0].von), /Produkt/);
+});
+
+test("PF05 f) derselbe Merge aus zwei Aufträgen, mit und ohne Repo: eine Karte, ein Ja weckt beide; doppelte Karten werden eine, ein Nein gilt für alle", async () => {
+  const p = ladePlugin(), merge = { command: "gh pr merge 6893 --squash -R sundartha/hermes" }, karten = () => fragen(p.db, "offen").filter((f) => f.von === "ausgang");
+  um("09:00");
+  const l = ["produkt", "engineer"].map((wer) => ({ wer, a: auftragVonAntonio(p.db, `Hermes ${wer}`, { verantwortlich: wer }) }));
+  spaeter(6000);
+  await faelligeAuftraegeJob(p.db, p.starte);
+  const s = l.map(({ a, wer }) => ({ a, wer, sitzung: String(laeufe(p.db, a)[0].sitzung) })), warten = () => s.forEach(({ a }) => uebergang(p.db, "auftrag", a, "wartet", "frage", { wartet_auf: "freigabe", folge: "wartet", naechster_anlass: um("18:00") }));
+  for (const x of s) assert.ok(p.aufruf(x.sitzung, "exec", merge, undefined, x.wer)?.block);
+  assert.ok(p.aufruf(s[1].sitzung, "exec", { command: "gh pr merge 6893 --merge" }, undefined, s[1].wer)?.block);
+  assert.equal(karten().length, 1, "eine Karte für dieselbe Tat");
+  warten();
+  frageBeantworten(p.db, { frage_id: String(karten()[0].id), antwort: "ja", geraet: "mac", kennung: "k1", inhalt_hash: String(karten()[0].inhalt_hash) });
+  spaeter(6000);
+  faelligeWirkungenJob(p.db);
+  assert.deepEqual(s.map(({ a }) => hole(p.db, "auftrag", a).zustand), ["bereit", "bereit"], "beide sind wieder dran");
+  assert.equal(p.aufruf(s[1].sitzung, "exec", merge, "m1", s[1].wer), undefined, "das Ja gilt auch für den zweiten");
+  p.nachAufruf("m1");
+  assert.ok(p.aufruf(s[0].sitzung, "exec", merge, undefined, s[0].wer)?.block, "derselbe Befehl geht nicht doppelt hinaus");
+  for (const { a } of s) frageStellen(p.db, { auftrag_id: a, von: "ausgang", art: "freigabe", wirkung_aussen: "live", text: "Engineer will PR 74 in den Hauptstand übernehmen. Freigeben?", was_passiert_ist: "Das wirkt auf Live.", wenn_nichts: "Nichts.", empfehlung: "Freigeben.", optionen: [{ wert: "ja", text: "Freigeben", folge: "Los." }, { wert: "nein", text: "Nicht freigeben", folge: "Nichts." }] });
+  unklarePruefen(p.db);
+  assert.equal(karten().length, 1, "doppelte Karten zusammengeführt");
+  warten();
+  frageBeantworten(p.db, { frage_id: String(karten()[0].id), antwort: "nein", geraet: "mac", kennung: "k2" });
+  spaeter(6000);
+  faelligeWirkungenJob(p.db);
+  assert.deepEqual(s.map(({ a }) => hole(p.db, "auftrag", a).zustand), ["bereit", "bereit"], "beide erfahren das Nein");
+  assert.match(String(p.aufruf(s[1].sitzung, "exec", { command: "gh pr merge 74" }, undefined, s[1].wer)?.blockReason), /abgelehnt/);
+  assert.equal(karten().length, 0, "nach dem Nein fragt keiner neu");
 });

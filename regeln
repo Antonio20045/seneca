@@ -73,6 +73,7 @@ koerper_laeufe 10
 uebersicht_max 8
 frage_nachklang_s 6 app
 lange_wartend_h 24
+freigabe_gilt_h 12
 push_abstand_min 20
 tag_grenze 04:00
 stand_max_kb 384 zu_messen

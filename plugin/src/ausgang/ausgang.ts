@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { antwortSatz, auftraege, ereignisse, fragen, hole, laufZurSitzung, ruht, uhr, unbestaetigt, wert, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { auftragAnlegen, befund, ereignis, frageBeantworten, frageStellen, uebergang } from "../register/schreiben.ts";
-import { regelListe, regelText, regelZahl } from "../regeln.ts";
+import { regelListe, regelMs, regelText, regelZahl } from "../regeln.ts";
 import { anzeigeName, mandat } from "../team.ts";
 import { ausgefuehrt } from "./befehle.ts";
 import { normalisiere, stufe } from "./kontakte.ts";
@@ -89,14 +89,13 @@ function bezug(db: Register, a: Aufruf): string {
   }).id;
 }
 
-function freigabeGilt(db: Register, schluessel: string, gleich: (f: Zeile) => boolean): "ja" | "wartet" | "nein" | "abgelehnt" {
-  const f = [...fragen(db, "beantwortet"), ...fragen(db, "offen")].filter((x) => x.ausgang_schluessel === schluessel || gleich(x)).sort((x, y) => Number(x.gestellt) - Number(y.gestellt)).at(-1);
-  if (!f) return "nein";
-  if (f.zustand === "offen") return "wartet";
-  if (f.antwort === "nein") return "abgelehnt";
-  const wirkt = ereignisse(db, { art: "frage.wirkt", frage_id: String(f.id), grenze: 1 }).length > 0;
-  return f.antwort === "ja" && wirkt ? "ja" : f.antwort === "ja" ? "wartet" : "nein";
+const tatKern = (text: string) => text.replace(/ bei \S+/, "").match(/ will (.+?)\. Freigeben\?$/)?.[1];
+function freigabeGilt(db: Register, schluessel: string, gleich: (f: Zeile) => boolean, seit = 0): { stand: "ja" | "wartet" | "nein" | "abgelehnt"; frage?: Zeile } {
+  const f = [...fragen(db, "beantwortet").filter((x) => Number(x.antwort_um) >= seit), ...fragen(db, "offen")].filter((x) => x.ausgang_schluessel === schluessel || gleich(x)).sort((x, y) => Number(x.gestellt) - Number(y.gestellt)).at(-1);
+  if (!f || f.zustand === "offen" || f.antwort === "nein") return { stand: !f ? "nein" : f.zustand === "offen" ? "wartet" : "abgelehnt", frage: f };
+  return { stand: f.antwort !== "ja" ? "nein" : ereignisse(db, { art: "frage.wirkt", frage_id: String(f.id), grenze: 1 }).length ? "ja" : "wartet", frage: f };
 }
+const mitwarten = (db: Register, auftragId: string, f: Zeile | undefined, daten: Daten) => f && String(f.auftrag_id) !== auftragId && !ereignisse(db, { art: "ausgang.vorgemerkt", auftrag_id: auftragId, frage_id: String(f.id), grenze: 1 }).length && ereignis(db, { art: "ausgang.vorgemerkt", auftrag_id: auftragId, frage_id: String(f.id), schluessel: String(f.ausgang_schluessel ?? ""), daten });
 
 function starten(db: Register, a: Aufruf, schluessel: string, daten: Daten): Urteil {
   if (!ereignis(db, { art: "ausgang.gestartet", schluessel, daten }, true)) return { block: true, blockReason: "Schon ausgeführt. Nichts geht doppelt hinaus." };
@@ -138,12 +137,12 @@ function vorWerkzeug(db: Register, a: Aufruf, n?: Nachricht): Urteil {
 
 function freigeben(db: Register, a: Aufruf, auftragId: string, daten: Daten, n?: Nachricht, liveBefehl?: string): Urteil {
   const inhalt = JSON.stringify(Object.fromEntries(Object.entries(a.params).sort())), tat = liveBefehl && livePlan(liveBefehl), hash = (s: string) => createHash("sha256").update(s).digest("hex");
-  const schluessel = hash([auftragId, daten.kanal, daten.empfaenger.join(","), tat || inhalt].join("|")), start = tat ? `${schluessel}:${hash(inhalt)}` : schluessel;
+  const kern = tat ? tatKern(` will ${tat}. Freigeben?`) : undefined, schluessel = hash(kern ? ["tat", daten.kanal, kern].join("|") : [auftragId, daten.kanal, daten.empfaenger.join(","), inhalt].join("|")), start = tat ? `${schluessel}:${hash(inhalt)}` : schluessel;
   if (daten.stufe === "frei") return starten(db, a, start, daten);
-  const freigabe = freigabeGilt(db, schluessel, (f) => !!tat && f.von === "ausgang" && f.auftrag_id === auftragId && f.wirkung_aussen === daten.kanal && String(f.text).includes(` will ${tat}. `));
+  const { stand: freigabe, frage: da } = freigabeGilt(db, schluessel, (f) => !!kern && f.von === "ausgang" && f.wirkung_aussen === daten.kanal && tatKern(String(f.text)) === kern, kern ? uhr.jetzt() - regelMs("freigabe_gilt_h") : 0);
   if (freigabe === "ja") return starten(db, a, start, daten);
-  if (freigabe === "abgelehnt") return { block: true, blockReason: "Antonio hat das für diesen Auftrag abgelehnt. Nichts ging hinaus; nicht erneut versuchen." };
-  if (freigabe === "wartet") return { block: true, blockReason: "Freigabe ist angefragt. Schreibe fort; nach der Freigabe startet dich der Arbeitsdienst neu." };
+  if (freigabe === "abgelehnt") return { block: true, blockReason: "Antonio hat das abgelehnt. Nichts ging hinaus; nicht erneut versuchen." };
+  if (freigabe === "wartet") return mitwarten(db, auftragId, da, daten), { block: true, blockReason: "Freigabe ist schon angefragt (eine Karte für alle, die das wollen). Schreibe fort; nach der Freigabe startet dich der Arbeitsdienst neu. Frag Antonio nicht noch einmal danach." };
   const ausfuehrlich = daten.stufe === "ausfuehrlich";
   const auftrag = hole(db, "auftrag", auftragId);
   const eigene = wert(db, "profil:telefon")?.wert;
@@ -202,6 +201,11 @@ export function unteragentEnde(db: Register, sitzung: string, verbrauch: object)
 }
 
 export function unklarePruefen(db: Register): void {
+  const erste = new Map<string, Zeile>(), live = fragen(db, "offen").filter((x) => x.von === "ausgang" && ["live", "gateway"].includes(String(x.wirkung_aussen)) && tatKern(String(x.text)));
+  for (const f of live.sort((x, y) => Number(x.gestellt) - Number(y.gestellt))) {
+    const k = `${f.wirkung_aussen}|${tatKern(String(f.text))}`, bleibt = erste.get(k) ?? (erste.set(k, f), undefined);
+    if (bleibt) mitwarten(db, String(f.auftrag_id), bleibt, JSON.parse(String(ereignisse(db, { art: "ausgang.vorgemerkt", frage_id: String(f.id), grenze: 1 })[0]?.daten ?? "{}"))), uebergang(db, "frage", String(f.id), "zurueckgezogen", "ausgang", { grund: "Dieselbe Freigabe steht schon auf einer anderen Karte; deine Antwort dort gilt für alle." });
+  }
   for (const f of fragen(db, "offen").filter((x) => x.von === "ausgang" && ["live", "gateway"].includes(String(x.wirkung_aussen)))) {
     const params = JSON.parse(String(f.roh ?? "{}"));
     if (typeof params.command !== "string" || liveArt({ werkzeug: "exec", params })) continue;

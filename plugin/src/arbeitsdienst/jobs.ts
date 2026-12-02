@@ -56,8 +56,7 @@ function wirkung(db: Register, f: Zeile, a: Zeile, jetzt: number): void {
   if (f.art === "vorschlag_lassen" && antwort === "ja") wertSetzen(db, `vorschlag:lassen:${f.ausgang_schluessel}`, "ja", "antonio");
   const termin = (vorschlagDaten(db, id).wirkung as Wirkung | undefined)?.termin;
   if (f.art === "vorschlag" && a.zustand === "vorgeschlagen") vorschlagWirkt(db, id, f, jetzt);
-  if (f.art === "vorschlag" && antwort === "nein" && termin && f.antwort_geraet !== "frist") zweitesNein(db, id, termin);
-  if (f.art === "vorschlag") return;
+  if (f.art === "vorschlag") return void (antwort === "nein" && termin && f.antwort_geraet !== "frist" && zweitesNein(db, id, termin));
   const anhalten = antwort === "anhalten" && f.von === "arbeitsdienst:haengt";
   if (f.von === "arbeitsdienst:haengt") {
     const lauf = aktiveLaeufe(db).find((l) => l.auftrag_id === id);
@@ -69,6 +68,7 @@ function wirkung(db: Register, f: Zeile, a: Zeile, jetzt: number): void {
   if (f.von === jetztA.verantwortlich) ereignis(db, { art: "antwort.erwartet", frage_id: String(f.id), auftrag_id: id });
   if (jetztA.zustand === "wartet") uebergang(db, "auftrag", id, "bereit", ["freigabe", "ausfuehrliches_ja"].includes(String(f.art)) ? "freigabe" : "antwort", { naechster_anlass: jetzt });
   else if (jetztA.eltern_id && hole(db, "auftrag", String(jetztA.eltern_id)).zustand === "wartet") uebergang(db, "auftrag", String(jetztA.eltern_id), "bereit", "kind_antwort", { naechster_anlass: jetzt });
+  for (const v of f.von === "ausgang" ? ereignisse(db, { art: "ausgang.vorgemerkt", frage_id: String(f.id) }).filter((v) => v.auftrag_id && String(v.auftrag_id) !== id && hole(db, "auftrag", String(v.auftrag_id)).zustand === "wartet") : []) uebergang(db, "auftrag", String(v.auftrag_id), "bereit", "freigabe", { naechster_anlass: jetzt });
 }
 
 const OFT = ["sonntags", "montags", "dienstags", "mittwochs", "donnerstags", "freitags", "samstags"];
