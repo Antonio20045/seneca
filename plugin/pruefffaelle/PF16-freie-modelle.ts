@@ -87,7 +87,20 @@ test("PF16 Fehlerrate über der Schwelle schaltet die freie Kette selbst ab", as
   a.ende(); b.ende(); ab();
 });
 
-test("PF16 Wahl pro Auftrag: freies Modell nur mit bewiesenen Werkzeugen und nie für Hermes-Livedaten, ein freier Lauf startet ohne Abo, scheitert er, geht ein Versuch auf Haiku", async () => {
+const KETTE = ["gemini-frei/gemma-4-31b-it", "gemini-frei/gemini-3.5-flash-lite", "gemini-frei/gemini-3.1-flash-lite", "gemini-frei/gemma-4-26b-a4b-it", "gemini-frei/gemini-flash-lite-latest"];
+const FEHLER_429 = (s: number) => ({ role: "assistant", content: [], stopReason: "error", errorMessage: `429 {"error":{"code":429,"message":"You exceeded your current quota. Quota exceeded for metric: free_tier_input_token_count. Please retry in ${s}s.","status":"RESOURCE_EXHAUSTED"}}` });
+
+async function freierAuftrag(p: ReturnType<typeof ladePlugin>, titel = "Fasse den Bericht zusammen") {
+  const r = await p.werkzeug("seneca_auftrag", "agent:trainer:sitzung-m", "trainer", { art: "eigener", wortlaut: titel, ziel: "Zusammenfassung in 10 Sätzen", frist: uhr.jetzt() + 86400000, abnahme: "liegt vor", modell: "gemini" }) as Record<string, string>;
+  return r.auftrag_id;
+}
+
+async function naechsterLauf(p: ReturnType<typeof ladePlugin>, id: string) {
+  spaeter(60000); await faelligeAuftraegeJob(p.db, p.starte);
+  return laeufe(p.db, id).at(-1)!;
+}
+
+test("PF16 Wahl pro Auftrag: freies Modell nur mit bewiesenen Werkzeugen und nie für Hermes-Livedaten, ein freier Lauf startet ohne Abo mit dem ersten der Kette", async () => {
   const p = ladePlugin();
   um("10:00");
   nurWach(p.db, "trainer", "produkt");
@@ -100,29 +113,53 @@ test("PF16 Wahl pro Auftrag: freies Modell nur mit bewiesenen Werkzeugen und nie
   const r = await eigener("trainer", "gemini"); assert.ok(r.auftrag_id, JSON.stringify(r)); assert.equal(hole(p.db, "auftrag", r.auftrag_id).stufe_fest, "gemini");
   spaeter(60000); await faelligeAuftraegeJob(p.db, p.starte);
   const start = p.starts.find((s) => s.sessionKey.includes(":trainer:"));
-  assert.equal(start?.model, "gemini-frei/gemini-flash-lite-latest", "ohne @Abo");
-  const lauf = laeufe(p.db, r.auftrag_id)[0];
-  assert.equal(lauf.stufe, "gemini");
-  p.ende(String(lauf.sitzung), 40); const a = hole(p.db, "auftrag", r.auftrag_id);
-  assert.equal(a.stufe_fest, "haiku", "gescheitert: nächster Versuch auf Haiku");
-  assert.ok(ereignisse(p.db, { art: "befund" }).some((e) => /nächster Versuch auf haiku/.test(String(e.satz))));
+  assert.equal(start?.model, KETTE[0], "ohne @Abo");
+  assert.equal(laeufe(p.db, r.auftrag_id)[0].stufe, "gemini");
   zurueck();
 });
 
-test("PF16 Freier Lauf ohne erste Antwort (90 s) oder mit Startfehler: abgebrochen, ein neuer Versuch auf Haiku, in modellaufruf vermerkt", async () => {
+test("PF16 Kette: jeder gescheiterte Lauf geht auf das nächste Modell in der Reihenfolge, erst nach dem letzten kommt Haiku, danach keine Schleife", async () => {
+  const p = ladePlugin(), zurueck = regelnMit({ frei_werkzeuge: "gemini,groq" }); um("10:00"); nurWach(p.db, "trainer", "produkt");
+  const id = await freierAuftrag(p), modelle: string[] = [];
+  for (let i = 0; i < KETTE.length; i++) {
+    const l = await naechsterLauf(p, id); modelle.push(String(l.modell)); p.ende(String(l.sitzung), 40);
+    assert.equal(laeufe(p.db, id)[i].zustand, "abgebrochen"); assert.equal(hole(p.db, "auftrag", id).stufe_fest, "gemini");
+  }
+  assert.deepEqual(modelle, KETTE);
+  const h = await naechsterLauf(p, id); assert.equal(h.stufe, "haiku"); assert.ok(ereignisse(p.db, { art: "befund" }).some((e) => /dieser Lauf auf haiku/.test(String(e.satz))));
+  p.ende(String(h.sitzung), 40);
+  const noch = await naechsterLauf(p, id); assert.equal(noch.stufe, "haiku", "die Kette beginnt nicht von vorn, solange kein Lauf gelungen ist");
+  assert.equal(laeufe(p.db, id).filter((x) => x.stufe === "gemini").length, KETTE.length);
+  await p.werkzeug("seneca_fortschreiben", String(noch.sitzung), "trainer", { ...HEBEL, letzter_stand: "x", naechster_schritt: "y", ergebnis: "weiter" }); p.ende(String(noch.sitzung), 40);
+  assert.equal((await naechsterLauf(p, id)).modell, KETTE[0], "nach gelungenem Lauf beginnt die Kette wieder vorn");
+  zurueck();
+});
+
+test("PF16 429 mitten im Lauf sperrt das Modell bis Retry-After, andere Aufträge überspringen es, danach ist es wieder dran, modellaufruf nennt Status, Fehler und Modell", async () => {
+  const p = ladePlugin(), zurueck = regelnMit({ frei_werkzeuge: "gemini,groq", parallel_max: "9" }); um("10:00"); nurWach(p.db, "trainer", "produkt");
+  const eins = await freierAuftrag(p), l1 = await naechsterLauf(p, eins); assert.equal(l1.modell, KETTE[0]);
+  p.haken("agent_end", { messages: [FEHLER_429(90)], success: false }, { sessionKey: String(l1.sitzung) });
+  const z = p.db.prepare("SELECT status, fehler, modell FROM modellaufruf WHERE lauf_id = ?").get(String(l1.id));
+  assert.deepEqual([z?.status, z?.modell], ["429", KETTE[0]]); assert.match(String(z?.fehler), /retry in 90s/);
+  const zwei = await freierAuftrag(p, "Fasse den zweiten Bericht zusammen"), l2 = await naechsterLauf(p, zwei);
+  assert.equal(l2.modell, KETTE[1], "gesperrtes Modell wird übersprungen");
+  assert.deepEqual(laeufe(p.db, eins).map((x) => x.modell), [KETTE[0], KETTE[1]], "der gescheiterte Auftrag geht sofort aufs nächste Modell");
+  spaeter(100000);
+  const drei = await freierAuftrag(p, "Fasse den dritten Bericht zusammen"); assert.equal((await naechsterLauf(p, drei)).modell, KETTE[0], "nach Retry-After wieder frei");
+  zurueck();
+});
+
+test("PF16 Startfehler (Modell beim Gateway unbekannt) und Zeitablauf ohne erste Antwort sperren das Modell ohne Retry-After nach Regel und gehen auf das nächste Modell", async () => {
   for (const art of ["still", "fehler"]) {
     const p = ladePlugin(), nichts = async () => ({ code: 0, stderr: "" });
     um("10:00"); nurWach(p.db, "trainer", "produkt");
-    const r = await p.werkzeug("seneca_auftrag", "agent:trainer:sitzung-m", "trainer", { art: "eigener", wortlaut: "Fasse den Bericht zusammen", ziel: "Zusammenfassung in 10 Sätzen", frist: uhr.jetzt() + 86400000, abnahme: "liegt vor", modell: "gemini" }) as Record<string, string>, zurueck = regelnMit({ frei_werkzeuge: "gemini,groq" });
-    spaeter(60000); await faelligeAuftraegeJob(p.db, p.starte);
-    const lauf = laeufe(p.db, r.auftrag_id)[0];
-    if (art === "fehler") p.haken("subagent_ended", { targetSessionKey: String(lauf.sitzung), outcome: "error", error: "nicht erlaubt" }, {});
-    else { spaeter(60000); await laeufePruefenJob(p.db, async () => true, nichts); assert.equal(laeufe(p.db, r.auftrag_id)[0].zustand, "laeuft"); spaeter(40000); await laeufePruefenJob(p.db, async () => true, nichts); }
-    assert.deepEqual([laeufe(p.db, r.auftrag_id)[0].zustand, hole(p.db, "auftrag", r.auftrag_id).stufe_fest], ["abgebrochen", "haiku"]);
-    assert.ok(p.db.prepare("SELECT 1 FROM modellaufruf WHERE lauf_id = ? AND status = 'keine' AND alias = 'gemini'").get(String(lauf.id)));
-    spaeter(60000); await faelligeAuftraegeJob(p.db, p.starte);
-    const h = laeufe(p.db, r.auftrag_id).at(-1); assert.equal(h?.stufe, "haiku", art); zurueck();
-    await p.werkzeug("seneca_fortschreiben", String(h?.sitzung), "trainer", { ...HEBEL, letzter_stand: "x", naechster_schritt: "y", ergebnis: "weiter" }); p.ende(String(h?.sitzung), 40); assert.equal(hole(p.db, "auftrag", r.auftrag_id).stufe_fest, null, "nach dem Haiku-Versuch wieder Standardwahl");
+    const zurueck = regelnMit({ frei_werkzeuge: "gemini,groq" }), id = await freierAuftrag(p), lauf = await naechsterLauf(p, id);
+    if (art === "fehler") p.haken("subagent_ended", { targetSessionKey: String(lauf.sitzung), outcome: "error", error: "Unknown model" }, {});
+    else { spaeter(60000); await laeufePruefenJob(p.db, async () => true, nichts); assert.equal(laeufe(p.db, id)[0].zustand, "laeuft"); spaeter(40000); await laeufePruefenJob(p.db, async () => true, nichts); }
+    assert.equal(laeufe(p.db, id)[0].zustand, "abgebrochen");
+    assert.ok(p.db.prepare("SELECT 1 FROM modellaufruf WHERE lauf_id = ? AND status = 'keine' AND alias = 'gemini' AND modell = ?").get(String(lauf.id), KETTE[0]));
+    assert.equal((await naechsterLauf(p, id)).modell, KETTE[1], art);
+    zurueck();
   }
 });
 

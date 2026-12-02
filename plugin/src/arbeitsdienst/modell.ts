@@ -1,5 +1,7 @@
-import type { Zeile } from "../register/lesen.ts";
-import { regelListe, regelText } from "../regeln.ts";
+import { laeufe, uhr, wert, type Zeile } from "../register/lesen.ts";
+import type { Register } from "../register/schema.ts";
+import { wertSetzen } from "../register/schreiben.ts";
+import { EINHEIT_MS, regelListe, regelMs, regelText, regelZahl } from "../regeln.ts";
 import type { Mandat, Ort, Stufe } from "../team.ts";
 
 export const FREI: Stufe[] = ["gemini", "mistral", "groq"];
@@ -9,10 +11,24 @@ const MODELL: Record<Exclude<Stufe, "lokal">, () => string> = {
   sonnet: () => regelText("modell_sonnet"),
   opus: () => regelText("modell_opus"),
   fable: () => regelText("modell_fable"),
-  gemini: () => regelText("modell_gemini"),
+  gemini: () => regelListe("frei_kette")[0],
   mistral: () => regelText("modell_mistral"),
   groq: () => regelText("modell_groq"),
 };
+
+export function freiKette(db: Register, a: Zeile): string[] {
+  const probiert = new Set<string>();
+  for (const l of laeufe(db, String(a.id)).reverse()) if (l.zustand === "beendet") break; else if (l.grund !== "gestoppt") probiert.add(String(l.modell));
+  return regelListe("frei_kette").filter((k) => !probiert.has(k) && Number(wert(db, `frei_pause:${k}`)?.gueltig_bis ?? 0) <= uhr.jetzt());
+}
+
+export function freiSperren(db: Register, modell: string, fehler: string, immer: boolean): string | undefined {
+  const quota = /\b429\b|quota|RESOURCE_EXHAUSTED|rate limit/i.test(fehler), laut = /\b50[0234]\b|UNAVAILABLE|overloaded/i.test(fehler), sek = Number(/(?:retry in|retry-after|retryDelay)\W*(\d+(?:\.\d+)?)/i.exec(fehler)?.[1]);
+  if (!quota && !laut && !immer) return undefined;
+  const ms = /per ?day/i.test(fehler) ? regelMs("frei_sperre_tag_h") : sek ? Math.ceil(sek * EINHEIT_MS.s) : quota ? regelMs("frei_sperre_429_s") : laut ? regelMs("frei_sperre_5xx_s") : regelMs("frei_sperre_lauf_min");
+  wertSetzen(db, `frei_pause:${modell}`, fehler.slice(0, regelZahl("frei_fehler_zeichen")), "arbeitsdienst", uhr.jetzt() + ms);
+  return quota ? "429" : laut ? "5xx" : "keine";
+}
 
 export function freiGrund(stufe: string, verantwortlich: string, text: string, arbeitsart = ""): string | undefined {
   if (!FREI.includes(stufe as Stufe)) return undefined;

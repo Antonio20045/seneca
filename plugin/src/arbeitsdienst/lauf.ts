@@ -6,7 +6,7 @@ import { bauregeln, mandat, mitarbeiter, rolle } from "../team.ts";
 import { aboFehler, aboFrei, aboReihenfolge } from "./abo.ts";
 import { bahnenOffen } from "./bahnen.ts";
 import { euro, kostenCent } from "./kosten.ts";
-import { FREI, freiGrund, freiMoeglich, waehle } from "./modell.ts";
+import { FREI, freiGrund, freiKette, freiMoeglich, freiSperren, waehle } from "./modell.ts";
 import { knoten } from "./rechenknoten.ts";
 import { nachfassen, rundgangSicht, rundgangVorbereiten, tempoSatz } from "./rundgang.ts";
 
@@ -52,11 +52,6 @@ function startFehlerAnEngineering(db: Register, a: Zeile, grund: string): void {
     abnahme: "Ein Start gelingt wieder, mit Beleg", abnahme_durch: "beleg", verantwortlich: an, auftraggeber: regelText("dauerauftraege_von"), bereich: mandat(an).bereich[0], arbeitsart: "bauen" });
 }
 
-function eskalieren(db: Register, a: Zeile, stufe: string, grund: string): void {
-  if (!FREI.includes(stufe as never) || a.stufe_fest === "haiku") return;
-  auftragSetzen(db, String(a.id), { stufe_fest: "haiku" }, `Lauf auf ${stufe} gescheitert: ein Versuch auf der nächsten Stufe.`);
-  befund(db, { art: "eskalation", auftrag_id: String(a.id), satz: `Lauf auf ${stufe} gescheitert, nächster Versuch auf haiku.`, daten: { grund: grund.slice(0, regelZahl("befund_antwort_zeichen")) } });
-}
 
 export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promise<string> {
   const jetzt = uhr.jetzt(), wer = String(a.verantwortlich), ruht = wert(db, `ruht:${wer}`);
@@ -66,7 +61,13 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
   }
   const m = mandat(wer);
   if (aktiveLaeufe(db).length >= regelZahl("parallel_max") + Number(a.arbeitsart === "bahnen")) return "voll";
-  const { stufe, modell, ort, lokal } = waehle(a, m, freiStandard(db)), frei = FREI.includes(stufe);
+  let { stufe, modell, ort, lokal } = waehle(a, m, freiStandard(db));
+  if (stufe === "gemini") {
+    const kette = freiKette(db, a);
+    if (kette.length) modell = kette[0];
+    else ({ stufe, modell, ort } = waehle({ ...a, stufe_fest: "haiku" }, m)), befund(db, { art: "eskalation", auftrag_id: String(a.id), satz: "Alle freien Modelle gesperrt oder gescheitert, dieser Lauf auf haiku." });
+  }
+  const frei = FREI.includes(stufe);
   const abos = aboReihenfolge(db, jetzt, true, wer);
   if (!abos.length && !frei) return "abos";
   const verbunden = knoten(db), name = regelText("rechenknoten_name");
@@ -82,7 +83,7 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
     });
     laufSchritt(db, laufId, `arbeitet an ${a.titel}`, { run_id: runId });
   } catch (fehler) {
-    if (frei) eskalieren(db, a, stufe, String(fehler));
+    if (frei) freiSperren(db, modell, String(fehler), true);
     const abo = frei ? undefined : aboFehler(db, abos[0], String(fehler), uhr.jetzt(), wer), grund = abo ?? `Start abgelehnt: ${String(fehler)}`, wieder = !abo && laeufe(db, String(a.id)).at(-2)?.grund === grund;
     laufEnde(db, laufId, "abgebrochen", { grund });
     zurueckMitWartezeit(db, hole(db, "auftrag", String(a.id)), "start_abgelehnt", !!abo);
@@ -294,14 +295,15 @@ export function agentEnde(db: Register, sitzung: string, letzteAntwort: string, 
   if (!l || !AKTIV.includes(String(l.zustand))) return;
   const a = hole(db, "auftrag", String(l.auftrag_id)), jetzt = uhr.jetzt();
   const frei = FREI.includes(String(l.stufe) as never), verbrauch = { tokens_ein: tokens.ein, tokens_aus: tokens.aus, kosten_cent: frei ? 0 : tokens.cent ?? kostenCent(tokens.ein, tokens.aus) };
-  modellaufrufSchreiben(db, { zweck: `lauf:${a.arbeitsart}`, anbieter: frei ? String(l.modell).split("/")[0] : "claude", modell: String(l.modell), alias: String(l.stufe), tokens_ein: tokens.ein, tokens_aus: tokens.aus, latenz_ms: jetzt - Number(l.gestartet), wartezeit_ms: 0,
-    status: l.fortgeschrieben ? "ok" : "ohne_stand", gegenwert_cent: frei ? (tokens.ein * regelZahl("gegenwert_lauf_ein_cent_je_mio") + tokens.aus * regelZahl("gegenwert_aus_cent_je_mio")) / regelZahl("mio_token") : 0, wer: String(l.mitarbeiter), lauf_id: String(l.id) });
-  if (!l.fortgeschrieben) { if (frei) eskalieren(db, a, String(l.stufe), "ohne Fortschreibung"); const abo = frei ? undefined : aboFehler(db, String(l.abo ?? ""), letzteAntwort, jetzt, String(l.mitarbeiter));
+  const fehlertext = /"stopReason":"error"/.test(letzteAntwort) ? letzteAntwort.slice(letzteAntwort.indexOf("errorMessage")) : "", sperre = frei && !l.fortgeschrieben && fehlertext ? freiSperren(db, String(l.modell), fehlertext, false) : undefined;
+  modellaufrufSchreiben(db, { zweck: `lauf:${a.arbeitsart}`, anbieter: frei ? String(l.modell).split("/")[0] : "claude", modell: String(l.modell), alias: String(l.stufe), tokens_ein: tokens.ein, tokens_aus: tokens.aus, latenz_ms: jetzt - Number(l.gestartet), wartezeit_ms: 0, fehler: sperre ? fehlertext : undefined,
+    status: l.fortgeschrieben ? "ok" : sperre ?? "ohne_stand", gegenwert_cent: frei ? (tokens.ein * regelZahl("gegenwert_lauf_ein_cent_je_mio") + tokens.aus * regelZahl("gegenwert_aus_cent_je_mio")) / regelZahl("mio_token") : 0, wer: String(l.mitarbeiter), lauf_id: String(l.id) });
+  if (!l.fortgeschrieben) { const abo = frei ? undefined : aboFehler(db, String(l.abo ?? ""), letzteAntwort, jetzt, String(l.mitarbeiter));
     laufEnde(db, String(l.id), "abgebrochen", { grund: abo ?? "ohne Stand", ...verbrauch });
     befund(db, { art: "ohne_stand", auftrag_id: String(a.id), lauf_id: String(l.id), satz: "Der Lauf endete ohne Fortschreibung.", daten: { letzte_antwort: letzteAntwort.slice(0, regelZahl("befund_antwort_zeichen")) } });
-    return zurueckMitWartezeit(db, a, "ohne_stand", !!abo);
+    return zurueckMitWartezeit(db, a, "ohne_stand", frei || !!abo);
   }
-  laufEnde(db, String(l.id), "beendet", verbrauch); aboFrei(db, String(l.abo ?? ""), jetzt, String(l.mitarbeiter)); if (a.stufe_fest === "haiku" && FREI.includes(String(laeufe(db, String(a.id)).at(-2)?.stufe) as never)) auftragSetzen(db, String(a.id), { stufe_fest: null }, "Haiku-Versuch nach freiem Fehlschlag ist durch: wieder die Standardwahl.");
+  laufEnde(db, String(l.id), "beendet", verbrauch); aboFrei(db, String(l.abo ?? ""), jetzt, String(l.mitarbeiter));
   const f = JSON.parse(String(ereignisse(db, { art: "fortschreibung", auftrag_id: String(a.id), grenze: 1 })[0].daten)) as Fortschreibung, id = String(a.id);
   if (a.quelle === "dauerauftrag") return uebergang(db, "auftrag", id, "bereit", "termin", { naechster_anlass: naechsterTermin(a, jetzt), fehlversuche: 0, stufe_fest: null });
   if (f.ergebnis === "weiter" && regelListe("wache_arbeitsarten").includes(String(a.arbeitsart))) return uebergang(db, "auftrag", id, "wartet", "wache", { wartet_auf: "Seneca weckt bei der nächsten Änderung, die eine Entscheidung braucht", folge: f.naechster_schritt || null, naechster_anlass: jetzt + regelMs("halt_wiedervorlage_min"), fehlversuche: 0 }); if (f.ergebnis === "weiter") return uebergang(db, "auftrag", id, "bereit", "weiter", { naechster_anlass: jetzt, fehlversuche: 0 });
@@ -314,8 +316,9 @@ export function agentEnde(db: Register, sitzung: string, letzteAntwort: string, 
 
 export function laufFehlgeschlagen(db: Register, l: Zeile, fehler: string): void {
   const a = hole(db, "auftrag", String(l.auftrag_id)), frei = FREI.includes(String(l.stufe) as never), grund = fehler.slice(0, regelZahl("frei_fehler_zeichen"));
-  modellaufrufSchreiben(db, { zweck: `lauf:${a.arbeitsart}`, anbieter: frei ? String(l.modell).split("/")[0] : "claude", modell: String(l.modell), alias: String(l.stufe), tokens_ein: 0, tokens_aus: 0, latenz_ms: uhr.jetzt() - Number(l.gestartet), wartezeit_ms: 0, status: "keine", fehler: grund, wer: String(l.mitarbeiter), lauf_id: String(l.id) });
-  if (frei) eskalieren(db, a, String(l.stufe), grund); laufEnde(db, String(l.id), "abgebrochen", { grund });
+  const status = frei ? freiSperren(db, String(l.modell), fehler, true) : undefined;
+  modellaufrufSchreiben(db, { zweck: `lauf:${a.arbeitsart}`, anbieter: frei ? String(l.modell).split("/")[0] : "claude", modell: String(l.modell), alias: String(l.stufe), tokens_ein: 0, tokens_aus: 0, latenz_ms: uhr.jetzt() - Number(l.gestartet), wartezeit_ms: 0, status: status ?? "keine", fehler: grund, wer: String(l.mitarbeiter), lauf_id: String(l.id) });
+  laufEnde(db, String(l.id), "abgebrochen", { grund });
   if (a.zustand === "laeuft") zurueckMitWartezeit(db, a, "wiederaufnahme", frei);
 }
 
