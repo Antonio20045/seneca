@@ -340,7 +340,7 @@ export function fortschreibung(db: Register, laufId: string, f: { letzter_stand:
     setzen(db, "lauf", laufId, { fortgeschrieben: 1 });
     setzen(db, "auftrag", auftragId, { letzter_stand: f.letzter_stand, naechster_schritt: f.naechster_schritt, schritt_nr: f.schritt_nr ?? null,
       schritt_gesamt: f.schritt_gesamt ?? null, geaendert: uhr.jetzt() });
-    ereignis(db, { art: "fortschreibung", lauf_id: laufId, auftrag_id: auftragId, beleg: f.beleg, satz: f.letzter_stand, daten: f });
+    ereignis(db, { art: "fortschreibung", wer: String(l.mitarbeiter), lauf_id: laufId, auftrag_id: auftragId, beleg: f.beleg, satz: f.letzter_stand, daten: f });
     return hole(db, "auftrag", auftragId);
   });
 }

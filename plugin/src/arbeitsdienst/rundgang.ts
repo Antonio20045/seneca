@@ -1,7 +1,7 @@
-import { aktiveLaeufe, anzeigen, auftraege, ereignisse, fragen, hole, laeufe, laeufeSeit, ruht, uhr, wert, wiederholungenSeit, type Zeile } from "../register/lesen.ts";
+import { aktiveLaeufe, anzeigen, auftraege, ereignisse, fragen, fragtAntonio, hole, laeufe, laeufeSeit, ruht, uhr, wert, wiederholungenSeit, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { anzeigeSetzen, auftragSetzen, befund, uebergang, vorschlagAnlegen, wertSetzen, type Wirkung } from "../register/schreiben.ts";
-import { regelMs, regelText, regelZahl } from "../regeln.ts";
+import { EINHEIT_MS, regelListe, regelMs, regelText, regelZahl } from "../regeln.ts";
 import { mandat, mitarbeiter } from "../team.ts";
 import { euro, wochenbeginn } from "./kosten.ts";
 
@@ -9,15 +9,11 @@ const OFFEN = ["vorgeschlagen", "geparkt", "bereit", "laeuft", "wartet", "wartet
 
 const seneca = (wer: string): boolean => wer === regelText("dauerauftraege_von");
 
-function meine(db: Register, wer: string): Zeile[] {
-  return auftraege(db, OFFEN).filter((a) => a.quelle !== "dauerauftrag" && (seneca(wer) || a.verantwortlich === wer || a.auftraggeber === wer));
-}
+const meine = (db: Register, wer: string): Zeile[] => auftraege(db, OFFEN).filter((a) => a.quelle !== "dauerauftrag" && (seneca(wer) || a.verantwortlich === wer || a.auftraggeber === wer));
 
 const tage = (ms: number): number => Math.floor(ms / regelMs("ein_tag_tage"));
 
-function vertagt(db: Register, f: Zeile): number {
-  return ereignisse(db, { art: "frage.vertagt", frage_id: String(f.id) }).length;
-}
+const vertagt = (db: Register, f: Zeile): number => ereignisse(db, { art: "frage.vertagt", frage_id: String(f.id) }).length;
 
 function feststeckt(db: Register, a: Zeile, jetzt: number): string | undefined {
   const alt = jetzt - Number(a.geaendert) > regelMs("rundgang_alt_tage");
@@ -45,38 +41,30 @@ export function rundgangSicht(db: Register, a: Zeile, jetzt: number): string {
   const woche = wochenbeginn(jetzt);
   if (seneca(wer)) {
     zeilen.push("Team:", ...mitarbeiter().map((n) => {
-      const neu = laeufeSeit(db, n, seit);
-      const kosten = laeufeSeit(db, n, woche).reduce((s, l) => s + Number(l.kosten_cent), 0);
-      return `- ${n}: ${ruht(db, n, jetzt) ? "ruht" : `Läufe ${neu.length}`}, ${neu.filter((l) => l.grund === "ohne Stand").length} ohne Stand, diese Woche ${euro(kosten)}`;
+      const neu = laeufeSeit(db, n, seit), kosten = laeufeSeit(db, n, woche).reduce((s, l) => s + Number(l.kosten_cent), 0);
+      return `- ${n}: ${ruht(db, n, jetzt) ? "ruht" : `Läufe ${neu.length}`}, ${neu.filter((l) => l.grund === "ohne Stand").length} ohne Stand, diese Woche ${euro(kosten)}, fertig ${fertigJeWoche(db, n, jetzt).join(" (Vorwoche ")})`;
     }));
+    const her = ereignisse(db, { art: "befund", seit }).filter((e) => JSON.parse(String(e.daten)).art === "herausforderung"); if (her.length) zeilen.push(`Herausgefordert seit dem letzten Rundgang (${her.length}); hat sich nichts bewegt, fass nach, ist es Antonios Entscheidung, frag ihn:`, ...her.map((e) => `- ${hole(db, "auftrag", String(e.auftrag_id)).verantwortlich}: ${e.satz}`));
     const eingang = ereignisse(db, { art: "eingang", seit }).map((e) => JSON.parse(String(e.daten)));
     if (eingang.length) zeilen.push(`Eingänge (${eingang.length}), gebündelt auswerten; Zusagen und Bitten werden Vorschläge:`, ...eingang.slice(0, regelZahl("rundgang_eingaenge")).map((e) => `- ${e.quelle}: ${JSON.stringify(e.verweis)}`));
     const geparkt = auftraege(db, ["geparkt"]);
     if (geparkt.length && (!vorher || Number(vorher.gestartet) < woche)) zeilen.push("Geparkte Ideen (einmal je Woche durchsehen):", ...geparkt.map((x) => `- ${x.id} „${x.titel}“`));
-    const wdh = wiederholungenSeit(db, woche);
-    if (wdh) zeilen.push(`Wiederholungen diese Woche: ${wdh}.`);
+    const wdh = wiederholungenSeit(db, woche); if (wdh) zeilen.push(`Wiederholungen diese Woche: ${wdh}.`);
   }
   const aehnlich = new Map<string, number>();
-  for (const x of auftraege(db, [...OFFEN, "erledigt"]).filter((x) => x.quelle === "du" && x.verantwortlich === wer && jetzt - Number(x.erstellt) < regelMs("rundgang_aehnlich_tage"))) {
-    aehnlich.set(String(x.arbeitsart), (aehnlich.get(String(x.arbeitsart)) ?? 0) + 1);
-  }
+  for (const x of auftraege(db, [...OFFEN, "erledigt"]).filter((x) => x.quelle === "du" && x.verantwortlich === wer && jetzt - Number(x.erstellt) < regelMs("rundgang_aehnlich_tage"))) aehnlich.set(String(x.arbeitsart), (aehnlich.get(String(x.arbeitsart)) ?? 0) + 1);
   const skill = [...aehnlich].filter(([, n]) => n >= regelZahl("rundgang_muster_anzahl")).map(([art]) => art);
   if (skill.length) zeilen.push(`Ab dem dritten ähnlichen Auftrag: prüfe, ob ein Skill fehlt (höchstens eine Seite): ${skill.join(", ")}.`);
-  zeilen.push("So handelst du: Folgezug mit seneca_auftrag art nachfassen (auftrag_id, satz). Braucht es Antonio: seneca_frage mit Kontext und Empfehlung (kurze Überschrift, Antwort-Etiketten höchstens drei Wörter, langer Text in folge); ohne auftrag_id wird daraus ein eigener Auftrag, der auf seine Antwort wartet. "
+  zeilen.push("So handelst du: Vergleich Tempo und Ziel je Bereich; wer seine Vorwoche nicht schlägt oder dessen größter Hebel wartet, den fragst du per Folgezug: Was würde die Restzeit halbieren? Folgezug mit seneca_auftrag art nachfassen (auftrag_id, satz). Braucht es Antonio: seneca_frage mit Kontext und Empfehlung (kurze Überschrift, Antwort-Etiketten höchstens drei Wörter, langer Text in folge); ohne auftrag_id wird daraus ein eigener Auftrag, der auf seine Antwort wartet. "
     + "Eigener Auftrag mit prüfbarem Nutzen: seneca_auftrag art eigener. Was in Antonios Namen etwas anlegt: art vorschlag mit herkunft.");
   return zeilen.slice(0, regelZahl("rundgang_zeilen")).join("\n");
 }
 
-function einmal(db: Register, muster: string, wer: string, vorschlag: () => void): void {
-  if (wert(db, `muster:${muster}`)) return;
-  vorschlag();
-  wertSetzen(db, `muster:${muster}`, "vorgeschlagen", wer);
-}
+const einmal = (db: Register, muster: string, wer: string, vorschlag: () => void): void => void (wert(db, `muster:${muster}`) || (vorschlag(), wertSetzen(db, `muster:${muster}`, "vorgeschlagen", wer)));
 
 function regel(db: Register, wer: string, titel: string, warum: string, wirkung: Wirkung): void {
   vorschlagAnlegen(db, {
-    wortlaut: warum, wortlaut_quelle: `rundgang:${wer}`, titel, ziel: titel, abnahme: "Wirkt nach Ja", abnahme_durch: "beleg",
-    verantwortlich: wer, auftraggeber: wer, bereich: mandat(wer).bereich[0], arbeitsart: "regel", herkunft: "rundgang",
+    wortlaut: warum, wortlaut_quelle: `rundgang:${wer}`, titel, ziel: titel, abnahme: "Wirkt nach Ja", abnahme_durch: "beleg", verantwortlich: wer, auftraggeber: wer, bereich: mandat(wer).bereich[0], arbeitsart: "regel", herkunft: "rundgang",
     frage: { text: `${titel.replace(/[\s.!?:…]+$/u, "")}?`, was_passiert_ist: warum, empfehlung: "Ja, wenn das so stimmt." }, wirkung,
   });
 }
@@ -105,6 +93,26 @@ export function rundgangVorbereiten(db: Register, a: Zeile, jetzt: number): void
   for (const [e, antworten] of freigaben) {
     if (antworten.length < regelZahl("rundgang_muster_anzahl") || antworten.some((x) => x !== "ja") || wert(db, `kontakt:${e}`)?.wert !== "kurz_fragen") continue;
     einmal(db, `kontakt:${e}`, wer, () => regel(db, wer, `Sollen Nachrichten an ${e} künftig ohne Frage laufen`, `Du hast ${antworten.length}-mal Ja gesagt, nie Nein.`, { wert: { schluessel: `kontakt:${e}`, wert: "frei" } }));
+  }
+}
+
+const fertigJeWoche = (db: Register, wer: string, jetzt: number): number[] => [0, -1].map((w) => auftraege(db, ["erledigt"]).filter((a) => a.verantwortlich === wer && a.quelle !== "dauerauftrag" && Number(a.geaendert) >= wochenbeginn(jetzt, w) && Number(a.geaendert) < wochenbeginn(jetzt, w + 1)).length);
+
+export function tempoSatz(db: Register, wer: string, jetzt: number): string {
+  const [diese, vor] = fertigJeWoche(db, wer, jetzt), vorsaetze = [...new Set(ereignisse(db, { art: "fortschreibung", wer, grenze: regelZahl("hebel_fortschreibungen") }).map((e) => String(JSON.parse(String(e.daten)).schneller ?? "")).filter(Boolean))].slice(0, regelZahl("kontext_schneller"));
+  return `Dein Tempo: diese Woche ${diese} Aufträge fertig, Vorwoche ${vor}; schlag die Vorwoche.${vorsaetze.length ? ` Deine letzten Vorsätze, schneller zu werden (halte sie ein): ${vorsaetze.map((v) => `„${v}“`).join("; ")}.` : ""}`;
+}
+
+export function herausfordernJob(db: Register): void {
+  const jetzt = uhr.jetzt(), ohne = regelListe("engpass_ohne_arbeitsarten");
+  for (const a of auftraege(db, ["bereit", "wartet"]).filter((x) => x.quelle !== "dauerauftrag" && !Number(x.fehlversuche) && !ohne.includes(String(x.arbeitsart)) && !ruht(db, String(x.verantwortlich), jetzt))) {
+    const id = String(a.id), f = ereignisse(db, { art: "fortschreibung", auftrag_id: id, grenze: regelZahl("hebel_fortschreibungen") }).map((e) => ({ zeit: Number(e.zeit), ...JSON.parse(String(e.daten)) as { hebel_bei?: string; engpass?: string } }));
+    const bei = f[0]?.hebel_bei, n = f.findIndex((x) => x.hebel_bei !== bei), seit = f[(n < 0 ? f.length : n) - 1]?.zeit ?? jetzt, rest = a.frist && a.schritt_gesamt ? Math.round(((jetzt - Number(a.erstellt)) / (Number(a.frist) - Number(a.erstellt)) - Number(a.schritt_nr ?? 0) / Number(a.schritt_gesamt)) * 100) : 0;
+    const grund = bei && !["ich", a.verantwortlich].includes(bei) && !(bei === "antonio" && fragtAntonio(db, id)) && jetzt - seit > regelMs("hebel_wartet_h") ? `Der größte Hebel liegt seit ${Math.floor((jetzt - seit) / EINHEIT_MS.h)} Stunden bei ${bei} (${f[0].engpass})`
+      : rest > regelZahl("tempo_rueckstand_prozent") ? `Du liegst ${rest} Prozentpunkte hinter deinem Tempo bis zur Frist` : String(a.wortlaut_quelle).startsWith("lauf:") && a.quelle === "eigene_idee" && !(a.frist && /\d/.test(String(a.ziel))) ? `Dein Ziel „${a.ziel}“ hat keine Zahl oder kein Datum; verwirf es und leg es mit Zahl und Frist neu an` : "";
+    if (!grund || ereignisse(db, { art: "befund", auftrag_id: id, seit: jetzt - regelMs("herausforderung_abstand_h") }).some((e) => JSON.parse(String(e.daten)).art === "herausforderung")) continue;
+    befund(db, { art: "herausforderung", auftrag_id: id, satz: `Seneca fragt: ${grund}. Was würde die Restzeit halbieren? Zieh jetzt den größten Hebel (selbst, Übergabe, nachfassen; ist es Antonios Entscheidung, frag ihn) oder nimm einen schnelleren Weg.` });
+    if (a.zustand === "wartet") uebergang(db, "auftrag", id, "bereit", "herausforderung", { naechster_anlass: jetzt }); else auftragSetzen(db, id, { naechster_anlass: jetzt, anlass: "herausforderung" }, "Seneca fordert heraus.");
   }
 }
 

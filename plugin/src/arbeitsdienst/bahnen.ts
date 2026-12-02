@@ -13,10 +13,7 @@ const lies = (d: string, f: string): string => { try { return readFileSync(join(
 const zeit = (d: string, f: string): number => { try { return statSync(join(d, f)).mtimeMs; } catch { return 0; } };
 const lebt = (pid: number): boolean => { try { return process.kill(pid, 0); } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; } };
 
-export function macLaeuft(macOrdner: string, jetzt: number): string[] | null {
-  const alt = jetzt - zeit(macOrdner, "mac-prozesse.txt");
-  return alt > regelMs("bahnen_mac_min") ? null : [...lies(macOrdner, "mac-prozesse.txt").matchAll(/paket\.sh (\d+)/g)].map((m) => m[1]);
-}
+export const macLaeuft = (macOrdner: string, jetzt: number): string[] | null => jetzt - zeit(macOrdner, "mac-prozesse.txt") > regelMs("bahnen_mac_min") ? null : [...lies(macOrdner, "mac-prozesse.txt").matchAll(/paket\.sh (\d+)/g)].map((m) => m[1]);
 
 export const titelKurz = (t: string): string => { const k = klartext(t.replace(/^\s*[A-Z][A-Z0-9-]*(\s+[A-Z]\d+)?\s*:\s*/, "")), w = k.length > 60 ? k.slice(0, 60).replace(/\s+\S*$/, "") + " …" : k; return w.charAt(0).toUpperCase() + w.slice(1); };
 const ghTitel = (issue: string): string => { try { return execFileSync("gh", ["issue", "view", issue, "-R", "sundartha/hermes", "--json", "title", "-q", ".title"], { encoding: "utf8", timeout: 8000 }).trim(); } catch { return ""; } };

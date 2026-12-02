@@ -109,8 +109,8 @@ export function werte(db: Register, praefix: string): Map<string, string> {
   return new Map(zeilen.map((z) => [String(z.schluessel), JSON.parse(String(z.daten)).wert]));
 }
 
-export function ereignisse(db: Register, f: { art?: string; auftrag_id?: string; frage_id?: string; schluessel?: string; lauf_id?: string; seit?: number; nach?: number; grenze?: number }): Zeile[] {
-  const bed = (["art", "auftrag_id", "frage_id", "schluessel", "lauf_id"] as const).filter((k) => f[k] !== undefined);
+export function ereignisse(db: Register, f: { art?: string; auftrag_id?: string; frage_id?: string; schluessel?: string; lauf_id?: string; wer?: string; seit?: number; nach?: number; grenze?: number }): Zeile[] {
+  const bed = (["art", "auftrag_id", "frage_id", "schluessel", "lauf_id", "wer"] as const).filter((k) => f[k] !== undefined);
   const p: SQLInputValue[] = bed.map((k) => f[k] ?? null);
   return alle(db, `SELECT * FROM ereignis WHERE ${[...bed.map((k) => `${k} = ?`), "zeit >= ?", "nr > ?"].join(" AND ")} ORDER BY nr DESC LIMIT ?`, ...p, f.seit ?? 0, f.nach ?? 0, f.grenze ?? -1);
 }

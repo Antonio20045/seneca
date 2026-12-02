@@ -55,6 +55,16 @@ rundgang_muster_anzahl 3 vorschlag
 rundgang_aehnlich_tage 28
 rundgang_eingaenge 20
 rundgang_zeilen 60
+engpass_ohne_arbeitsarten morgenbericht,briefing,rueckblick,statistik_anlegen,tafel_bauen,eingang,mechanisch,zusammenfassen,regel,pruefen,nachlese
+engpass_zeichen_min 40
+schneller_zeichen_min 20
+eigenes_ziel_frist_max_tage 14
+hebel_pruefen_min 30
+hebel_wartet_h 4
+hebel_fortschreibungen 50
+herausforderung_abstand_h 12
+tempo_rueckstand_prozent 20
+kontext_schneller 3
 anzeige_veraltet_tage 14 zu_messen
 anzeige_ungesehen_tage 14
 morgenbericht_um 08:50

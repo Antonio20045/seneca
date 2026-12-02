@@ -48,6 +48,4 @@ export async function knotenJob(db: Register, z: Zugang, liste: () => Promise<Kn
   }
 }
 
-export function knoten(db: Register): Knoten[] {
-  return JSON.parse(wert(db, "knoten")?.wert ?? "[]");
-}
+export const knoten = (db: Register): Knoten[] => JSON.parse(wert(db, "knoten")?.wert ?? "[]");

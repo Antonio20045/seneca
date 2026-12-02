@@ -8,7 +8,7 @@ import { faelligeAuftraegeJob, pflegenJob } from "../src/arbeitsdienst/jobs.ts";
 import { lesenWerkzeug, stand } from "../src/pforte/stand.ts";
 import { auftraege, ereignisse, fragen, hole, laeufe, uhr } from "../src/register/lesen.ts";
 import { anzeigeSetzen, auftragSetzen, ereignis, frageBeantworten, frageVertagen, laufAnlegen, laufEnde, laufSchritt, uebergang, wertSetzen } from "../src/register/schreiben.ts";
-import { auftragVonAntonio, frischesRegister, jaNeinFrage, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
+import { HEBEL, auftragVonAntonio, frischesRegister, jaNeinFrage, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
 
 test("PF06 wartet nur mit Folge und Nachfasszeit", () => {
   const db = frischesRegister(), t = um("10:00"), auftrag = auftragVonAntonio(db, "Frag Nora nach den Zahlen");
@@ -60,11 +60,12 @@ test("PF06 Rundgang findet Feststeckendes, fasst nach, schlägt Regeln vor und l
   await nach(website);
   assert.equal(Number(hole(p.db, "auftrag", website).fehlversuche), 0);
   assert.match(String((await p.werkzeug("seneca_auftrag", "agent:seneca:main", "seneca", { art: "nachfassen", auftrag_id: nora, satz: "x" })).fehler), /laufenden Seneca-Lauf/);
-  const eigen = await p.werkzeug("seneca_auftrag", sitzung, "seneca", { art: "eigener", wortlaut: "Statusfragen zählen", ziel: "Anzeige zeigt Statusfragen je Woche", abnahme: "Anzeige gesetzt" });
+  const eigen = await p.werkzeug("seneca_auftrag", sitzung, "seneca", { art: "eigener", wortlaut: "Statusfragen zählen", ziel: "Anzeige zeigt 3 Wochen Statusfragen", frist: uhr.jetzt() + 86400000, abnahme: "Anzeige gesetzt" });
   assert.equal(hole(p.db, "auftrag", eigen.auftrag_id).quelle, "eigene_idee");
   assert.equal(hole(p.db, "auftrag", eigen.auftrag_id).zustand, "bereit");
   const gespraech = "agent:produkt:hermes-befunde-1129", ihrer = auftragVonAntonio(p.db, "Staging prüfen"), tun = (art: string, mehr: object, agent = "produkt") => p.werkzeug("seneca_auftrag", gespraech, agent, { art, ...mehr });
-  const mein = String((await tun("eigener", { wortlaut: "Zeit je Pfad messen", ziel: "Messung liegt vor", abnahme: "Zahlen im Bericht" })).auftrag_id);
+  assert.match(String((await tun("eigener", { wortlaut: "Zeit je Pfad messen", ziel: "Messung liegt vor", abnahme: "Zahlen im Bericht" })).fehler), /Zahl im ziel .* frist/, "lasches eigenes Ziel ohne Zahl und Datum wird abgewiesen");
+  const mein = String((await tun("eigener", { wortlaut: "Zeit je Pfad messen", ziel: "Zeit je Pfad halbieren, 4 Pfade gemessen", frist: uhr.jetzt() + 86400000, abnahme: "Zahlen im Bericht" })).auftrag_id);
   assert.deepEqual([hole(p.db, "auftrag", mein).verantwortlich, hole(p.db, "auftrag", mein).zustand], ["produkt", "bereit"]);
   await tun("aendern", { auftrag_id: mein, zustand: "wartet", wartet_auf: "Messwerte vom Server", folge: "Ohne Werte keine Messung.", nachfass_um: uhr.jetzt() + 3600000 });
   assert.deepEqual([hole(p.db, "auftrag", mein).zustand, hole(p.db, "auftrag", mein).wartet_auf], ["wartet", "Messwerte vom Server"]);
@@ -82,7 +83,7 @@ test("PF06 Rundgang findet Feststeckendes, fasst nach, schlägt Regeln vor und l
   assert.equal(fragen(p.db, "offen").filter((x) => x.art === "vorschlag").length, 3);
   const mitNummer = await p.werkzeug("seneca_frage", sitzung, "seneca", { art: "stellen", text: "Auftrag 0mwzi3exd83233c9b freigeben?", was_passiert_ist: "Lauf 46098083410 ist fertig", wenn_nichts: "Wartet", empfehlung: "Ja", optionen: [{ wert: "ja", text: "Ja", folge: "Weiter" }] });
   assert.match(String(mitNummer.fehler), /interne Nummer/);
-  assert.match(String((await p.werkzeug("seneca_fortschreiben", sitzung, "seneca", { letzter_stand: "Stand 9f2c1ab7e0 gemergt", naechster_schritt: "x", ergebnis: "weiter" })).fehler), /interne Nummer/);
+  assert.match(String((await p.werkzeug("seneca_fortschreiben", sitzung, "seneca", { ...HEBEL, letzter_stand: "Stand 9f2c1ab7e0 gemergt", naechster_schritt: "x", ergebnis: "weiter" })).fehler), /interne Nummer/);
 });
 
 test("PF06 Ende oder Halt einer Kette weckt Produkt, freie Plätze und vergessene Pakete stehen im Anlass", () => {

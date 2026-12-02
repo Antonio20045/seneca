@@ -96,7 +96,7 @@ test("PF16 Wahl pro Auftrag: freies Modell nur mit bewiesenen Werkzeugen und nie
   const p = ladePlugin();
   um("10:00");
   nurWach(p.db, "trainer", "produkt");
-  const eigener = (agent: string, modell: string, mehr = "") => p.werkzeug("seneca_auftrag", `agent:${agent}:sitzung-m`, agent, { art: "eigener", wortlaut: `Fasse den Bericht zusammen ${mehr}`, ziel: "Zusammenfassung", abnahme: "liegt vor", modell }) as Promise<Record<string, string>>;
+  const eigener = (agent: string, modell: string, mehr = "") => p.werkzeug("seneca_auftrag", `agent:${agent}:sitzung-m`, agent, { art: "eigener", wortlaut: `Fasse den Bericht zusammen ${mehr}`, ziel: "Zusammenfassung in 10 Sätzen", frist: uhr.jetzt() + 86400000, abnahme: "liegt vor", modell }) as Promise<Record<string, string>>;
   const aus = regelnMit({ frei_werkzeuge: "nein" }); assert.match(String((await eigener("trainer", "gemini")).fehler), /nicht nachgewiesen/); aus();
   assert.match(String((await eigener("trainer", "gpt")).fehler), /modell: opus, sonnet/);
   const zurueck = regelnMit({ frei_werkzeuge: "gemini,groq" });
@@ -122,7 +122,7 @@ test("PF16 Freier Lauf ohne erste Antwort (90 s) oder mit Startfehler: abgebroch
   for (const art of ["still", "fehler"]) {
     const p = ladePlugin(), nichts = async () => ({ code: 0, stderr: "" });
     um("10:00"); nurWach(p.db, "trainer", "produkt");
-    const r = await p.werkzeug("seneca_auftrag", "agent:trainer:sitzung-m", "trainer", { art: "eigener", wortlaut: "Fasse den Bericht zusammen", ziel: "Zusammenfassung", abnahme: "liegt vor", modell: "gemini" }) as Record<string, string>, zurueck = regelnMit({ frei_werkzeuge: "gemini,groq" });
+    const r = await p.werkzeug("seneca_auftrag", "agent:trainer:sitzung-m", "trainer", { art: "eigener", wortlaut: "Fasse den Bericht zusammen", ziel: "Zusammenfassung in 10 Sätzen", frist: uhr.jetzt() + 86400000, abnahme: "liegt vor", modell: "gemini" }) as Record<string, string>, zurueck = regelnMit({ frei_werkzeuge: "gemini,groq" });
     spaeter(60000); await faelligeAuftraegeJob(p.db, p.starte);
     const lauf = laeufe(p.db, r.auftrag_id)[0];
     if (art === "fehler") p.haken("subagent_ended", { targetSessionKey: String(lauf.sitzung), outcome: "error", error: "nicht erlaubt" }, {});
