@@ -39,6 +39,7 @@ ruhig() {
 for v in $(seq 1 "$VERSUCHE"); do
   ruhig || { echo "Nicht neu geladen: Mitarbeiter arbeiten noch. Später erneut starten."; exit 2; }
   git -C "$ORT" checkout -q --detach "$STAND" || { echo "Abbruch: Stand $STAND ließ sich nicht auschecken."; exit 4; }
+  (cd "$ORT/plugin" && npm ls --omit=dev >/dev/null 2>&1 || npm ci --silent >/dev/null 2>&1) || { git -C "$ORT" checkout -q --detach "$ALT"; echo "Abbruch: Abhängigkeiten des Plugins ließen sich nicht installieren."; exit 4; }
   if neu; then
     echo "Ausgeliefert: $(git -C "$ORT" log --oneline -1)"
     exit 0
