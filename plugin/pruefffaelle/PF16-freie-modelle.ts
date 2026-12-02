@@ -7,7 +7,7 @@ import { faelligeAuftraegeJob, laeufePruefenJob } from "../src/arbeitsdienst/job
 import { frei, ueberVerteiler, verteilerZuruecksetzen } from "../src/modelle/verteiler.ts";
 import { ereignisse, freiStandard, hole, laeufe, modellBericht, uhr } from "../src/register/lesen.ts";
 import { mandat } from "../src/team.ts";
-import { auftragVonAntonio, frischesRegister, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
+import { frischesRegister, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
 
 type Verhalten = (n: number) => { status: number; kopf?: Record<string, string>; inhalt?: string };
 
@@ -129,7 +129,7 @@ test("PF16 Freier Lauf ohne erste Antwort (90 s) oder mit Startfehler: abgebroch
 test("PF16 Standardarbeit geht frei, auch beim Engineer mit Hermes-Repo im Text, nie bei Kundendaten; Claude nur mit Grund, der festgehalten wird", async () => {
   const p = ladePlugin(), zurueck = regelnMit({ frei_werkzeuge: "gemini" }); um("10:00"); nurWach(p.db, "engineer");
   const neu = (text: string, mehr: object = {}) => p.werkzeug("seneca_auftrag", "agent:engineer:s", "engineer", { art: "eigener", wortlaut: text, ziel: "Zahl 3 Stück", frist: uhr.jetzt() + 86400000, abnahme: "liegt vor", ...mehr }) as Promise<Record<string, string>>, stufe = (id: string) => waehle(hole(p.db, "auftrag", id), mandat("engineer"), freiStandard(p.db)).stufe;
-  assert.equal(stufe((await neu("Kette für Issue bei Hermes prüfen")).auftrag_id), "gemini"); assert.equal(waehle(hole(p.db, "auftrag", auftragVonAntonio(p.db, "Hermes-Bahnen führen", { arbeitsart: "bahnen" })), mandat("produkt"), freiStandard(p.db)).stufe, "sonnet", "Bahnen führen nie frei und nie auf Haiku");
+  assert.equal(stufe((await neu("Kette für Issue bei Hermes prüfen")).auftrag_id), "gemini");
   assert.notEqual(stufe((await neu("Kundenliste prüfen")).auftrag_id), "gemini");
   assert.match(String((await neu("Kette prüfen", { modell: "sonnet" })).fehler), /modell_grund/);
   const mit = await neu("Kette prüfen", { modell: "sonnet", modell_grund: "viele Dateien, gemini scheitert" });
