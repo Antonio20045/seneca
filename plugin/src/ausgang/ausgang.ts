@@ -67,8 +67,7 @@ function liveArt(a: Pick<Aufruf, "werkzeug" | "params">): { art: string; befehl:
 }
 
 const LIVE_PLAN: [RegExp, (m: RegExpMatchArray) => string][] = [
-  [/paket(?:-start|\.sh)\s+(\d+(?:\s+\d+)*)/, (m) => `Paket ${m[1]} bauen und in den Hauptstand bringen lassen`],
-  [/gh\s+pr\s+merge\s+(\d+)(?:.*?-R\s+(\S+))?/, (m) => `PR ${m[1]}${m[2] ? ` bei ${m[2]}` : ""} in den Hauptstand übernehmen`], [/git\s+push\b.*\b(main|master)\b/, () => "Code direkt in den Hauptstand schieben"],
+  [/paket(?:-start|\.sh)\s+(\d+(?:\s+\d+)*)/, (m) => `Paket ${m[1]} bauen und in den Hauptstand bringen lassen`], [/gh\s+pr\s+merge\s+(\d+)(?:.*?-R\s+(\S+))?/, (m) => `PR ${m[1]}${m[2] ? ` bei ${m[2]}` : ""} in den Hauptstand übernehmen`], [/git\s+push\b.*\b(main|master)\b/, () => "Code direkt in den Hauptstand schieben"],
   [/gateway|openclaw|systemctl/, () => "das Gateway neu starten"], [/npm\s+publish/, () => "ein Paket öffentlich veröffentlichen"], [/./, () => "eine neue Fassung live ausliefern"],
 ];
 const livePlan = (befehl: string) => LIVE_PLAN.map(([r, f]) => (m => m && f(m))(befehl.match(r))).find(Boolean)!;
