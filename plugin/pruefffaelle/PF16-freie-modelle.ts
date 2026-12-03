@@ -7,7 +7,7 @@ import { faelligeAuftraegeJob, laeufePruefenJob } from "../src/arbeitsdienst/job
 import { frei, ueberVerteiler, verteilerZuruecksetzen } from "../src/modelle/verteiler.ts";
 import { ereignisse, freiStandard, hole, laeufe, modellBericht, uhr } from "../src/register/lesen.ts";
 import { mandat } from "../src/team.ts";
-import { HEBEL, frischesRegister, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
+import { frischesRegister, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
 
 type Verhalten = (n: number) => { status: number; kopf?: Record<string, string>; inhalt?: string };
 
@@ -130,7 +130,7 @@ test("PF16 Kette: jeder gescheiterte Lauf geht auf das nächste Modell in der Re
   p.ende(String(h.sitzung), 40); p.ende(String(h.sitzung), 40);
   const noch = await naechsterLauf(p, id); assert.equal(noch.stufe, "haiku", "die Kette beginnt nicht von vorn, solange kein Lauf gelungen ist");
   assert.equal(laeufe(p.db, id).filter((x) => x.stufe === "gemini").length, KETTE.length);
-  await p.werkzeug("seneca_fortschreiben", String(noch.sitzung), "trainer", { ...HEBEL, letzter_stand: "x", naechster_schritt: "y", ergebnis: "weiter" }); p.ende(String(noch.sitzung), 40);
+  await p.werkzeug("seneca_fortschreiben", String(noch.sitzung), "trainer", { letzter_stand: "x", naechster_schritt: "y", ergebnis: "weiter" }); p.ende(String(noch.sitzung), 40);
   assert.equal((await naechsterLauf(p, id)).modell, KETTE[0], "nach gelungenem Lauf beginnt die Kette wieder vorn");
   zurueck();
 });
@@ -200,14 +200,12 @@ test("PF16 Je Modell höchstens ein freier Lauf: parallele Aufträge verteilen s
   zurueck();
 });
 
-test("PF16 Freier Lauf ohne Fortschreibung bekommt im selben Lauf einmal den Hinweis mit Beispiel, erst danach endet er und der nächste Lauf nimmt das nächste Modell; Ablehnungen nennen das fehlende Feld mit Beispiel", async () => {
+test("PF16 Freier Lauf ohne Fortschreibung bekommt im selben Lauf einmal den Hinweis mit Beispiel, erst danach endet er und der nächste Lauf nimmt das nächste Modell", async () => {
   const p = ladePlugin(), zurueck = regelnMit({ frei_kette: KETTE.join(","), frei_werkzeuge: "gemini,groq" }); um("10:00"); nurWach(p.db, "trainer", "produkt");
   const id = await freierAuftrag(p), l = await naechsterLauf(p, id), vorher = p.starts.length;
-  const abgelehnt = await p.werkzeug("seneca_fortschreiben", String(l.sitzung), "trainer", { letzter_stand: "x", naechster_schritt: "y", ergebnis: "weiter", hebel_bei: "ich" });
-  assert.match(String(abgelehnt.fehler), /schneller fehlt.*Nächster Lauf startet/);
   p.ende(String(l.sitzung), 40);
   assert.equal(laeufe(p.db, id)[0].zustand, "laeuft", "nicht beendet");
-  assert.equal(p.starts.length, vorher + 1); assert.match(p.starts.at(-1)!.message, /seneca_fortschreiben.*"engpass"/);
+  assert.equal(p.starts.length, vorher + 1); assert.match(p.starts.at(-1)!.message, /seneca_fortschreiben.*"letzter_stand"/);
   p.ende(String(l.sitzung), 40);
   assert.equal(laeufe(p.db, id)[0].zustand, "abgebrochen"); assert.equal(p.starts.length, vorher + 1, "nur einmal nachgehakt");
   assert.equal((await naechsterLauf(p, id)).modell, KETTE[1]);

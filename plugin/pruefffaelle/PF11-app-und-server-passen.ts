@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { bahnenJob } from "../src/arbeitsdienst/bahnen.ts";
+import { bahnenStand } from "../src/arbeitsdienst/bahnen.ts";
 import { faelligeAuftraegeJob, gespraecheJob } from "../src/arbeitsdienst/jobs.ts";
 import { werkzeugAuftrag } from "../src/arbeitsdienst/lauf.ts";
 import { leseRecht } from "../src/pforte/lesen.ts";
@@ -14,7 +14,7 @@ import { eingangJob } from "../src/quellen/eingang.ts";
 import { ergebnisAblegen } from "../src/arbeitsdienst/ablage.ts";
 import { eintragSetzen, ereignis, todoSetzen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { regelMs, regelZahl } from "../src/regeln.ts";
-import { HEBEL, auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
+import { auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
 
 test("PF11 große Historie: Stand bleibt klein, trägt Schema und Revision, unveränderte Revision liefert nichts", () => {
   const p = ladePlugin(), t = um("06:42");
@@ -71,7 +71,7 @@ test("PF11 Antwortet ein Mitarbeiter im Gespräch oder im Hintergrund, steht er 
 type Zeile = { id: string; punkt: string; jetzt: { titel: string; seit: number } | null; haelt: { auftrag_id: string; grund: string; ohne_frage: boolean; satz: string | null }[]; dich: { frage_id: string }[]; pakete: { satz: string } | null };
 type Jetzt = { mitarbeiter: Zeile[]; zahlen: { fragen: number; fertig: number; mitarbeiter: { arbeiten: number } }; heute_erledigt: unknown[]; abweichung: string | null };
 
-test("PF11 Team jetzt: Haltegrund aus wartet_auf, seit ab Arbeitsbeginn, Warten auf Antonio nur mit Frage, veralteter Grund geht zurück, eine Zählung", async () => {
+test("PF11 Team jetzt: Haltegrund aus wartet_auf, seit ab Arbeitsbeginn, Warten auf Antonio nur mit Frage, eine Zählung", async () => {
   const p = ladePlugin(), t = um("09:00"), s = () => p.methode("seneca.stand", { geraet: "mac" }) as Jetzt, zeile = (id: string) => s().mitarbeiter.find((m) => m.id === id) as Zeile;
   nurWach(p.db, "produkt", "engineer");
   const bau = auftragVonAntonio(p.db, "Server umbauen");
@@ -85,7 +85,7 @@ test("PF11 Team jetzt: Haltegrund aus wartet_auf, seit ab Arbeitsbeginn, Warten 
   assert.equal(zeile("engineer").punkt, "haelt");
   assert.deepEqual(zeile("engineer").haelt.map((h) => h.grund), ["Abnahme durch den Prüfer", "Antonios Antwort, welche Tafel Platz macht"], "der echte Grund, nicht der letzte Bericht");
   assert.deepEqual([zeile("engineer").haelt[1].ohne_frage, s().zahlen.fragen, zeile("engineer").dich.length], [true, 0, 0], "ohne Frage wartet nichts auf dich");
-  const abgelehnt = await p.werkzeug("seneca_fortschreiben", sitzung, "produkt", { ...HEBEL, letzter_stand: "Stand", naechster_schritt: "weiter", ergebnis: "wartet", wartet_auf: "Antonio entscheidet", folge: "Es geht weiter.", nachfass_um: t + 86400000 });
+  const abgelehnt = await p.werkzeug("seneca_fortschreiben", sitzung, "produkt", { letzter_stand: "Stand", naechster_schritt: "weiter", ergebnis: "wartet", wartet_auf: "Antonio entscheidet", folge: "Es geht weiter.", nachfass_um: t + 86400000 });
   assert.match(String(abgelehnt.fehler), /nichts gefragt/);
   spaeter(11 * 60000);
   abgleichJob(p.db);
@@ -93,11 +93,6 @@ test("PF11 Team jetzt: Haltegrund aus wartet_auf, seit ab Arbeitsbeginn, Warten 
   const frage = jaNeinFrage(p.db, bau, "Soll der Umbau live gehen?");
   assert.deepEqual([zeile("produkt").dich.map((d) => d.frage_id), zeile("produkt").punkt, s().zahlen.fragen, fragen(p.db, "offen").length], [[frage], "dich", 1, 1]);
   assert.equal(s().zahlen.fertig, s().heute_erledigt.length);
-  const alt = warte("Abgleich", "Serverabgleich (ca. 20 Minuten)");
-  spaeter(5 * 3600000);
-  assert.equal(zeile("engineer").haelt.find((h) => h.auftrag_id === alt)?.satz, "hält seit 5 h, keiner schaut");
-  abgleichJob(p.db);
-  assert.equal(hole(p.db, "auftrag", alt).zustand, "bereit", "veralteter Haltegrund wird Wiedervorlage");
   assert.equal(s().abweichung, null, "Anzeige und Register stimmen");
 });
 
@@ -107,7 +102,7 @@ test("PF11 Übergabe: Engineer gibt Produkt die Arbeit selbst, Team jetzt zeigt 
   const eltern = auftragVonAntonio(p.db, "Wackler an der Wurzel beheben", { verantwortlich: "engineer" }), befund = () => String(ereignisse(p.db, { art: "befund", auftrag_id: eltern, grenze: 1 })[0]?.satz);
   spaeter(6000);
   await faelligeAuftraegeJob(p.db, p.starte);
-  const lauf = (n: number) => String(laeufe(p.db, eltern)[n].sitzung), warte = async (n: number) => { await p.werkzeug("seneca_fortschreiben", lauf(n), "engineer", { ...HEBEL, letzter_stand: "Übergeben", naechster_schritt: "messen", ergebnis: "wartet", wartet_auf: "Produkt repariert die Tests", folge: "Dann messe ich neu.", nachfass_um: t + 7 * 86400000 }); p.ende(lauf(n)); }, gib = (an: string) => p.werkzeug("seneca_auftrag", lauf(0), "engineer", { art: "unterauftrag", eltern_id: eltern, an, titel: "Testreparatur", wortlaut: "Geld-Wache-Datei zuerst", ziel: "Tests stabil", abnahme: "PR gemergt" }) as Promise<{ auftrag_id?: string; fehler?: string }>;
+  const lauf = (n: number) => String(laeufe(p.db, eltern)[n].sitzung), warte = async (n: number) => { await p.werkzeug("seneca_fortschreiben", lauf(n), "engineer", { letzter_stand: "Übergeben", naechster_schritt: "messen", ergebnis: "wartet", wartet_auf: "Produkt repariert die Tests", folge: "Dann messe ich neu.", nachfass_um: t + 7 * 86400000 }); p.ende(lauf(n)); }, gib = (an: string) => p.werkzeug("seneca_auftrag", lauf(0), "engineer", { art: "unterauftrag", eltern_id: eltern, an, titel: "Testreparatur", wortlaut: "Geld-Wache-Datei zuerst", ziel: "Tests stabil", abnahme: "PR gemergt" }) as Promise<{ auftrag_id?: string; fehler?: string }>;
   assert.match(String((await gib("antonio")).fehler), /an einen Kollegen/);
   const kind = String((await gib("produkt")).auftrag_id);
   assert.deepEqual([hole(p.db, "auftrag", kind).verantwortlich, hole(p.db, "auftrag", kind).auftraggeber], ["produkt", "engineer"], "keine Mandatssperre, kein Umweg über Seneca");
@@ -147,7 +142,7 @@ test("PF11 Bauplätze: nur die Phase bau belegt einen Platz, CI und Merge zähle
     mkdirSync(join(ordner, `paket-${n}`));
     writeFileSync(join(ordner, `paket-${n}`, "phase"), JSON.stringify({ phase, seit: 1, pid: process.pid }));
   }
-  bahnenJob(p.db, ordner, undefined, () => "");
+  bahnenStand(p.db, ordner, undefined, () => "");
   const z = p.methode("seneca.stand", { geraet: "mac" }) as { uebersicht: { plaetze: string }; mitarbeiter: { id: string; pakete: { satz: string; plaetze: { bau: number; max: number } } | null }[] };
   assert.match(z.uebersicht.plaetze, /^baut 1 von 5 · wartet 4 · Mac aus/);
   assert.deepEqual([z.mitarbeiter.find((m) => m.id === "produkt")?.pakete?.satz, z.mitarbeiter.find((m) => m.id === "produkt")?.pakete?.plaetze], ["1 bauen, 2 in Prüfung, 1 warten", { bau: 1, max: 5, mac_bau: 0, mac_max: 0 }]);

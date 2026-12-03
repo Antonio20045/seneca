@@ -14,6 +14,7 @@ export type Mandat = {
   zugaenge: string[];
   signale: { quelle: string; was: string }[];
   ziele: { kennzahl: string; ziel: string }[];
+  dauerziel?: { satz: string; messung: string; bis: string };
 };
 
 export function ordner(): string {

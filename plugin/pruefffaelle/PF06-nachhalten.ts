@@ -3,13 +3,14 @@ import { test } from "node:test";
 import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bahnenJob, macLaeuft, titelKurz } from "../src/arbeitsdienst/bahnen.ts";
+import { bahnenStand, macLaeuft, titelKurz } from "../src/arbeitsdienst/bahnen.ts";
+import { lageJob } from "../src/arbeitsdienst/lage.ts";
 import { faelligeAuftraegeJob, pflegenJob } from "../src/arbeitsdienst/jobs.ts";
 import { agentEnde, werkzeugFortschreiben } from "../src/arbeitsdienst/lauf.ts";
 import { lesenWerkzeug, stand } from "../src/pforte/stand.ts";
 import { auftraege, ereignisse, fragen, hole, laeufe, uhr, wert } from "../src/register/lesen.ts";
 import { anzeigeSetzen, auftragSetzen, ereignis, frageBeantworten, frageVertagen, laufAnlegen, laufEnde, laufSchritt, uebergang, wertSetzen } from "../src/register/schreiben.ts";
-import { HEBEL, auftragVonAntonio, frischesRegister, jaNeinFrage, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
+import { auftragVonAntonio, frischesRegister, github, jaNeinFrage, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
 
 test("PF06 wartet nur mit Folge und Nachfasszeit", () => {
   const db = frischesRegister(), t = um("10:00"), auftrag = auftragVonAntonio(db, "Frag Nora nach den Zahlen");
@@ -69,10 +70,10 @@ test("PF06 Rundgang findet Feststeckendes, fasst nach, schlägt Regeln vor und l
   assert.equal(fragen(p.db, "offen").filter((x) => x.art === "vorschlag").length, 3);
   const mitNummer = await p.werkzeug("seneca_frage", sitzung, "seneca", { art: "stellen", text: "Auftrag 0mwzi3exd83233c9b freigeben?", was_passiert_ist: "Lauf 46098083410 ist fertig", wenn_nichts: "Wartet", empfehlung: "Ja", optionen: [{ wert: "ja", text: "Ja", folge: "Weiter" }] });
   assert.match(String(mitNummer.fehler), /interne Nummer/);
-  assert.match(String((await p.werkzeug("seneca_fortschreiben", sitzung, "seneca", { ...HEBEL, letzter_stand: "Stand 9f2c1ab7e0 gemergt", naechster_schritt: "x", ergebnis: "weiter" })).fehler), /interne Nummer/);
+  assert.match(String((await p.werkzeug("seneca_fortschreiben", sitzung, "seneca", { letzter_stand: "Stand 9f2c1ab7e0 gemergt", naechster_schritt: "x", ergebnis: "weiter" })).fehler), /interne Nummer/);
 });
 
-test("PF06 Ende oder Halt einer Kette weckt Produkt, freie Plätze und vergessene Pakete stehen im Anlass", () => {
+test("PF06 Bahnen stehen im Register: Titel einmal geholt, abgelegte und alte Ketten fehlen, die Übersicht trägt Titel und Alter", () => {
   const db = frischesRegister(), t = um("10:00"), ordner = mkdtempSync(join(tmpdir(), "bahnen-"));
   const bahn = (n: string, phase: object, mehr: Record<string, string> = {}) => {
     mkdirSync(join(ordner, `paket-${n}`));
@@ -88,54 +89,60 @@ test("PF06 Ende oder Halt einer Kette weckt Produkt, freie Plätze und vergessen
   bahn("6", { phase: "halt", pid: 999999 }, { "halt.txt": "uralt" });
   bahn("7", { phase: "wartet-pr", pid: process.pid });
   for (const n of ["6", "7"]) utimesSync(join(ordner, `paket-${n}`, "phase"), 1, 1);
-  const holeTitel = (i: string) => (i === "1" ? "ARCH2 E5: ein Sprechtext-Eingang und EL-Vorlage als Modell, mit sehr langem Zusatz hinten dran" : "");
-  bahnenJob(db, ordner, undefined, holeTitel);
+  bahnenStand(db, ordner, undefined, (i) => (i === "1" ? "ARCH2 E5: ein Sprechtext-Eingang und EL-Vorlage als Modell, mit sehr langem Zusatz hinten dran" : ""));
   assert.equal(readFileSync(join(ordner, "paket-1", "titel.txt"), "utf8").slice(0, 9), "ARCH2 E5:", "Titel einmal geholt und im Bahn-Ordner gemerkt");
   assert.equal(titelKurz("ARCH2 E5: ein Sprechtext-Eingang und EL-Vorlage als Modell, mit sehr langem Zusatz hinten dran"), "Ein Sprechtext-Eingang und EL-Vorlage als Modell, mit sehr …");
-  const a = auftraege(db, ["bereit"]).find((x) => x.arbeitsart === "bahnen");
-  assert.ok(a && a.verantwortlich === "produkt");
-  const sicht = stand(db, { geraet: "mac" }, t) as { uebersicht: { bahnen: { issue: string; zustand: string; seit: number; titel?: string }[]; naechstes: { titel: string }[] } };
+  const sicht = stand(db, { geraet: "mac" }, t) as { uebersicht: { bahnen: { issue: string; zustand: string; seit: number; titel?: string }[] } };
   assert.deepEqual(sicht.uebersicht.bahnen.map((b) => `${b.issue}:${b.zustand}`).sort(), ["1:laeuft", "2:halt", "3:vergessen", "4:fertig", "7:laeuft"], "abgelegt (5) und alte Stehende (6) fehlen, alte laufende (7) bleiben: dieselbe Regel wie paket-start");
   assert.ok(sicht.uebersicht.bahnen.every((b) => b.seit > 0));
   assert.equal(sicht.uebersicht.bahnen.find((b) => b.issue === "1")?.titel, "Ein Sprechtext-Eingang und EL-Vorlage als Modell, mit sehr …");
-  assert.ok(sicht.uebersicht.naechstes.some((n) => n.titel === "Hermes-Bahnen führen"), "der bereite Auftrag steht unter Als Nächstes");
-  const satz = (id: string) => ereignisse(db, { art: "befund", auftrag_id: id }).map((e) => String(e.satz)).join("\n");
-  assert.match(satz(String(a.id)), /baut 1 von 5 · wartet 1 · Mac aus.*4 frei[\s\S]*#2, Bau ohne PR-Nummer[\s\S]*#3, wartet auf einen Platz, steht aber nicht in der Warteschlange/);
-  assert.doesNotMatch(satz(String(a.id)), /#4/);
-  const n = ereignisse(db, { art: "befund", auftrag_id: String(a.id) }).length;
-  spaeter(60000); utimesSync(join(ordner, "paket-2", "phase"), new Date(uhr.jetzt()), new Date(uhr.jetzt()));
-  bahnenJob(db, ordner, undefined, () => "");
-  assert.equal(ereignisse(db, { art: "befund", auftrag_id: String(a.id) }).length, n, "nichts Neues (auch nicht bei neuer Zeit der Phase-Datei), kein zweites Wecken");
-  uebergang(db, "auftrag", String(a.id), "wartet", "test", { wartet_auf: "extern:kette", folge: "Läuft", naechster_anlass: t + 86400000 });
-  writeFileSync(join(ordner, "paket-1", "phase"), JSON.stringify({ phase: "fertig", seit: 2, pid: 999999 }));
-  bahnenJob(db, ordner, undefined, () => "");
-  assert.equal(hole(db, "auftrag", String(a.id)).zustand, "bereit", "Ende einer Kette weckt den wartenden Auftrag");
-  assert.equal(hole(db, "auftrag", String(a.id)).anlass, "bahnen");
-  assert.match(satz(String(a.id)), /Gerade zu Ende: #1, fertig/);
 });
 
-test("PF06 Bahnen: Halt nach Neustart weckt wieder, wartende Kette bei freiem Platz weckt, volle Platte zählt keine Server-Plätze, ohne Tat je stehender Kette endet der Lauf nicht", () => {
-  const db = frischesRegister(), ordner = mkdtempSync(join(tmpdir(), "bahnen-")), phase = (n: string, p: object, halt = "") => { mkdirSync(join(ordner, `paket-${n}`), { recursive: true }); writeFileSync(join(ordner, `paket-${n}`, "phase"), JSON.stringify({ seit: 1, pid: 999999, ...p })); if (halt) writeFileSync(join(ordner, `paket-${n}`, "halt.txt"), halt); };
-  const lauf = (voll = false) => bahnenJob(db, ordner, undefined, () => "", voll), befunde = () => ereignisse(db, { art: "befund" }).map((e) => String(e.satz)), halt = "Häppchen 13: sechster Start ohne Merge, die Kette hält\nNächster Schritt: Kein Mensch nötig";
-  um("10:00"); phase("1", { phase: "halt" }, halt); lauf();
-  assert.match(befunde().join(), /Steht: #1, Häppchen 13: sechster Start ohne Merge, die Kette hält\./); assert.doesNotMatch(befunde().join(), /Kein Mensch/);
-  phase("1", { phase: "bau", pid: process.pid }); spaeter(660000); lauf(); phase("1", { phase: "halt" }, halt); spaeter(660000); lauf();
-  assert.equal(befunde().length, 2, "dieselbe Startgrenze nach gesehenem Neustart ist wieder ein neuer Halt");
-  writeFileSync(join(ordner, "paket-warteschlange.txt"), "2 1 x\n"); phase("2", { phase: "wartet-platz" }); utimesSync(join(ordner, "paket-2", "phase"), new Date(uhr.jetzt() - 660000), new Date(uhr.jetzt() - 660000)); spaeter(660000); lauf();
-  assert.match(befunde()[0], /Steht: #2, wartet auf einen Platz/, "Kette wartet, ein Platz ist frei");
-  lauf(true); assert.match(String(JSON.parse(String(wert(db, "bahnen:stand")?.wert)).plaetze), /Server-Platte voll/);
-  const a = auftraege(db, ["bereit"]).find((x) => x.arbeitsart === "bahnen"), id = laufAnlegen(db, { auftrag_id: String(a?.id), mitarbeiter: "produkt", anlass: "bahnen", art: "werkzeug", ort: "server", stufe: "sonnet", modell: "m" }), schreibe = (letzter_stand: string) => werkzeugFortschreiben(db, String(hole(db, "lauf", id).sitzung), { ...HEBEL, letzter_stand, naechster_schritt: "weiter", ergebnis: "weiter" });
-  assert.throws(() => schreibe("Alles ruhig"), /#1/);
-  ereignis(db, { art: "lauf.werkzeug", lauf_id: id, satz: "~/bin/paket-start 1" });
-  assert.throws(() => schreibe("Neu gestartet"), /#1/, "die Kette muss mit Nummer benannt sein");
-  assert.equal(schreibe("#1: Plan nachgeschärft, neu gestartet").zustand, "notiert");
+test("PF06 Lage: Halt einer Kette, roter Hauptzweig und ein Merge wecken Produkt sofort mit dem Unterschied; Merges höchstens alle 15 Minuten; es gibt keinen Bahnen-Auftrag mehr", async () => {
+  const db = frischesRegister(), ordner = mkdtempSync(join(tmpdir(), "bahnen-")), halt = "Häppchen 13: sechster Start ohne Merge, die Kette hält\nNächster Schritt: Kein Mensch nötig";
+  const phase = (n: string, p: object, text = "") => { mkdirSync(join(ordner, `paket-${n}`), { recursive: true }); writeFileSync(join(ordner, `paket-${n}`, "phase"), JSON.stringify({ seit: 1, pid: 999999, ...p })); if (text) writeFileSync(join(ordner, `paket-${n}`, "halt.txt"), text); };
+  const daten: Parameters<typeof github>[0] = { ziel: [{ number: 11, createdAt: "2026-11-20T10:00:00Z", closedAt: null }] }, lauf = () => lageJob(db, github(daten), ordner, undefined, () => "");
+  um("10:00"); phase("1", { phase: "bau", pid: process.pid }); await lauf();
+  const a = auftraege(db, ["bereit"]).find((x) => x.arbeitsart === "ziel");
+  assert.ok(a && a.verantwortlich === "produkt" && a.abnahme === "Messung: pakete <= 0" && !auftraege(db, ["bereit", "wartet"]).some((x) => x.arbeitsart === "bahnen"), "ein Dauerziel, keine Wegwerf-Aufträge");
+  const satz = () => ereignisse(db, { art: "befund", auftrag_id: String(a?.id) }).map((e) => String(e.satz)).join("\n"), ruhig = () => uebergang(db, "auftrag", String(a?.id), "wartet", "test", { wartet_auf: "Ereignis", folge: "weiter", naechster_anlass: uhr.jetzt() + 864e5 });
+  ruhig(); spaeter(60000); await lauf();
+  assert.equal(hole(db, "auftrag", String(a?.id)).zustand, "wartet", "nichts geändert, nichts geweckt");
+  phase("1", { phase: "halt" }, halt); spaeter(60000); await lauf();
+  assert.equal(hole(db, "auftrag", String(a?.id)).zustand, "bereit"); assert.equal(hole(db, "auftrag", String(a?.id)).anlass, "ereignis");
+  assert.match(satz(), /Kette 1: läuft → Halt \(Häppchen 13: sechster Start ohne Merge, die Kette hält\)/); assert.doesNotMatch(satz(), /Kein Mensch/);
+  ruhig(); daten.gemergt = [7063]; spaeter(60000); await lauf();
+  assert.equal(hole(db, "auftrag", String(a?.id)).zustand, "wartet", "ein Merge allein weckt erst nach 15 Minuten");
+  spaeter(15 * 60000); await lauf();
+  assert.equal(hole(db, "auftrag", String(a?.id)).zustand, "bereit"); assert.match(satz(), /PR 7063 „Prüfung ergänzt“ gemergt/);
+  ruhig(); daten.master = ["failure", "success"]; spaeter(60000); await lauf();
+  assert.equal(hole(db, "auftrag", String(a?.id)).zustand, "bereit", "roter Hauptzweig weckt sofort"); assert.match(satz(), /Hauptzweig: gruen → rot/);
+  ruhig(); phase("1", { phase: "bau", pid: process.pid }); utimesSync(join(ordner, "paket-1", "phase"), new Date(uhr.jetzt()), new Date(uhr.jetzt())); phase("1", { phase: "halt" }, halt); spaeter(60000); await lauf();
+  assert.equal(hole(db, "auftrag", String(a?.id)).zustand, "wartet", "dieselbe Lage weckt nicht noch einmal");
 });
 
-test("PF06 Der Bahnen-Auftrag startet vor älteren Aufträgen und auch bei vollen Läufen", async () => {
+test("PF06 Hängt eine Kette zu lange, eskaliert der Code erst an Engineering, dann an Antonio; die Messung schließt das Dauerziel, nicht das Modell", async () => {
+  const db = frischesRegister(), ordner = mkdtempSync(join(tmpdir(), "bahnen-")), daten: Parameters<typeof github>[0] = { ziel: [{ number: 11, createdAt: "2026-11-20T10:00:00Z", closedAt: null }] };
+  const lauf = () => lageJob(db, github(daten), ordner, undefined, () => ""), jetzt = um("10:00");
+  mkdirSync(join(ordner, "paket-9")); writeFileSync(join(ordner, "paket-9", "phase"), JSON.stringify({ phase: "halt", seit: 1, pid: 999999 })); writeFileSync(join(ordner, "paket-9", "halt.txt"), "Konflikt mit main"); utimesSync(join(ordner, "paket-9", "phase"), new Date(jetzt - 100 * 60000), new Date(jetzt - 100 * 60000));
+  await lauf(); await lauf();
+  const kind = auftraege(db, ["bereit"]).find((x) => x.verantwortlich === "engineer"), eltern = auftraege(db, ["bereit"]).find((x) => x.arbeitsart === "ziel");
+  assert.ok(kind && eltern && kind.eltern_id === eltern.id && /Konflikt mit main/.test(String(kind.wortlaut)), "nach 90 Minuten geht es als Unterauftrag an Engineering");
+  assert.equal(fragen(db, "offen").length, 0);
+  spaeter(5 * 3600000); await lauf();
+  assert.deepEqual(fragen(db, "offen").map((f) => f.auftrag_id), [eltern.id], "nach 6 Stunden fragt der Code Antonio");
+  const lauf1 = laufAnlegen(db, { auftrag_id: String(eltern.id), mitarbeiter: "produkt", anlass: "neu", art: "werkzeug", ort: "server", stufe: "sonnet", modell: "m" });
+  assert.throws(() => werkzeugFortschreiben(db, String(hole(db, "lauf", lauf1).sitzung), { letzter_stand: "Alles fertig", naechster_schritt: "keiner", ergebnis: "fertig", beleg: "Ich sage es" }), /Fertig ist, was der Code misst[\s\S]*pakete steht bei 1/);
+  laufEnde(db, lauf1, "abgebrochen", { grund: "Test" }); uebergang(db, "auftrag", String(eltern.id), "bereit", "test");
+  daten.ziel = [{ number: 11, createdAt: "2026-11-20T10:00:00Z", closedAt: "2026-11-27T09:00:00Z" }]; spaeter(30 * 60000); await lauf();
+  assert.equal(hole(db, "auftrag", String(eltern.id)).zustand, "erledigt", "die Messung schließt den Auftrag");
+});
+
+test("PF06 Der Dauerziel-Auftrag startet vor älteren Aufträgen und auch bei vollen Läufen", async () => {
   const p = ladePlugin(), t = um("10:00"); nurWach(p.db, "produkt");
   for (const w of ["a", "b"]) laufAnlegen(p.db, { auftrag_id: auftragVonAntonio(p.db, `Arbeit ${w}`), mitarbeiter: "engineer", anlass: "neu", art: "werkzeug", ort: "server", stufe: "sonnet", modell: "m" });
-  const bahnen = auftragVonAntonio(p.db, "Hermes-Bahnen führen", { arbeitsart: "bahnen", naechster_anlass: t }), arbeit = auftragVonAntonio(p.db, "Älterer Auftrag", { naechster_anlass: t - 1 });
-  await faelligeAuftraegeJob(p.db, p.starte); assert.deepEqual([bahnen, arbeit].map((x) => hole(p.db, "auftrag", x).zustand), ["laeuft", "bereit"]);
+  const ziel = auftragVonAntonio(p.db, "Dauerziel", { arbeitsart: "ziel", naechster_anlass: t }), arbeit = auftragVonAntonio(p.db, "Älterer Auftrag", { naechster_anlass: t - 1 });
+  await faelligeAuftraegeJob(p.db, p.starte); assert.deepEqual([ziel, arbeit].map((x) => hole(p.db, "auftrag", x).zustand), ["laeuft", "bereit"]);
 });
 
 test("PF06 Pakete auf dem Mac zählen als laufend, Plätze wachsen mit dem Mac und sinken ohne ihn", () => {
@@ -150,9 +157,9 @@ test("PF06 Pakete auf dem Mac zählen als laufend, Plätze wachsen mit dem Mac u
   bahn("7", "bau");
   bahn("8", "halt");
   writeFileSync(join(mac, "mac-prozesse.txt"), "123 bash paket.sh 7\n");
-  bahnenJob(db, ordner, mac, () => "");
-  const befund = () => ereignisse(db, { art: "befund" }).map((e) => String(e.satz)).join("\n");
-  assert.match(befund(), /baut 0 von 5 · wartet 0 · Mac 1 von 8[\s\S]*#8/); assert.doesNotMatch(befund(), /vergessen|#7, /); utimesSync(join(mac, "mac-prozesse.txt"), 1, 1); assert.equal(macLaeuft(mac, uhr.jetzt()), null, "Mac ohne Lebenszeichen: nur die fünf Server-Plätze");
+  bahnenStand(db, ordner, mac, () => "");
+  const sicht = JSON.parse(String(wert(db, "bahnen:stand")?.wert)) as { plaetze: string; bahnen: { issue: string; zustand: string }[] };
+  assert.match(sicht.plaetze, /baut 0 von 5 · wartet 0 · Mac 1 von 8/); assert.deepEqual(sicht.bahnen.map((b) => `${b.issue}:${b.zustand}`), ["7:laeuft", "8:halt"]); utimesSync(join(mac, "mac-prozesse.txt"), 1, 1); assert.equal(macLaeuft(mac, uhr.jetzt()), null, "Mac ohne Lebenszeichen: nur die fünf Server-Plätze");
 });
 
 test("PF06 Stand-Übersicht: „wartet auf dich“ nur mit offener Frage; Wartendes ohne Frage und Geparktes stehen unter „hält“", () => {
@@ -176,7 +183,7 @@ test("PF06 Stand-Texte: je Frage der eigene Verlauf, Probe unsichtbar, keine Pfa
 
 test("PF06 Ein Mitarbeiter weckt sich selbst: wartet mit wecke_in_min (mindestens 15), der Takt startet ihn zur Zeit mit Anlass nachfassen", async () => {
   const p = ladePlugin(), t = um("10:00"), id = auftragVonAntonio(p.db, "Prüf stündlich die Bahnen"), l = laufAnlegen(p.db, { auftrag_id: id, mitarbeiter: "produkt", anlass: "neu", art: "werkzeug", ort: "server", stufe: "sonnet", modell: "m" });
-  const schreibe = (mehr: object) => werkzeugFortschreiben(p.db, String(hole(p.db, "lauf", l).sitzung), { ...HEBEL, letzter_stand: "Bahnen laufen", naechster_schritt: "Wieder prüfen", ergebnis: "wartet", wartet_auf: "Bahnen", folge: "Stand lesen", ...mehr });
+  const schreibe = (mehr: object) => werkzeugFortschreiben(p.db, String(hole(p.db, "lauf", l).sitzung), { letzter_stand: "Bahnen laufen", naechster_schritt: "Wieder prüfen", ergebnis: "wartet", wartet_auf: "Bahnen", folge: "Stand lesen", ...mehr });
   assert.throws(() => schreibe({ wecke_in_min: 5 }), /mindestens 15/); assert.throws(() => schreibe({}), /wecke_in_min/);
   laufSchritt(p.db, l, "prüft"); schreibe({ wecke_in_min: 60 }); agentEnde(p.db, String(hole(p.db, "lauf", l).sitzung), "ok", { ein: 1, aus: 1 });
   assert.deepEqual([hole(p.db, "auftrag", id).zustand, hole(p.db, "auftrag", id).naechster_anlass], ["wartet", t + 3600000]);

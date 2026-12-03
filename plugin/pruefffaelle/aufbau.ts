@@ -9,7 +9,6 @@ import { auftragAnlegen, frageStellen, type NeuerAuftrag, wertSetzen } from "../
 import { mitarbeiter } from "../src/team.ts";
 import plugin from "../src/index.ts";
 
-export const HEBEL = { engpass: "Noch zwei Schritte bis zur Abnahme; größter Hebel: den zweiten Teil selbst fertig bauen", hebel_bei: "ich", schneller: "Prüfungen parallel statt nacheinander starten" };
 
 export const frischesRegister = (): Register => oeffne(join(mkdtempSync(join(tmpdir(), "seneca-")), "register.sqlite"));
 
@@ -104,3 +103,6 @@ export function regelnMit(werte: Record<string, string>): () => void {
   process.env.SENECA_REGELN = kopie;
   return () => delete process.env.SENECA_REGELN;
 }
+
+export const github = (z: { ziel?: { number: number; createdAt: string; closedAt: string | null }[]; gemergt?: number[]; master?: (string | null)[] } = {}) => async (a: string[]): Promise<string> => JSON.stringify(
+  a[0] === "issue" ? z.ziel ?? [] : a[0] === "api" ? z.master ?? ["success"] : a[5] === "merged" ? (z.gemergt ?? []).map((number) => ({ number, title: "Prüfung ergänzt", mergedAt: new Date(uhr.jetzt() - 60000).toISOString() })) : []);

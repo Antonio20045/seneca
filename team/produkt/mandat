@@ -3,6 +3,10 @@ projekte: [Hermes]
 ziele:
   - kennzahl: pakete_je_woche
     ziel: ">= 3"
+dauerziel:
+  satz: "Offene Umbau-Pakete (ZIP-Plan) von N auf 0, beide Instanzen live"
+  messung: pakete
+  bis: "2026-12-20"
 signale:
   - quelle: github
     was: "Repo sundartha/hermes (gh -R sundartha/hermes): rote Prüfläufe, offene PRs ohne Bewegung > 1 Tag"

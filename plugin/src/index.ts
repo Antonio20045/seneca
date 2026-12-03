@@ -4,8 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { OpenClawPluginApi, OpenClawPluginToolContext } from "openclaw/plugin-sdk/plugin-entry";
 import { Type, type TSchema } from "typebox";
-import { bahnenJob } from "./arbeitsdienst/bahnen.ts";
-import { herausfordernJob } from "./arbeitsdienst/rundgang.ts";
+import { lageJob } from "./arbeitsdienst/lage.ts";
 import { knotenJob } from "./arbeitsdienst/rechenknoten.ts";
 import type { Starter } from "./arbeitsdienst/lauf.ts";
 import { abgleichJob } from "./pforte/jetzt.ts";
@@ -68,7 +67,7 @@ const WERKZEUGE: [string, string, TSchema, Ausfuehren][] = [
     Type.Object({ letzter_stand: S, naechster_schritt: S, ergebnis: S, beleg: O(S), wartet_auf: O(S), folge: O(S), nachfass_um: O(Z), wecke_in_min: O(Z), schritt_nr: O(Z),
       schritt_gesamt: O(Z), befunde: O(Type.Array(S)), stufe: O(S), abnahme_art: O(S), hoerprobe_s: O(Z),
       abnahme: O(Type.Object({ kursiv: O(S), transkript: O(S), geaendert: O(S), vorher: O(S), vorher_s: O(Z), unterschied: O(Type.Array(S)), dateien: O(Z), folge: O(S), ergebnis: O(S) })),
-      checkliste: O(Type.Array(Type.Object({ text: S, fertig: Type.Boolean() }))), bericht: O(S), engpass: O(S), hebel_bei: O(S), schneller: O(S) }),
+      checkliste: O(Type.Array(Type.Object({ text: S, fertig: Type.Boolean() }))), bericht: O(S) }),
     (db, k, p) => werkzeugFortschreiben(db, k.sitzung, p as Fortschreibung)],
   ["seneca_verstanden", "Pflicht, nachdem Antonio deine Frage beantwortet hat und bevor du weiterarbeitest: deutung = was du verstanden hast (seine Antwort oder Rückfrage in deinen Worten), satz = was du jetzt tust.",
     Type.Object({ deutung: S, satz: S }), (db, k, p) => werkzeugVerstanden(db, k.sitzung, String(p.deutung), String(p.satz))],
@@ -244,8 +243,7 @@ export default {
       { job: "nachlese", ursache: "Gespräche mit Antonio nachlesen, nachdem der Mitarbeiter geantwortet hat, ohne den Chat zu halten", lauf: () => nachleseJob(db, modell), abstand: () => regelMs("nachlese_pruefen_s") },
       { job: "frei_anteil", ursache: "Anteil der Läufe auf freien Modellen prüfen und die Standardwahl bei zu wenig nachziehen", lauf: () => freiAnteilJob(db), abstand: () => regelMs("frei_anteil_pruefen_h") },
       { job: "konten", ursache: "Kontostand aus echten Fehlern der Läufe und Ketten, Konto-Wahl für die Ketten, Antonio einmal Bescheid, wenn alle voll sind", lauf: () => kontenJob(db), abstand: () => regelMs("konten_pruefen_min") },
-      { job: "hebel", ursache: "Wartet der größte Hebel zu lange, liegt ein Auftrag hinter seinem Tempo oder hat ein eigenes Ziel keine Zahl und kein Datum, fragt Seneca den Verantwortlichen, was die Restzeit halbiert", lauf: () => herausfordernJob(db), abstand: () => regelMs("hebel_pruefen_min") },
-      { job: "bahnen", ursache: "Hermes-Bahnen: Ende oder Halt einer Kette weckt Produkt, freie Plätze werden gefüllt", lauf: () => bahnenJob(db), abstand: () => regelMs("bahnen_pruefen_min") },
+      { job: "lage", ursache: "Lage der Ketten, PRs und des Hauptzweigs messen, das Dauerziel zählen, bei Halt, rotem Hauptzweig oder Merge den Besitzer sofort wecken und Hänger eskalieren", lauf: () => lageJob(db), abstand: () => regelMs("bahnen_pruefen_min") },
       { job: "team_abgleich", ursache: "Anzeige gegen Register prüfen, veraltete Haltegründe und Warten ohne Frage zurück an den Mitarbeiter", lauf: () => abgleichJob(db), abstand: () => regelMs("team_abgleich_min") },
       { job: "kalender_wache", ursache: "Vorschläge verfallen still, zu spät fragt einmal", lauf: () => kalenderWacheJob(db), abstand: () => regelMs("weg_neu_min") },
       { job: "faellige_wirkungen", ursache: "Antworten wirken erst nach der Rückgängig-Frist", lauf: () => faelligeWirkungenJob(db) },
