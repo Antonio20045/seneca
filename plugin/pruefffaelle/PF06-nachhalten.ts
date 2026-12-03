@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bahnenJob, macLaeuft, titelKurz } from "../src/arbeitsdienst/bahnen.ts";
 import { faelligeAuftraegeJob, pflegenJob } from "../src/arbeitsdienst/jobs.ts";
-import { werkzeugFortschreiben } from "../src/arbeitsdienst/lauf.ts";
+import { agentEnde, werkzeugFortschreiben } from "../src/arbeitsdienst/lauf.ts";
 import { lesenWerkzeug, stand } from "../src/pforte/stand.ts";
 import { auftraege, ereignisse, fragen, hole, laeufe, uhr, wert } from "../src/register/lesen.ts";
 import { anzeigeSetzen, auftragSetzen, ereignis, frageBeantworten, frageVertagen, laufAnlegen, laufEnde, laufSchritt, uebergang, wertSetzen } from "../src/register/schreiben.ts";
@@ -172,4 +172,15 @@ test("PF06 Stand-Texte: je Frage der eigene Verlauf, Probe unsichtbar, keine Pfa
   assert.deepEqual([...(s.braucht_dich ?? []), ...s.buendel.fragen].find((x) => x.id === f)?.davor.map((d) => d.satz), ["Messung liegt vor."]);
   assert.match(sicht, /Datei eine Datei und einem Ordner lesen/);
   assert.doesNotMatch(sicht, /Probe Entscheiden|\.test\.js|\/home|halt\.txt/);
+});
+
+test("PF06 Ein Mitarbeiter weckt sich selbst: wartet mit wecke_in_min (mindestens 15), der Takt startet ihn zur Zeit mit Anlass nachfassen", async () => {
+  const p = ladePlugin(), t = um("10:00"), id = auftragVonAntonio(p.db, "Prüf stündlich die Bahnen"), l = laufAnlegen(p.db, { auftrag_id: id, mitarbeiter: "produkt", anlass: "neu", art: "werkzeug", ort: "server", stufe: "sonnet", modell: "m" });
+  const schreibe = (mehr: object) => werkzeugFortschreiben(p.db, String(hole(p.db, "lauf", l).sitzung), { ...HEBEL, letzter_stand: "Bahnen laufen", naechster_schritt: "Wieder prüfen", ergebnis: "wartet", wartet_auf: "Bahnen", folge: "Stand lesen", ...mehr });
+  assert.throws(() => schreibe({ wecke_in_min: 5 }), /mindestens 15/); assert.throws(() => schreibe({}), /wecke_in_min/);
+  laufSchritt(p.db, l, "prüft"); schreibe({ wecke_in_min: 60 }); agentEnde(p.db, String(hole(p.db, "lauf", l).sitzung), "ok", { ein: 1, aus: 1 });
+  assert.deepEqual([hole(p.db, "auftrag", id).zustand, hole(p.db, "auftrag", id).naechster_anlass], ["wartet", t + 3600000]);
+  await faelligeAuftraegeJob(p.db, p.starte); assert.equal(hole(p.db, "auftrag", id).zustand, "wartet", "vor der Zeit bleibt er liegen");
+  spaeter(3600000); await faelligeAuftraegeJob(p.db, p.starte); await faelligeAuftraegeJob(p.db, p.starte); assert.equal(hole(p.db, "auftrag", id).zustand, "laeuft");
+  assert.equal(laeufe(p.db, id).at(-1)?.anlass, "nachfassen");
 });

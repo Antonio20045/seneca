@@ -88,6 +88,7 @@ push_abstand_min 20
 tag_grenze 04:00
 stand_max_kb 512 zu_messen
 blaetter_erledigt_max 40 zu_messen
+eigenes_wecken_min 15 zu_messen
 uhr_abfrage_min 5 zu_messen app
 kontext_zeichen 5000
 kontext_eltern_zeichen 300
