@@ -42,7 +42,7 @@ export async function faelligeAuftraegeJob(db: Register, starte: Starter, sperre
     const id = String(a.id);
     const wer = String(a.verantwortlich), halt = () => (aboStand(db, jetzt) ? (frei.halt = aboHalt(db, jetzt, wer)) : frei.wer.set(wer, aboHalt(db, jetzt, wer)));
     if (a.zustand === "bereit") { if (!frei.halt && !frei.voll && !frei.wer.has(wer)) ({ abos: halt, voll: () => (frei.voll = true) } as Record<string, () => unknown>)[await starteOderBefund(db, a, starte)]?.(); }
-    else if (a.zustand === "wartet") uebergang(db, "auftrag", id, "bereit", Number(a.naechster_anlass) <= jetzt ? "nachfassen" : "kind_haengt", { naechster_anlass: jetzt });
+    else if (a.zustand === "wartet") uebergang(db, "auftrag", id, "bereit", Number(a.naechster_anlass) <= jetzt ? "nachfassen" : "kind_haengt", { naechster_anlass: jetzt }); else if (a.auftraggeber !== "antonio") { const e = a.eltern_id ? hole(db, "auftrag", String(a.eltern_id)) : undefined; if (e?.zustand === "wartet") uebergang(db, "auftrag", String(e.id), "bereit", "kind_fertig", { naechster_anlass: jetzt }); else uebergang(db, "auftrag", id, "erledigt", "abnahme.passt"); }
     else auftragSetzen(db, id, { naechster_anlass: regelUhrzeitNach("fenster", jetzt) }, "Abnahme rutscht ins nächste Fenster.");
   }
   for (const [k, v] of [["start:halt", frei.halt], ...mitarbeiter().map((m) => [`start:halt:${m}`, frei.wer.get(m) ?? ""])]) if ((wert(db, k)?.wert ?? "") !== v) wertSetzen(db, k, v, "arbeitsdienst");

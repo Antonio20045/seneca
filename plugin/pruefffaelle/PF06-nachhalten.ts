@@ -184,3 +184,10 @@ test("PF06 Ein Mitarbeiter weckt sich selbst: wartet mit wecke_in_min (mindesten
   spaeter(3600000); await faelligeAuftraegeJob(p.db, p.starte); await faelligeAuftraegeJob(p.db, p.starte); assert.equal(hole(p.db, "auftrag", id).zustand, "laeuft");
   assert.equal(laeufe(p.db, id).at(-1)?.anlass, "nachfassen");
 });
+
+test("PF06 Abnahme gehört dem Auftraggeber: ein Auftrag von einem Kollegen kommt nie als Abnahme zu Antonio, der Takt schließt ihn", async () => {
+  const p = ladePlugin(), id = auftragVonAntonio(p.db, "Kollegenarbeit", { auftraggeber: "engineer", quelle: "kollege" });
+  laufAnlegen(p.db, { auftrag_id: id, mitarbeiter: "produkt", anlass: "neu", art: "werkzeug", ort: "server", stufe: "sonnet", modell: "m" }); uebergang(p.db, "auftrag", id, "wartet_auf_abnahme", "fertig", { ergebnis: "{}", naechster_anlass: uhr.jetzt() });
+  assert.equal((stand(p.db, { geraet: "mac" }, uhr.jetzt()) as { buendel: { abnahmen: unknown[] } }).buendel.abnahmen.length, 0);
+  await faelligeAuftraegeJob(p.db, p.starte); assert.equal(hole(p.db, "auftrag", id).zustand, "erledigt");
+});

@@ -197,7 +197,7 @@ export function werkzeugAuftrag(db: Register, ctx: { sitzung: string; agent: str
   const verantwortlich = p.art === "eigener" ? ctx.agent : p.an ?? ctx.agent;
   const felder = {
     wortlaut, wortlaut_quelle: n?.kennung ?? `lauf:${lauf?.id ?? ctx.sitzung}`, titel,
-    ziel, abnahme: echt(p.abnahme) ?? "Ergebnis mit Beleg", abnahme_durch: p.abnahme_durch ?? (p.art === "eigener" ? "beleg" : "antonio"), verantwortlich,
+    ziel, abnahme: echt(p.abnahme) ?? "Ergebnis mit Beleg", abnahme_durch: p.abnahme_durch ?? (p.art === "auftrag" ? "antonio" : "beleg"), verantwortlich,
     auftraggeber: p.art === "auftrag" ? "antonio" : geber, bereich: p.bereich ?? mandat(verantwortlich).bereich[0], projekt: p.projekt, frist: p.frist,
     arbeitsart: p.arbeitsart ?? "standard", schaetzung_min: p.schaetzung_min, eltern_id: p.eltern_id, stufe_fest: modellWahl(db, p, verantwortlich, `${wortlaut} ${ziel} ${p.projekt ?? ""}`),
   };
