@@ -32,7 +32,7 @@ export function wahrheitPruefen(db: Register, jetzt: number): void {
 }
 
 export async function faelligeAuftraegeJob(db: Register, starte: Starter, sperre = ""): Promise<number | undefined> {
-  const jetzt = uhr.jetzt(), gesperrt = !!sperre && existsSync(sperre) && Number(readFileSync(sperre, "utf8")) > jetzt, frei = { voll: false, halt: gesperrt ? `Startsperre bis ${new Date(Number(readFileSync(sperre, "utf8"))).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : "", wer: new Map<string, string>() };
+  const jetzt = uhr.jetzt(), gesperrt = !!sperre && existsSync(sperre) && Number(readFileSync(sperre, "utf8")) > jetzt, frei = { halt: gesperrt ? `Startsperre bis ${new Date(Number(readFileSync(sperre, "utf8"))).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : "", wer: new Map<string, string>() };
   wahrheitPruefen(db, jetzt);
   for (const f of fragen(db, "offen").filter((f) => f.von === "arbeitsdienst:kostenrahmen")) {
     uebergang(db, "frage", String(f.id), "zurueckgezogen", "kosten_ohne_grenze", { grund: "Kosten halten keinen Auftrag mehr an." });
@@ -41,7 +41,7 @@ export async function faelligeAuftraegeJob(db: Register, starte: Starter, sperre
   for (const a of faelligeAuftraege(db, jetzt)) {
     const id = String(a.id);
     const wer = String(a.verantwortlich), halt = () => (aboStand(db, jetzt) ? (frei.halt = aboHalt(db, jetzt, wer)) : frei.wer.set(wer, aboHalt(db, jetzt, wer)));
-    if (a.zustand === "bereit") { if (!frei.halt && !frei.voll && !frei.wer.has(wer)) ({ abos: halt, voll: () => (frei.voll = true) } as Record<string, () => unknown>)[await starteOderBefund(db, a, starte)]?.(); }
+    if (a.zustand === "bereit") { if (!frei.halt && !frei.wer.has(wer)) ({ abos: halt } as Record<string, () => unknown>)[await starteOderBefund(db, a, starte)]?.(); }
     else if (a.zustand === "wartet") uebergang(db, "auftrag", id, "bereit", Number(a.naechster_anlass) <= jetzt ? "nachfassen" : "kind_haengt", { naechster_anlass: jetzt }); else if (a.auftraggeber !== "antonio") { const e = a.eltern_id ? hole(db, "auftrag", String(a.eltern_id)) : undefined; if (e?.zustand === "wartet") uebergang(db, "auftrag", String(e.id), "bereit", "kind_fertig", { naechster_anlass: jetzt }); else uebergang(db, "auftrag", id, "erledigt", "abnahme.passt"); }
     else auftragSetzen(db, id, { naechster_anlass: regelUhrzeitNach("fenster", jetzt) }, "Abnahme rutscht ins nächste Fenster.");
   }

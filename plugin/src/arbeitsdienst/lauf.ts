@@ -60,8 +60,8 @@ export async function starteLauf(db: Register, a: Zeile, starte: Starter): Promi
     return "ruht";
   }
   const m = mandat(wer);
-  if (aktiveLaeufe(db).length >= regelZahl("parallel_max") + Number(a.arbeitsart === "ziel")) return "voll";
   let { stufe, modell, ort, lokal } = waehle(a, m, freiStandard(db));
+  if (aktiveLaeufe(db).filter((l) => !FREI.includes(String(l.stufe) as never)).length >= regelZahl("parallel_max") + Number(a.arbeitsart === "ziel") && (stufe !== "gemini" || !freiKette(db, a).length)) return "voll";
   if (stufe === "gemini") {
     const kette = freiKette(db, a), belegt = new Set(aktiveLaeufe(db).map((l) => String(l.modell))), offen = kette.find((k) => !belegt.has(k));
     if (kette.length && !offen) return "belegt";

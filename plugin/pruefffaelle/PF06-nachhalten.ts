@@ -188,7 +188,9 @@ test("PF06 Ein Mitarbeiter weckt sich selbst: wartet mit wecke_in_min (mindesten
   laufSchritt(p.db, l, "prüft"); schreibe({ wecke_in_min: 60 }); agentEnde(p.db, String(hole(p.db, "lauf", l).sitzung), "ok", { ein: 1, aus: 1 });
   assert.deepEqual([hole(p.db, "auftrag", id).zustand, hole(p.db, "auftrag", id).naechster_anlass], ["wartet", t + 3600000]);
   await faelligeAuftraegeJob(p.db, p.starte); assert.equal(hole(p.db, "auftrag", id).zustand, "wartet", "vor der Zeit bleibt er liegen");
-  spaeter(3600000); await faelligeAuftraegeJob(p.db, p.starte); await faelligeAuftraegeJob(p.db, p.starte); assert.equal(hole(p.db, "auftrag", id).zustand, "laeuft");
+  spaeter(3600000); await faelligeAuftraegeJob(p.db, p.starte);
+  const alt = auftragVonAntonio(p.db, "Älterer Auftrag", { naechster_anlass: t }); laufAnlegen(p.db, { auftrag_id: auftragVonAntonio(p.db, "Belegt"), mitarbeiter: "engineer", anlass: "neu", art: "werkzeug", ort: "server", stufe: "sonnet", modell: "m" });
+  await faelligeAuftraegeJob(p.db, p.starte); assert.deepEqual([id, alt].map((x) => hole(p.db, "auftrag", x).zustand), ["laeuft", "bereit"], "der Weckruf geht vor ältere Aufträge");
   assert.equal(laeufe(p.db, id).at(-1)?.anlass, "nachfassen");
 });
 
