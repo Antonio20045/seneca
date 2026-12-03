@@ -50,15 +50,14 @@ export function freiWieder(db: Register, a: Zeile, modell: string, fehler: strin
 
 export const freiWiederVerbraucht = (db: Register, a: Zeile): void => { if (wert(db, `frei_wieder:${a.id}`)?.wert) wertSetzen(db, `frei_wieder:${a.id}`, "", "arbeitsdienst"); };
 
-export function freiGrund(stufe: string, verantwortlich: string, text: string, arbeitsart = ""): string | undefined {
+export function freiGrund(stufe: string, verantwortlich: string, text: string): string | undefined {
   if (!FREI.includes(stufe as Stufe)) return undefined;
   if (!regelListe("frei_werkzeuge").includes(stufe)) return `${stufe} kann in Läufen mit Werkzeugen noch nicht eingesetzt werden (nicht nachgewiesen). Wähle haiku, sonnet oder opus.`;
-  if (regelListe("frei_ohne_pruefung_arbeitsarten").includes(arbeitsart)) return undefined;
   if (regelListe("frei_verboten_mitarbeiter").includes(verantwortlich) || new RegExp(regelListe("frei_code_mitarbeiter").includes(verantwortlich) ? regelText("frei_verboten_wort_code") : regelText("frei_verboten_wort"), "i").test(text)) return "Live-Kundendaten von Hermes gehen nie an ein freies Modell. Wähle sonnet.";
   return undefined;
 }
 
-export const freiMoeglich = (art: string, wer: string, text: string, frei: string[]): boolean => (frei.includes(art) || (art === "standard" && regelListe("frei_standard_mitarbeiter").includes(wer))) && !freiGrund("gemini", wer, text, art);
+export const freiMoeglich = (art: string, wer: string, text: string, frei: string[]): boolean => (frei.includes(art) || (art === "standard" && regelListe("frei_standard_mitarbeiter").includes(wer))) && !freiGrund("gemini", wer, text);
 
 export const weichFest = (a: Zeile, frei: string[]): string | undefined => (["haiku", "sonnet"].includes(String(a.stufe_fest)) && (a.arbeitsart === "standard" || !regelListe("frei_nie_arbeitsarten").includes(String(a.arbeitsart))) && freiMoeglich(String(a.arbeitsart), String(a.verantwortlich), `${a.wortlaut} ${a.ziel}`, frei) ? String(a.stufe_fest) : undefined);
 

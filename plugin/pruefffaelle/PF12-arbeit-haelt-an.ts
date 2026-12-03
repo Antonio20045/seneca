@@ -7,12 +7,36 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { aboFehler, aboFrei, kontenJob } from "../src/arbeitsdienst/abo.ts";
 import { knotenJob, signiere } from "../src/arbeitsdienst/rechenknoten.ts";
-import { herausfordernJob } from "../src/arbeitsdienst/rundgang.ts";
+import { lageJob } from "../src/arbeitsdienst/lage.ts";
 import { faelligeAuftraegeJob, faelligeWirkungenJob, laeufePruefenJob, pflegenJob } from "../src/arbeitsdienst/jobs.ts";
 import { regelMs, regelZahl } from "../src/regeln.ts";
+import { rolle } from "../src/team.ts";
 import { auftraege, ereignisse, fragen, hole, laeufe, uhr, wert } from "../src/register/lesen.ts";
 import { auftragSetzen, frageStellen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
-import { HEBEL, auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
+import { auftragVonAntonio, github, jaNeinFrage, ladePlugin, nurWach, regelnMit, spaeter, um } from "./aufbau.ts";
+
+test("PF12 Jeder Lauf und jede Chat-Antwort beginnt informiert: Lage mit Datum, Uhrzeit, Dauerziel und Ketten, dann Rolle, Ziel, Abnahme und letzter Stand ungekürzt, Altes als ALT, Regelblöcke nur wo sie gelten", async () => {
+  const p = ladePlugin(), jetzt = um("10:00"), ordner = mkdtempSync(join(tmpdir(), "bahnen-")); nurWach(p.db, "produkt");
+  mkdirSync(join(ordner, "paket-9")); writeFileSync(join(ordner, "paket-9", "phase"), JSON.stringify({ phase: "halt", seit: 1, pid: 999999 })); writeFileSync(join(ordner, "paket-9", "halt.txt"), "Konflikt mit main"); utimesSync(join(ordner, "paket-9", "phase"), new Date(jetzt - 100 * 60000), new Date(jetzt - 100 * 60000));
+  await lageJob(p.db, github({ ziel: [{ number: 11, createdAt: "2026-11-20T10:00:00Z", closedAt: null }, { number: 12, createdAt: "2026-11-20T10:00:00Z", closedAt: "2026-11-26T10:00:00Z" }] }), ordner, undefined, () => "");
+  const a = auftragVonAntonio(p.db, "Hermes-Datenbank umbauen", { ziel: "Datenbank umgebaut", abnahme: "Bericht Plan gegen Stand mit Belegen" });
+  spaeter(6000); await faelligeAuftraegeJob(p.db, p.starte);
+  const sitzung = String(laeufe(p.db, a)[0].sitzung), k = String(p.kontext(sitzung)), stelle = (t: string | RegExp) => k.search(t);
+  assert.match(k, /^Jetzt: Freitag, 27\.11\.2026, \d\d:\d\d Uhr \(Berlin\)/);
+  assert.match(k, /Dauerziel \(der Code misst, nicht du\): Offene Umbau-Pakete[^\n]*bis 20\.12\.2026\.\nGemessen um \d\d:\d\d: 1 offene Pakete \(vor 24 Std 2, vor 7 Tagen 0\)\. Nötig 0,3 je Woche, geschafft -1,0 je Woche: dahinter\./);
+  assert.match(k, /Kette 9: Halt seit 1 Std 40 Min \(Konflikt mit main\)/); assert.match(k, /Hauptzweig: grün/);
+  assert.ok(stelle("Jetzt:") < stelle("Ich baue Antonios Produkte") && stelle("Ich baue Antonios Produkte") < stelle("Ziel: Datenbank umgebaut\nAbnahme: Bericht Plan gegen Stand") && stelle("Abnahme: Bericht") < stelle("Letzter Stand: noch nichts"));
+  assert.doesNotMatch(k, /Meetings: Jedes Meeting|Modellwahl: Wer einen Auftrag/);
+  const klein = regelnMit({ kontext_zeichen: "300" }), kurz = String(p.kontext(sitzung)); klein();
+  assert.match(kurz, /Ich baue Antonios Produkte[\s\S]*Abnahme: Bericht Plan gegen Stand[\s\S]*Letzter Stand: noch nichts/, "Rolle, Ziel, Abnahme und Stand fallen nie weg");
+  const chat = String(p.kontext("agent:produkt:main"));
+  assert.match(chat, /^Jetzt: Freitag[\s\S]*Kette 9: Halt[\s\S]*Ich baue Antonios Produkte[\s\S]*Meetings: Jedes Meeting/);
+  await p.werkzeug("seneca_fortschreiben", sitzung, "produkt", { letzter_stand: "Schritt 1 fertig", naechster_schritt: "Schritt 2", ergebnis: "weiter" }); p.ende(sitzung);
+  spaeter(25 * 3600000); await faelligeAuftraegeJob(p.db, p.starte);
+  assert.match(String(p.kontext(String(laeufe(p.db, a)[1].sitzung))), /Letzter Stand \(ALT, vor 1 Tagen 1 Std; kein Fakt, prüfe es neu\): Schritt 1 fertig/);
+  assert.match(String(p.kontext(String(laeufe(p.db, a)[1].sitzung))), /Gemessen um \d\d:\d\d \(ALT, vor 1 Tagen 1 Std[^)]*\)/);
+  for (const wer of ["produkt", "engineer", "seneca"]) assert.ok(rolle(wer).length <= regelZahl("kontext_zeichen"), `${wer}: Rolle passt in den Kontext`);
+});
 
 test("PF12 ruhender Mitarbeiter wird nie geweckt und wacht nach dem Ende von selbst auf", async () => {
   const p = ladePlugin(); um("09:00");
@@ -48,7 +72,7 @@ test("PF12 Hohe Kosten halten nichts an: keine Kostenfrage, der Auftrag läuft w
   spaeter(6000);
   await faelligeAuftraegeJob(p.db, p.starte);
   const sitzung = String(laeufe(p.db, teuer)[0].sitzung);
-  await p.werkzeug("seneca_fortschreiben", sitzung, "produkt", { ...HEBEL, letzter_stand: "halb", naechster_schritt: "weiter", ergebnis: "weiter" });
+  await p.werkzeug("seneca_fortschreiben", sitzung, "produkt", { letzter_stand: "halb", naechster_schritt: "weiter", ergebnis: "weiter" });
   p.ende(sitzung, 4000000);
   assert.ok(Number(laeufe(p.db, teuer)[0].kosten_cent) > 1000);
   await faelligeAuftraegeJob(p.db, p.starte);
@@ -56,17 +80,6 @@ test("PF12 Hohe Kosten halten nichts an: keine Kostenfrage, der Auftrag läuft w
   assert.equal(fragen(p.db, "offen").length, 0);
   assert.equal(hole(p.db, "auftrag", teuer).zustand, "laeuft");
   assert.equal(laeufe(p.db, teuer).length, 2);
-});
-
-test("PF12 Engpass: Fortschreiben nur mit Hebel und Vorsatz, ein fremder Hebel wird im selben Lauf angeschoben, wartet er zu lange, fragt Seneca, was die Restzeit halbiert", async () => {
-  const p = ladePlugin(), t = um("09:00"), a = auftragVonAntonio(p.db, "Hermes-Datenbank umbauen"), los = () => (spaeter(6000), faelligeAuftraegeJob(p.db, p.starte));
-  const s = (await los(), String(laeufe(p.db, a)[0].sitzung)), schreib = (mehr: object) => p.werkzeug("seneca_fortschreiben", s, "produkt", { letzter_stand: "Schritt 1 hängt", naechster_schritt: "Schritt 2", ergebnis: "wartet", wartet_auf: "Engineer baut die Kettenänderung", folge: "Dann rebasen die Ketten selbst.", nachfass_um: t + 86400000, ...mehr }), hebel = { ...HEBEL, engpass: "Noch 6 Schritte, Schritt 1 hängt an Konflikten; größter Hebel: die Kettenänderung, dann rebasen die Ketten selbst", hebel_bei: "engineer" };
-  assert.deepEqual([(await schreib({})).fehler, (await schreib({ schneller: HEBEL.schneller })).fehler, (await schreib(hebel)).fehler].map((f) => String(f).slice(0, 16)), ["schneller fehlt ", "engpass fehlt od", "Der größte Hebel"]);
-  await p.werkzeug("seneca_auftrag", s, "produkt", { art: "unterauftrag", eltern_id: a, an: "engineer", titel: "Kettenänderung", wortlaut: "Bausystem: Das ist der größte Hebel, Ketten sollen selbst rebasen. Beleg: Konflikt in Schritt 1", ziel: "Ketten rebasen selbst", abnahme: "PR gemergt" }), assert.equal((await schreib(hebel)).zustand, "notiert", "angeschoben: die Fortschreibung geht durch");
-  p.ende(s), spaeter(5 * 3600000), herausfordernJob(p.db), herausfordernJob(p.db);
-  assert.deepEqual([hole(p.db, "auftrag", a).zustand, hole(p.db, "auftrag", a).anlass, ereignisse(p.db, { art: "befund", auftrag_id: a }).filter((e) => /Restzeit halbieren/.test(String(e.satz))).length], ["bereit", "herausforderung", 1]);
-  await los();
-  assert.match(String(p.kontext(String(laeufe(p.db, a)[1].sitzung))), /Vorsätze[^\n]*Prüfungen parallel[\s\S]*Seneca fordert dich heraus[\s\S]*seit 5 Stunden bei engineer/);
 });
 
 test("PF12 Übergabe ohne ziel und abnahme wird abgeleitet, ohne wortlaut und titel abgelehnt, „undefined“ wird nie gespeichert", async () => {
@@ -145,7 +158,7 @@ test("PF12 Dauerauftrag läuft 10 Tage ohne Rahmen-Frage", async () => {
     await faelligeAuftraegeJob(p.db, p.starte);
     const l = laeufe(p.db, String(rundgang.id)).at(-1);
     assert.equal(l?.zustand, "laeuft");
-    await p.werkzeug("seneca_fortschreiben", String(l?.sitzung), "produkt", { ...HEBEL, letzter_stand: "Rundgang", naechster_schritt: "morgen", ergebnis: "weiter" });
+    await p.werkzeug("seneca_fortschreiben", String(l?.sitzung), "produkt", { letzter_stand: "Rundgang", naechster_schritt: "morgen", ergebnis: "weiter" });
     p.ende(String(l?.sitzung), 26000);
     faelligeWirkungenJob(p.db);
   }
@@ -311,7 +324,7 @@ test("PF12 Ablage: Fertiges wandert in den Projektordner, Unbekanntes bleibt; Ei
     const a = auftragVonAntonio(p.db, wortlaut, { bereich, projekt: `Projekt ${bereich}` });
     spaeter(6000);
     await faelligeAuftraegeJob(p.db, p.starte);
-    await p.werkzeug("seneca_fortschreiben", String(laeufe(p.db, a)[0].sitzung), "produkt", { ...HEBEL, letzter_stand: "fertig", naechster_schritt: "keiner", ergebnis: "fertig", beleg: rel });
+    await p.werkzeug("seneca_fortschreiben", String(laeufe(p.db, a)[0].sitzung), "produkt", { letzter_stand: "fertig", naechster_schritt: "keiner", ergebnis: "fertig", beleg: rel });
     p.ende(String(laeufe(p.db, a)[0].sitzung));
     return a;
   };

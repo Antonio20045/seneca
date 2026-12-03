@@ -115,3 +115,6 @@ export function regelnMit(werte: Record<string, string>): () => void {
   process.env.SENECA_REGELN = kopie;
   return () => delete process.env.SENECA_REGELN;
 }
+
+export const github = (z: { ziel?: { number: number; createdAt: string; closedAt: string | null }[]; gemergt?: number[]; master?: (string | null)[] } = {}) => async (a: string[]): Promise<string> => JSON.stringify(
+  a[0] === "issue" ? z.ziel ?? [] : a[0] === "api" ? z.master ?? ["success"] : a[5] === "merged" ? (z.gemergt ?? []).map((number) => ({ number, title: "Prüfung ergänzt", mergedAt: new Date(uhr.jetzt() - 60000).toISOString() })) : []);

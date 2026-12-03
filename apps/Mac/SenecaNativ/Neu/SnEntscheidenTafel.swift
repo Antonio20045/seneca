@@ -57,6 +57,7 @@ struct SnEntscheidenTafel: View {
     @State private var nachbessern: String?
     @State private var notiz = ""
     @State var imBuendel = false
+    @State private var verlaufAuf = false
     @State var pausiert: Date?
 
     private typealias L = HeuteTafelLogik
@@ -401,7 +402,7 @@ struct SnEntscheidenTafel: View {
                 VStack(alignment: .leading, spacing: 0) {
                     kopf("HEUTE SCHON ENTSCHIEDEN")
                     Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 4) {
-                        ForEach(Array(h.enumerated()), id: \.offset) { _, e in
+                        ForEach(Array((verlaufAuf ? h : Array(h.prefix(3))).enumerated()), id: \.offset) { _, e in
                             GridRow {
                                 Text(e.zeit.map { L.uhr($0) } ?? "").font(Schrift.mono(12)).foregroundStyle(TafelFarbe.leise).frame(width: 52, alignment: .leading).padding(.top, 2)
                                 VStack(alignment: .leading, spacing: 0) {
@@ -410,6 +411,10 @@ struct SnEntscheidenTafel: View {
                                 }
                             }
                         }
+                    }
+                    if h.count > 3 {
+                        Button(verlaufAuf ? "Weniger" : "\(h.count - 3) weitere") { withAnimation(Kurve.sn(0.25)) { verlaufAuf.toggle() } }
+                            .buttonStyle(.plain).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.himmel).padding(.top, 8)
                     }
                 }
             }

@@ -8,7 +8,7 @@ import { rundgangVorbereiten } from "../src/arbeitsdienst/rundgang.ts";
 import { anlaesseJob } from "../src/lernen/anlass.ts";
 import { auftraege, fragen, hole, laeufe } from "../src/register/lesen.ts";
 import { anzeigeSetzen, eintragSetzen } from "../src/register/schreiben.ts";
-import { HEBEL, auftragVonAntonio, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
+import { auftragVonAntonio, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
 
 const S = "agent:seneca:main";
 
@@ -34,7 +34,7 @@ test("PF09 Satz beim Nachbessern steht im Kontext des nächsten Laufs", async ()
   spaeter(6000);
   await faelligeAuftraegeJob(p.db, p.starte);
   const erster = String(laeufe(p.db, a)[0].sitzung);
-  await p.werkzeug("seneca_fortschreiben", erster, "produkt", { ...HEBEL, letzter_stand: "Preise gesammelt", naechster_schritt: "Abnahme", ergebnis: "fertig", beleg: "Ablage/preise.md" });
+  await p.werkzeug("seneca_fortschreiben", erster, "produkt", { letzter_stand: "Preise gesammelt", naechster_schritt: "Abnahme", ergebnis: "fertig", beleg: "Ablage/preise.md" });
   p.ende(erster);
   assert.equal(hole(p.db, "auftrag", a).zustand, "wartet_auf_abnahme");
   p.methode("seneca.handeln", { kennung: "nb1", geraet: "mac", art: "abnahme.nachbessern", ziel: a, wert: "Bitte immer mit Quellenangabe" });
