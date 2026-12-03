@@ -281,6 +281,7 @@ bahnen_mac_max 8
 bahnen_mac_min 10
 bahnen_mac_ordner /home/ubuntu/Developer/openclaw-mac/cloud
 bahnen_alt_tage 2
+wartefrist_tage 14
 bahnen_halt_min 10
 bahnen_platz_min 10
 bahnen_platte_min 5
