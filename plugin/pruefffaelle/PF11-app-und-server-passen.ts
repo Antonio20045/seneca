@@ -18,9 +18,9 @@ import { HEBEL, auftragVonAntonio, jaNeinFrage, ladePlugin, nurWach, regelnMit, 
 
 test("PF11 große Historie: Stand bleibt klein, trägt Schema und Revision, unveränderte Revision liefert nichts", () => {
   const p = ladePlugin(), t = um("06:42");
-  for (let i = 0; i < 10000; i++) eintragSetzen(p.db, { art: "satz", werte: { n: i }, zeit: t, quelle: "uhr", handlung_kennung: `h${i}` });
-  const stand = p.methode("seneca.stand", { geraet: "iphone" }) as { schema: number; revision: number; jetzt: number };
-  assert.ok(JSON.stringify(stand).length < regelZahl("stand_max_kb") * 1024);
+  for (let i = 0; i < 10000; i++) eintragSetzen(p.db, { art: "satz", werte: { n: i }, zeit: t, quelle: "uhr", handlung_kennung: `h${i}` }); for (let i = 0; i < 90; i++) uebergang(p.db, "auftrag", auftragVonAntonio(p.db, `alt ${i} ${"x".repeat(500)}`), "erledigt", "abnahme.passt");
+  const stand = p.methode("seneca.stand", { geraet: "iphone" }) as { schema: number; revision: number; jetzt: number; blaetter: { zustand: string }[] };
+  assert.ok(JSON.stringify(stand).length < regelZahl("stand_max_kb") * 1024 && stand.blaetter.filter((b) => b.zustand === "erledigt").length === regelZahl("blaetter_erledigt_max"));
   assert.equal(stand.schema, 1);
   assert.equal(stand.jetzt, t);
   assert.deepEqual(p.methode("seneca.stand", { geraet: "iphone", revision: stand.revision }), { schema: 1, revision: stand.revision, jetzt: t, unveraendert: true });

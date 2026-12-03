@@ -107,7 +107,7 @@ export function entscheiden(db: Register, offeneFragen: number, buendel: boolean
     satz: teile.length ? [`${teile.join(", ")}.`, arbeit.length ? `Danach ${arbeit[0].titel} um ${uhrzeit(arbeit[0].start)}.` : "Dann ist der Tag frei."]
       : ["Nichts zu entscheiden.", "Der Tag gehört dir."],
     fenster: start, fenster_bis: ende,
-    heute: fragen(db, "beantwortet").filter((f) => Number(f.antwort_um) >= tagBeginn).sort((a, b) => Number(a.antwort_um) - Number(b.antwort_um)).map((f) => entschiedenSicht(db, f)),
+    heute: fragen(db, "beantwortet").filter((f) => Number(f.antwort_um) >= tagBeginn).sort((a, b) => Number(b.antwort_um) - Number(a.antwort_um)).map((f) => entschiedenSicht(db, f)),
     danach: ["Nichts mehr bis morgen.", naechster ? `${um}${sport ? ", Seneca schweigt." : "."}` : ""].filter(Boolean).join(" "),
     danach_kurz: ["Nichts mehr bis morgen.", naechster ? `${um}.` : ""].filter(Boolean).join(" "),
   };
