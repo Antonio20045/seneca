@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS ereignis (
   nr INTEGER PRIMARY KEY AUTOINCREMENT, zeit INTEGER NOT NULL, art TEXT NOT NULL, wer TEXT, geraet TEXT,
   auftrag_id TEXT, frage_id TEXT, lauf_id TEXT, schluessel TEXT, daten TEXT, satz TEXT, beleg TEXT
 );
-CREATE INDEX IF NOT EXISTS ereignis_auftrag ON ereignis(auftrag_id, nr);
+CREATE INDEX IF NOT EXISTS ereignis_auftrag ON ereignis(auftrag_id, nr); CREATE INDEX IF NOT EXISTS ereignis_frage ON ereignis(frage_id, nr);
 CREATE INDEX IF NOT EXISTS ereignis_wert ON ereignis(art, schluessel, nr DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS ereignis_handlung ON ereignis(schluessel) WHERE art = 'handlung';
 CREATE UNIQUE INDEX IF NOT EXISTS ereignis_ausgang ON ereignis(schluessel) WHERE art = 'ausgang.gestartet';

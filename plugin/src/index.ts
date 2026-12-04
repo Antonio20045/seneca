@@ -4,13 +4,11 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { OpenClawPluginApi, OpenClawPluginToolContext } from "openclaw/plugin-sdk/plugin-entry";
 import { Type, type TSchema } from "typebox";
-import { bahnenJob } from "./arbeitsdienst/bahnen.ts";
-import { herausfordernJob } from "./arbeitsdienst/rundgang.ts";
+import { lageJob } from "./arbeitsdienst/lage.ts";
 import { knotenJob } from "./arbeitsdienst/rechenknoten.ts";
 import type { Starter } from "./arbeitsdienst/lauf.ts";
 import { abgleichJob } from "./pforte/jetzt.ts";
-import { faelligeAuftraegeJob, faelligeWirkungenJob, gespraecheJob, kalenderWacheJob, laeufePruefenJob, nachNeustart, pflegenJob, type Befehl } from "./arbeitsdienst/jobs.ts";
-import { freiAnteilJob } from "./arbeitsdienst/jobs.ts";
+import { faelligeAuftraegeJob, abbrechen, faelligeWirkungenJob, freiAnteilJob, gespraecheJob, kalenderWacheJob, laeufePruefenJob, nachNeustart, pflegenJob, type Befehl } from "./arbeitsdienst/jobs.ts";
 import { aboGesetzt, kontenJob } from "./arbeitsdienst/abo.ts";
 import { agentEnde, nachhaken, fragenZurueckziehen, laufGestoppt, unteragentFehler, werkzeugBeginn, werkzeugProtokoll, kontext, merkeNachricht, nachrichtVon, werkzeugAntwort, werkzeugAuftrag, werkzeugFortschreiben, werkzeugFrage, werkzeugVerstanden, type AuftragEingabe, type Fortschreibung } from "./arbeitsdienst/lauf.ts";
 import { takt } from "./arbeitsdienst/takt.ts";
@@ -34,7 +32,7 @@ import { dateiRecht } from "./zugang/rechte.ts";
 import { LAUF, schluesselHash, uhrAbgleich, uhrAbholen, uhrKoppeln, uhrSprache, type Antwort } from "./zugang/uhr.ts";
 import { aufAntoniosWort, handeln, nurAntonioTodo } from "./zugang/handeln.ts";
 import { mitarbeiterVerwalten, type Eingabe } from "./mitarbeiter/verwalten.ts";
-import { eintraegeSeit, ereignisse, revision, termineAm, todos, uhr, wert } from "./register/lesen.ts";
+import { eintraegeSeit, ereignisse, laufZurSitzung, revision, termineAm, todos, uhr, wert } from "./register/lesen.ts";
 import { oeffne, type Register } from "./register/schema.ts";
 import { antwortet, gespraechAnzeigeSetzen, gespraechAnzeigen, imGespraech } from "./pforte/gespraech.ts";
 import { lesen } from "./pforte/lesen.ts";
@@ -64,11 +62,11 @@ const WERKZEUGE: [string, string, TSchema, Ausfuehren][] = [
       an: O(S), bereich: O(S), projekt: O(S), frist: O(Z), arbeitsart: O(S), modell: O(S), modell_grund: O(S), schaetzung_min: O(Z), eltern_id: O(S), auftrag_id: O(S), urteil: O(S), satz: O(S), herkunft: O(S), zustand: O(S), wartet_auf: O(S), folge: O(S), nachfass_um: O(Z),
       termin: O(Type.Object({ titel: S, start: Z, ende: Z, ort: O(S) })) }),
     (db, k, p) => aufAntoniosWort(db, nachrichtVon(k.sitzung), p as AuftragEingabe) ?? werkzeugAuftrag(db, k, p as AuftragEingabe)],
-  ["seneca_fortschreiben", "Pflicht am Ende jedes Laufs: letzter Stand, Beleg, nächster Schritt, Ergebnis weiter, wartet oder fertig. Bei fertig: abnahme_art text, test, hoerprobe oder bau; bei Hörprobe hoerprobe_s; abnahme: kursiv (Halbsatz zum Titel), transkript, geaendert, vorher (Datei), vorher_s, unterschied (Text mit [-weg-] {+neu+}, Code als Zeilen mit „+ “/„- “), dateien, folge („Passt: …“), ergebnis (Test in einem Satz). befunde: Teilergebnisse, die schon bereitliegen (mit beleg). checkliste: was fertig ist und was offen bleibt; bericht: kurz, z. B. „4 Dateien · Tests grün“. Pflicht außer bei Routine (Morgenbericht, Statistik, Eingang): schneller (konkreter Vorsatz, wie der nächste Lauf schneller wird); solange es weitergeht auch engpass (kritischer Pfad deines Ziels und der eine größte Hebel, z. B. „Noch 6 Schritte, Schritt 1 hängt an roten Mutationstests; größter Hebel: Freigabe von PR 6616, dann rebasen die Ketten selbst“) und hebel_bei (ich, antonio oder der Kollege). Liegt der Hebel nicht bei dir, schieb ihn vorher im selben Lauf an (Übergabe, nachfassen, bei Antonio seneca_frage).",
-    Type.Object({ letzter_stand: S, naechster_schritt: S, ergebnis: S, beleg: O(S), wartet_auf: O(S), folge: O(S), nachfass_um: O(Z), schritt_nr: O(Z),
+  ["seneca_fortschreiben", "Pflicht am Ende jedes Laufs: letzter Stand, Beleg, nächster Schritt, Ergebnis weiter, wartet oder fertig. Bei fertig: abnahme_art text, test, hoerprobe oder bau; bei Hörprobe hoerprobe_s; abnahme: kursiv (Halbsatz zum Titel), transkript, geaendert, vorher (Datei), vorher_s, unterschied (Text mit [-weg-] {+neu+}, Code als Zeilen mit „+ “/„- “), dateien, folge („Passt: …“), ergebnis (Test in einem Satz). befunde: Teilergebnisse, die schon bereitliegen (mit beleg). checkliste: was fertig ist und was offen bleibt; bericht: kurz, z. B. „4 Dateien · Tests grün“. Pflicht außer bei Routine (Morgenbericht, Statistik, Eingang): schneller (konkreter Vorsatz, wie der nächste Lauf schneller wird); solange es weitergeht auch engpass (kritischer Pfad deines Ziels und der eine größte Hebel, z. B. „Noch 6 Schritte, Schritt 1 hängt an roten Mutationstests; größter Hebel: Freigabe von PR 6616, dann rebasen die Ketten selbst“) und hebel_bei (ich, antonio oder der Kollege). Liegt der Hebel nicht bei dir, schieb ihn vorher im selben Lauf an (Übergabe, nachfassen, bei Antonio seneca_frage). Dich selbst wecken („prüf das in einer Stunde noch einmal“, „stündlich nachsehen“): ergebnis wartet mit wartet_auf (Zweck), folge (was du dann tust) und wecke_in_min (Minuten ab jetzt, mindestens 15; oder nachfass_um in ms). Seneca startet dich dann zu dieser Zeit neu; eine wiederkehrende Prüfung setzt du in jedem Lauf wieder.",
+    Type.Object({ letzter_stand: S, naechster_schritt: S, ergebnis: S, beleg: O(S), wartet_auf: O(S), folge: O(S), nachfass_um: O(Z), wecke_in_min: O(Z), schritt_nr: O(Z),
       schritt_gesamt: O(Z), befunde: O(Type.Array(S)), stufe: O(S), abnahme_art: O(S), hoerprobe_s: O(Z),
       abnahme: O(Type.Object({ kursiv: O(S), transkript: O(S), geaendert: O(S), vorher: O(S), vorher_s: O(Z), unterschied: O(Type.Array(S)), dateien: O(Z), folge: O(S), ergebnis: O(S) })),
-      checkliste: O(Type.Array(Type.Object({ text: S, fertig: Type.Boolean() }))), bericht: O(S), engpass: O(S), hebel_bei: O(S), schneller: O(S) }),
+      checkliste: O(Type.Array(Type.Object({ text: S, fertig: Type.Boolean() }))), bericht: O(S) }),
     (db, k, p) => werkzeugFortschreiben(db, k.sitzung, p as Fortschreibung)],
   ["seneca_verstanden", "Pflicht, nachdem Antonio deine Frage beantwortet hat und bevor du weiterarbeitest: deutung = was du verstanden hast (seine Antwort oder Rückfrage in deinen Worten), satz = was du jetzt tust.",
     Type.Object({ deutung: S, satz: S }), (db, k, p) => werkzeugVerstanden(db, k.sitzung, String(p.deutung), String(p.satz))],
@@ -193,7 +191,7 @@ export default {
       const tokens = { ein: summe((u) => (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0)), aus: summe((u) => u.output), cent: dollar === undefined ? undefined : Math.round(dollar * 100) };
       const letzte = `${event.error ?? ""}${JSON.stringify(event.messages.at(-1) ?? "")}`, weiter = event.error ? undefined : nachhaken(db, ctx.sessionKey ?? "", letzte, tokens.ein + tokens.aus);
       if (weiter) { api.runtime.subagent.run({ sessionKey: ctx.sessionKey ?? "", message: weiter.text, model: weiter.modell, idempotencyKey: weiter.schluessel, toolsAlsoAllow: alle.map((w) => w[0]), deliver: false }).catch((f) => agentEnde(db, ctx.sessionKey ?? "", String(f), tokens)); return; }
-      agentEnde(db, ctx.sessionKey ?? "", letzte, tokens);
+      agentEnde(db, ctx.sessionKey ?? "", letzte, tokens); if (event.error || /"stopReason":"error"/.test(letzte)) ((l) => l?.zustand === "abgebrochen" && void abbrechen(db, l, befehl).catch(() => undefined))(laufZurSitzung(db, ctx.sessionKey ?? ""));
       unteragentEnde(db, ctx.sessionKey ?? "", tokens); antwortet(db, ctx.sessionKey ?? "", false);
       nachlese(db, ctx.sessionKey ?? "", nachrichtVon(ctx.sessionKey ?? ""), event.messages);
     });
@@ -244,8 +242,7 @@ export default {
       { job: "nachlese", ursache: "Gespräche mit Antonio nachlesen, nachdem der Mitarbeiter geantwortet hat, ohne den Chat zu halten", lauf: () => nachleseJob(db, modell), abstand: () => regelMs("nachlese_pruefen_s") },
       { job: "frei_anteil", ursache: "Anteil der Läufe auf freien Modellen prüfen und die Standardwahl bei zu wenig nachziehen", lauf: () => freiAnteilJob(db), abstand: () => regelMs("frei_anteil_pruefen_h") },
       { job: "konten", ursache: "Kontostand aus echten Fehlern der Läufe und Ketten, Konto-Wahl für die Ketten, Antonio einmal Bescheid, wenn alle voll sind", lauf: () => kontenJob(db), abstand: () => regelMs("konten_pruefen_min") },
-      { job: "hebel", ursache: "Wartet der größte Hebel zu lange, liegt ein Auftrag hinter seinem Tempo oder hat ein eigenes Ziel keine Zahl und kein Datum, fragt Seneca den Verantwortlichen, was die Restzeit halbiert", lauf: () => herausfordernJob(db), abstand: () => regelMs("hebel_pruefen_min") },
-      { job: "bahnen", ursache: "Hermes-Bahnen: Ende oder Halt einer Kette weckt Produkt, freie Plätze werden gefüllt", lauf: () => bahnenJob(db), abstand: () => regelMs("bahnen_pruefen_min") },
+      { job: "lage", ursache: "Lage der Ketten, PRs und des Hauptzweigs messen, das Dauerziel zählen, bei Halt, rotem Hauptzweig oder Merge den Besitzer sofort wecken und Hänger eskalieren", lauf: () => lageJob(db), abstand: () => regelMs("bahnen_pruefen_min") },
       { job: "team_abgleich", ursache: "Anzeige gegen Register prüfen, veraltete Haltegründe und Warten ohne Frage zurück an den Mitarbeiter", lauf: () => abgleichJob(db), abstand: () => regelMs("team_abgleich_min") },
       { job: "kalender_wache", ursache: "Vorschläge verfallen still, zu spät fragt einmal", lauf: () => kalenderWacheJob(db), abstand: () => regelMs("weg_neu_min") },
       { job: "faellige_wirkungen", ursache: "Antworten wirken erst nach der Rückgängig-Frist", lauf: () => faelligeWirkungenJob(db) },

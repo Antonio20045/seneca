@@ -1,7 +1,7 @@
-import { aktiveLaeufe, anzeigen, auftraege, ereignisse, fragen, fragtAntonio, hole, laeufe, laeufeSeit, ruht, uhr, wert, wiederholungenSeit, type Zeile } from "../register/lesen.ts";
+import { aktiveLaeufe, anzeigen, auftraege, ereignisse, fragen, hole, laeufe, laeufeSeit, ruht, uhr, wert, wiederholungenSeit, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { anzeigeSetzen, auftragSetzen, befund, uebergang, vorschlagAnlegen, wertSetzen, type Wirkung } from "../register/schreiben.ts";
-import { EINHEIT_MS, regelListe, regelMs, regelText, regelZahl, wochenbeginn } from "../regeln.ts";
+import { regelMs, regelText, regelZahl, wochenbeginn } from "../regeln.ts";
 import { mandat, mitarbeiter } from "../team.ts";
 import { euro } from "./kosten.ts";
 
@@ -44,7 +44,6 @@ export function rundgangSicht(db: Register, a: Zeile, jetzt: number): string {
       const neu = laeufeSeit(db, n, seit), kosten = laeufeSeit(db, n, woche).reduce((s, l) => s + Number(l.kosten_cent), 0);
       return `- ${n}: ${ruht(db, n, jetzt) ? "ruht" : `Läufe ${neu.length}`}, ${neu.filter((l) => l.grund === "ohne Stand").length} ohne Stand, diese Woche ${euro(kosten)}, fertig ${fertigJeWoche(db, n, jetzt).join(" (Vorwoche ")})`;
     }));
-    const her = ereignisse(db, { art: "befund", seit }).filter((e) => JSON.parse(String(e.daten)).art === "herausforderung"); if (her.length) zeilen.push(`Herausgefordert seit dem letzten Rundgang (${her.length}); hat sich nichts bewegt, fass nach, ist es Antonios Entscheidung, frag ihn:`, ...her.map((e) => `- ${hole(db, "auftrag", String(e.auftrag_id)).verantwortlich}: ${e.satz}`));
     const eingang = ereignisse(db, { art: "eingang", seit }).map((e) => JSON.parse(String(e.daten)));
     if (eingang.length) zeilen.push(`Eingänge (${eingang.length}), gebündelt auswerten; Zusagen und Bitten werden Vorschläge:`, ...eingang.slice(0, regelZahl("rundgang_eingaenge")).map((e) => `- ${e.quelle}: ${JSON.stringify(e.verweis)}`));
     const geparkt = auftraege(db, ["geparkt"]);
@@ -99,21 +98,8 @@ export function rundgangVorbereiten(db: Register, a: Zeile, jetzt: number): void
 const fertigJeWoche = (db: Register, wer: string, jetzt: number): number[] => [0, -1].map((w) => auftraege(db, ["erledigt"]).filter((a) => a.verantwortlich === wer && a.quelle !== "dauerauftrag" && Number(a.geaendert) >= wochenbeginn(jetzt, w) && Number(a.geaendert) < wochenbeginn(jetzt, w + 1)).length);
 
 export function tempoSatz(db: Register, wer: string, jetzt: number): string {
-  const [diese, vor] = fertigJeWoche(db, wer, jetzt), vorsaetze = [...new Set(ereignisse(db, { art: "fortschreibung", wer, grenze: regelZahl("hebel_fortschreibungen") }).map((e) => String(JSON.parse(String(e.daten)).schneller ?? "")).filter(Boolean))].slice(0, regelZahl("kontext_schneller"));
-  return `Dein Tempo: diese Woche ${diese} Aufträge fertig, Vorwoche ${vor}; schlag die Vorwoche.${vorsaetze.length ? ` Deine letzten Vorsätze, schneller zu werden (halte sie ein): ${vorsaetze.map((v) => `„${v}“`).join("; ")}.` : ""}`;
-}
-
-export function herausfordernJob(db: Register): void {
-  const jetzt = uhr.jetzt(), ohne = regelListe("engpass_ohne_arbeitsarten");
-  for (const a of auftraege(db, ["bereit", "wartet"]).filter((x) => x.quelle !== "dauerauftrag" && !Number(x.fehlversuche) && !ohne.includes(String(x.arbeitsart)) && !ruht(db, String(x.verantwortlich), jetzt))) {
-    const id = String(a.id), f = ereignisse(db, { art: "fortschreibung", auftrag_id: id, grenze: regelZahl("hebel_fortschreibungen") }).map((e) => ({ zeit: Number(e.zeit), ...JSON.parse(String(e.daten)) as { hebel_bei?: string; engpass?: string } }));
-    const bei = f[0]?.hebel_bei, n = f.findIndex((x) => x.hebel_bei !== bei), seit = f[(n < 0 ? f.length : n) - 1]?.zeit ?? jetzt, rest = a.frist && a.schritt_gesamt ? Math.round(((jetzt - Number(a.erstellt)) / (Number(a.frist) - Number(a.erstellt)) - Number(a.schritt_nr ?? 0) / Number(a.schritt_gesamt)) * 100) : 0;
-    const grund = bei && !["ich", a.verantwortlich].includes(bei) && !(bei === "antonio" && fragtAntonio(db, id)) && jetzt - seit > regelMs("hebel_wartet_h") ? `Der größte Hebel liegt seit ${Math.floor((jetzt - seit) / EINHEIT_MS.h)} Stunden bei ${bei} (${f[0].engpass})`
-      : rest > regelZahl("tempo_rueckstand_prozent") ? `Du liegst ${rest} Prozentpunkte hinter deinem Tempo bis zur Frist` : String(a.wortlaut_quelle).startsWith("lauf:") && a.quelle === "eigene_idee" && !(a.frist && /\d/.test(String(a.ziel))) ? `Dein Ziel „${a.ziel}“ hat keine Zahl oder kein Datum; verwirf es und leg es mit Zahl und Frist neu an` : "";
-    if (!grund || ereignisse(db, { art: "befund", auftrag_id: id, seit: jetzt - regelMs("herausforderung_abstand_h") }).some((e) => JSON.parse(String(e.daten)).art === "herausforderung")) continue;
-    befund(db, { art: "herausforderung", auftrag_id: id, satz: `Seneca fragt: ${grund}. Was würde die Restzeit halbieren? Zieh jetzt den größten Hebel (selbst, Übergabe, nachfassen; ist es Antonios Entscheidung, frag ihn) oder nimm einen schnelleren Weg.` });
-    if (a.zustand === "wartet") uebergang(db, "auftrag", id, "bereit", "herausforderung", { naechster_anlass: jetzt }); else auftragSetzen(db, id, { naechster_anlass: jetzt, anlass: "herausforderung" }, "Seneca fordert heraus.");
-  }
+  const [diese, vor] = fertigJeWoche(db, wer, jetzt);
+  return `Dein Tempo: diese Woche ${diese} Aufträge fertig, Vorwoche ${vor}; schlag die Vorwoche.`;
 }
 
 export function nachfassen(db: Register, l: Zeile, agent: string, id: string, satz: string): string {

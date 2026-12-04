@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -10,6 +10,17 @@ import { mitarbeiter } from "../src/team.ts";
 import plugin from "../src/index.ts";
 
 export const HEBEL = { engpass: "Noch zwei Schritte bis zur Abnahme; größter Hebel: den zweiten Teil selbst fertig bauen", hebel_bei: "ich", schneller: "Prüfungen parallel statt nacheinander starten" };
+const ghAttrappe = join(mkdtempSync(join(tmpdir(), "seneca-gh-")), "gh");
+writeFileSync(ghAttrappe, '#!/bin/sh\n[ -n "$SENECA_GH_ANTWORT" ] && cat "$SENECA_GH_ANTWORT" || exit 1\n');
+chmodSync(ghAttrappe, 0o755);
+process.env.SENECA_GH = ghAttrappe;
+
+export function prAntwort(pr: object | undefined): void {
+  if (!pr) return void delete process.env.SENECA_GH_ANTWORT;
+  const datei = join(mkdtempSync(join(tmpdir(), "seneca-pr-")), "pr.json");
+  writeFileSync(datei, JSON.stringify(pr));
+  process.env.SENECA_GH_ANTWORT = datei;
+}
 
 export const frischesRegister = (): Register => oeffne(join(mkdtempSync(join(tmpdir(), "seneca-")), "register.sqlite"));
 
@@ -43,7 +54,7 @@ export function ladePlugin(ordner = mkdtempSync(join(tmpdir(), "seneca-plugin-")
   const werkzeuge = new Map<string, Fabrik>(), haken = new Map<string, Haken>();
   const vorWerkzeug: Haken[] = [];
   const methoden = new Map<string, (o: { params: Record<string, unknown> }) => unknown>();
-  const starts: { sessionKey: string; message: string; model: string; werkzeuge: string[] }[] = [];
+  const starts: { sessionKey: string; message: string; model: string; werkzeuge: string[] }[] = [], befehle: string[][] = [];
   const llm = { aufrufe: [] as { model: string; messages: { content: string }[] }[], antworten: [] as string[] };
   const unteragent = { run: async (p: { sessionKey: string; message: string; model: string; werkzeuge: string[] }) => (p.sessionKey.includes(":nachlese-") ? llm.aufrufe.push({ model: p.model, messages: [{ content: p.message }] }) : starts.push(p), { runId: `run-${starts.length}` }), waitForRun: async () => ({ status: "ok" }), getSessionMessages: async () => ({ messages: [{ role: "assistant", content: llm.antworten.shift() ?? "0" }] }), deleteSession: async () => undefined };
   const api = {
@@ -54,13 +65,13 @@ export function ladePlugin(ordner = mkdtempSync(join(tmpdir(), "seneca-plugin-")
     registerGatewayMethod: (name: string, h: (o: { params: Record<string, unknown> }) => unknown) => methoden.set(name, h),
     registerService: () => undefined,
     registerHttpRoute: () => undefined,
-    runtime: { subagent: unteragent },
+    runtime: { subagent: unteragent, system: { runCommandWithTimeout: async (argv: string[]) => (befehle.push(argv), { code: 0, stderr: "" }) } },
   };
   plugin.register(api as unknown as Parameters<typeof plugin.register>[0]);
   const db = oeffne(join(ordner, "register.sqlite"));
   const starte = (p: { sessionKey: string; message: string; model: string; idempotencyKey: string; werkzeuge: string[] }) => api.runtime.subagent.run(p);
   return {
-    db, starts, starte, ordner, llm, unteragent,
+    db, starts, starte, ordner, llm, unteragent, befehle,
     aufruf: (sitzung: string, toolName: string, params: Record<string, unknown>, toolCallId = `t-${Math.random()}`, agentId = "produkt") =>
       vorWerkzeug.map((h) => h({ toolName, params, toolCallId }, { sessionKey: sitzung, toolName, agentId })).find(Boolean) as { block: true; blockReason: string } | undefined,
     nachAufruf: (toolCallId: string) => haken.get("after_tool_call")?.({ toolName: "x", params: {}, toolCallId }, {}),
@@ -104,3 +115,6 @@ export function regelnMit(werte: Record<string, string>): () => void {
   process.env.SENECA_REGELN = kopie;
   return () => delete process.env.SENECA_REGELN;
 }
+
+export const github = (z: { ziel?: { number: number; createdAt: string; closedAt: string | null }[]; gemergt?: number[]; master?: (string | null)[] } = {}) => async (a: string[]): Promise<string> => JSON.stringify(
+  a[0] === "issue" ? z.ziel ?? [] : a[0] === "api" ? z.master ?? ["success"] : a[5] === "merged" ? (z.gemergt ?? []).map((number) => ({ number, title: "Prüfung ergänzt", mergedAt: new Date(uhr.jetzt() - 60000).toISOString() })) : []);

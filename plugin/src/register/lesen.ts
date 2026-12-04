@@ -44,7 +44,7 @@ export function auftraege(db: Register, zustaende: string[]): Zeile[] {
 }
 
 export function faelligeAuftraege(db: Register, jetzt: number): Zeile[] {
-  return alle(db, "SELECT * FROM auftrag a WHERE (zustand IN ('bereit','wartet','wartet_auf_abnahme') AND naechster_anlass <= ?) OR (zustand = 'wartet' AND coalesce(wartet_auf, '') NOT LIKE 'frage:%' AND geaendert < (SELECT MAX(geaendert) FROM auftrag WHERE eltern_id = a.id AND zustand = 'wartet' AND wartet_auf LIKE 'frage:%')) ORDER BY arbeitsart IN ('eingang', 'bahnen') DESC, naechster_anlass", jetzt);
+  return alle(db, "SELECT * FROM auftrag a WHERE (zustand IN ('bereit','wartet','wartet_auf_abnahme') AND naechster_anlass <= ?) OR (zustand = 'wartet' AND coalesce(wartet_auf, '') NOT LIKE 'frage:%' AND geaendert < (SELECT MAX(geaendert) FROM auftrag WHERE eltern_id = a.id AND zustand = 'wartet' AND wartet_auf LIKE 'frage:%')) ORDER BY arbeitsart IN ('eingang', 'ziel') DESC, coalesce(anlass, '') IN ('nachfassen', 'ereignis', 'antwort', 'freigabe', 'kind_antwort', 'termin') DESC, naechster_anlass", jetzt);
 }
 
 export function aktiveLaeufe(db: Register): Zeile[] {
@@ -231,7 +231,7 @@ export function eigeneOffeneFragen(db: Register, wer: string): Zeile[] {
   return alle(db, "SELECT f.*, a.titel FROM frage f JOIN auftrag a ON a.id = f.auftrag_id WHERE f.zustand IN ('offen') AND (f.von = ? OR (f.von = 'ausgang' AND a.verantwortlich = ?)) ORDER BY f.gestellt", wer, wer);
 }
 
-export function wasGilt(db: Register, wer: string, grenze = regelZahl("kontext_gilt")): string {
+export function wasGilt(db: Register, wer: string, grenze = regelZahl("kontext_gilt"), mitRegeln = true): string {
   const zeigen = (x: string) => /^(paket|thema):/.test(x), liste = (z: Zeile[], f: (x: Zeile) => string) => z.map(f).join("\n") || "Keine.";
   const eintrag = (e: Zeile) => {
     const d = JSON.parse(String(e.daten)) as { art: string; bezug?: string[]; kern?: string }, b = d.bezug ?? [];
@@ -242,10 +242,13 @@ export function wasGilt(db: Register, wer: string, grenze = regelZahl("kontext_g
   const auftraege = alle(db, "SELECT id, titel, zustand FROM auftrag WHERE verantwortlich = ? AND quelle != 'dauerauftrag' AND zustand IN ('bereit', 'laeuft', 'wartet', 'wartet_auf_abnahme', 'geparkt') ORDER BY erstellt", wer).slice(0, regelZahl("kontext_offene"));
   return [`Was gilt (Antonios Wort, gilt über jede neue Sitzung):\n${liste(geltendeEintraege(db, wer, grenze), eintrag)}`, `Deine offenen Fragen an Antonio, auch die der Ausgang-Sperre zu deinen Aufrufen (nur diese, nichts anderes aus dem Gedächtnis):\n${liste(eigeneOffeneFragen(db, wer), frage)}`,
     `Deine offenen Aufträge:\n${liste(auftraege, (a) => `- ${a.id}: „${a.titel}“ (${a.zustand})`)}`,
+    ...(mitRegeln ? [
     "Termine und Wege macht das System selbst, ohne dass Antonio es sagen muss: Die Uhr meldet sich 10 und 5 Minuten vor jedem Termin mit Uhrzeit (nachts nie), bei Terminen mit Ort kommt auf Uhr und iPhone „Jetzt los“ mit der Wegzeit vom Ort, an dem Antonio gerade ist, und mit seinem üblichen Weg (Rad, Bahn, zu Fuß). Sagt Antonio, wie er wohin kommt, merkt die Nachlese es sich; frag ihn nie nach Erinnerungen oder danach, wie er hinkommt.",
     "Meetings: Jedes Meeting Antonios (Zusammenfassung, Entscheidungen, Aufgaben, ganze Mitschrift) liest du mit seneca_lesen was meetings (Liste, jüngstes zuerst) und was meeting mit id. Sagt Antonio „das Meeting“, „heute im Meeting“ oder „was ich gesagt habe“, liest du zuerst die Liste, nimmst das passende (meist das jüngste von heute) und liest es ganz, bevor du antwortest oder fragst. Du hast dafür immer Zugriff; „kein Zugang“ ist nie die Antwort.",
     "Modellwahl: Wer einen Auftrag anlegt, wählt dafür das Modell (seneca_auftrag, modell): das billigste, das die Arbeit gut kann. gemini, mistral und groq sind kostenlos und gut für Zusammenfassen, Entwürfe, Sortieren, Stand und einfache Recherche. Claude (haiku, sonnet) nur, wo Qualität zählt: wichtige Recherche, Code, Entscheidungen mit Wirkung; opus selten. Live-Kundendaten von Hermes gehen nie an ein freies Modell. Scheitert ein Lauf auf einem freien Modell, geht ein Versuch auf haiku.",
-    "Dein Verlauf: Fragt Antonio, was du oder das Team seit einer Zeit getan habt (letzte Stunden, gestern, seit Montag), liest du zuerst seneca_lesen was verlauf mit seit (id: du selbst, ein Mitarbeiter, team oder ein Projekt). Deine Sitzung kann neu sein, das Register hält jeden Lauf, jeden fertigen Auftrag, jedes Paket und jeden PR. Antworte daraus knapp mit den Ergebnissen und ihrer Quelle (Auftrag, PR), sag, was noch hält und warum, und rate nie; „meine Sitzung wurde zurückgesetzt“ ist nie die Antwort."].join("\n\n");
+    "Dein Verlauf: Fragt Antonio, was du oder das Team seit einer Zeit getan habt (letzte Stunden, gestern, seit Montag), liest du zuerst seneca_lesen was verlauf mit seit (id: du selbst, ein Mitarbeiter, team oder ein Projekt). Deine Sitzung kann neu sein, das Register hält jeden Lauf, jeden fertigen Auftrag, jedes Paket und jeden PR. Antworte daraus knapp mit den Ergebnissen und ihrer Quelle (Auftrag, PR), sag, was noch hält und warum, und rate nie; „meine Sitzung wurde zurückgesetzt“ ist nie die Antwort."
+    ] : []),
+  ].join("\n\n");
 }
 
 export function modellVerbrauch(db: Register, alias: string, seit: number): number {

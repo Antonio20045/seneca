@@ -1,6 +1,6 @@
 import { aktiveLaeufe, auftraege, eintraegeSeit, fragen, kalenderTag, wert, werte } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { lebensbereich, regelMs } from "../regeln.ts";
+import { lebensbereich, regelMs, regelZahl } from "../regeln.ts";
 import { anzeigeName } from "../team.ts";
 import { ZAHLWORT } from "./heute.ts";
 
@@ -11,12 +11,12 @@ type Projekt = { untertitel?: string; worum?: string; satz?: string; phasen?: Ph
 export function blaetter(db: Register, jetzt: number) {
   const laeufe = new Map(aktiveLaeufe(db).map((l) => [String(l.auftrag_id), l]));
   const offen = new Map(fragen(db, "offen").map((f) => [String(f.auftrag_id), f]));
-  return [...auftraege(db, ["geparkt", "bereit", "laeuft", "wartet", "wartet_auf_abnahme"]), ...auftraege(db, ["erledigt"]).filter((a) => Number(a.geaendert) > jetzt - 14 * regelMs("ein_tag_tage"))]
+  return [...auftraege(db, ["geparkt", "bereit", "laeuft", "wartet", "wartet_auf_abnahme"]), ...auftraege(db, ["erledigt"]).filter((a) => Number(a.geaendert) > jetzt - 14 * regelMs("ein_tag_tage")).sort((x, y) => Number(y.geaendert) - Number(x.geaendert)).slice(0, regelZahl("blaetter_erledigt_max"))]
     .filter((a) => a.quelle !== "dauerauftrag").map((a) => {
-      const l = laeufe.get(String(a.id)), f = offen.get(String(a.id));
-      return { id: a.id, titel: a.titel, ziel: a.ziel, zustand: a.zustand, wer: anzeigeName(String(a.verantwortlich)), wer_id: a.verantwortlich, projekt: a.projekt ?? null,
+      const l = laeufe.get(String(a.id)), f = offen.get(String(a.id)), fertig = a.zustand === "erledigt";
+      return { id: a.id, titel: a.titel, ziel: fertig ? null : a.ziel, zustand: a.zustand, wer: anzeigeName(String(a.verantwortlich)), wer_id: a.verantwortlich, projekt: a.projekt ?? null,
         erstellt: a.erstellt, geaendert: a.geaendert, frist: a.frist ?? null, nr: a.schritt_nr ?? null, von: a.schritt_gesamt ?? null, wartet: f ? String(f.text) : a.wartet_auf || null,
-        auf_dich: !!f, stand: a.letzter_stand || null, naechster: a.naechster_schritt || null, frage: f?.id ?? null,
+        auf_dich: !!f, stand: String(a.letzter_stand || "").slice(0, fertig ? 160 : 400) || null, naechster: fertig ? null : a.naechster_schritt || null, frage: f?.id ?? null,
         lauf: l && a.zustand === "laeuft" ? { zustand: l.zustand, seit: l.gestartet, schritt_um: l.letzter_schritt_um, schritt: l.letzter_schritt ?? null } : null };
     });
 }

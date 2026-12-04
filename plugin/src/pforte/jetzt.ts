@@ -51,8 +51,7 @@ function haelt(db: Register, a: Zeile, fragenOffen: Set<string>, jetzt: number) 
   const u = uebergaben(db, a, jetzt), ohne = wartetOhneUebergabe(db, a, jetzt);
   if (u.length) return { auftrag_id: a.id, titel: klartext(String(a.titel)), grund: uebergabeSatz(u[0], jetzt), seit: a.geaendert, alter_min: alter, wiedervorlage: u[0].haengt, ohne_frage: false, ohne_uebergabe: null,
     satz: u[0].haengt ? `Übergabe an ${anzeigeName(u[0].an)} hängt` : null };
-  const veraltet = !regelListe("wache_arbeitsarten").includes(String(a.arbeitsart)) && jetzt - Number(a.geaendert) >= regelMs("halt_wiedervorlage_min");
-  return { auftrag_id: a.id, titel: klartext(String(a.titel)), grund, seit: a.geaendert, alter_min: alter, wiedervorlage: veraltet, ohne_frage: wartetAufAntonio(w) && !fragtAntonio(db, String(a.id)), ohne_uebergabe: ohne ?? null, satz: veraltet ? `hält seit ${dauer(alter)}, keiner schaut` : null };
+  return { auftrag_id: a.id, titel: klartext(String(a.titel)), grund, seit: a.geaendert, alter_min: alter, wiedervorlage: false, ohne_frage: wartetAufAntonio(w) && !fragtAntonio(db, String(a.id)), ohne_uebergabe: ohne ?? null, satz: null };
 }
 
 export function teamJetzt(db: Register, jetzt: number) {
@@ -106,7 +105,7 @@ export function abgleichJob(db: Register): void {
     if (!faellig) continue;
     befund(db, { art: "wiedervorlage", auftrag_id: String(a.id), satz: u ? nachfassSatz(a, u, jetzt) : h.ohne_frage ? "Du wartest auf Antonio, hast ihn aber nichts gefragt. Stelle ihm jetzt genau eine Frage (seneca_frage) oder arbeite ohne ihn weiter."
       : h.ohne_uebergabe ? `Du wartest auf ${anzeigeName(h.ohne_uebergabe)}, hast ${h.ohne_uebergabe === "seneca" ? "Seneca" : "dem Kollegen"} aber nichts übergeben. Gib es jetzt selbst: seneca_auftrag art unterauftrag, an ${h.ohne_uebergabe}, eltern_id dieses Auftrags, mit allem, was er braucht. Oder arbeite ohne ihn weiter.`
-        : `Dein Haltegrund ist ${dauer(h.alter_min)} alt („${h.grund}“). Prüfe ihn jetzt: Ist er weg, mach weiter. Gilt er noch, schreib ihn mit neuem Stand und neuer Nachfasszeit fort.` });
+        : "" });
     uebergang(db, "auftrag", String(a.id), "bereit", "wiedervorlage", { naechster_anlass: jetzt });
     wertSetzen(db, schluessel, String(jetzt), "abgleich");
   }
