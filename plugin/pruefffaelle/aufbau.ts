@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,6 +9,18 @@ import { auftragAnlegen, frageStellen, type NeuerAuftrag, wertSetzen } from "../
 import { mitarbeiter } from "../src/team.ts";
 import plugin from "../src/index.ts";
 
+export const HEBEL = { engpass: "Noch zwei Schritte bis zur Abnahme; größter Hebel: den zweiten Teil selbst fertig bauen", hebel_bei: "ich", schneller: "Prüfungen parallel statt nacheinander starten" };
+const ghAttrappe = join(mkdtempSync(join(tmpdir(), "seneca-gh-")), "gh");
+writeFileSync(ghAttrappe, '#!/bin/sh\n[ -n "$SENECA_GH_ANTWORT" ] && cat "$SENECA_GH_ANTWORT" || exit 1\n');
+chmodSync(ghAttrappe, 0o755);
+process.env.SENECA_GH = ghAttrappe;
+
+export function prAntwort(pr: object | undefined): void {
+  if (!pr) return void delete process.env.SENECA_GH_ANTWORT;
+  const datei = join(mkdtempSync(join(tmpdir(), "seneca-pr-")), "pr.json");
+  writeFileSync(datei, JSON.stringify(pr));
+  process.env.SENECA_GH_ANTWORT = datei;
+}
 
 export const frischesRegister = (): Register => oeffne(join(mkdtempSync(join(tmpdir(), "seneca-")), "register.sqlite"));
 
