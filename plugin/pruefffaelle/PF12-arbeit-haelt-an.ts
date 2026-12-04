@@ -212,12 +212,11 @@ test("PF12 Anstupsen von selbst: still seit 30 min wird gestupst, ohne Schritt d
   }
 });
 
-test("PF12 Auftrag verworfen oder geparkt, Stopp von außen: Lauf bricht ab und steht abgebrochen im Register, keine Hängt-Frage", async () => {
+test("PF12 Auftrag verworfen oder geparkt, Stopp von außen: Lauf bricht ab und steht abgebrochen im Register, keine Hängt-Frage; Fehler-Ende wird auch im Gateway beendet", async () => {
   for (const art of ["auftrag.verwerfen", "auftrag.anhalten"]) {
     const p = ladePlugin(); um("09:00");
     const a = auftragVonAntonio(p.db, "Probe");
-    spaeter(6000);
-    await faelligeAuftraegeJob(p.db, p.starte);
+    spaeter(6000); await faelligeAuftraegeJob(p.db, p.starte);
     const sitzung = String(laeufe(p.db, a)[0].sitzung);
     p.methode("seneca.handeln", { kennung: art, geraet: "iphone", art, ziel: a });
     const befehle: string[][] = [];
@@ -231,15 +230,16 @@ test("PF12 Auftrag verworfen oder geparkt, Stopp von außen: Lauf bricht ab und 
     assert.equal(fragen(p.db, "offen").length, 0);
     assert.equal(befehle.length, 1);
   }
-  const p = ladePlugin(); um("09:00");
-  const a = auftragVonAntonio(p.db, "Probe 2");
-  spaeter(6000);
-  await faelligeAuftraegeJob(p.db, p.starte);
+  const p = ladePlugin(); um("09:00"); const a = auftragVonAntonio(p.db, "Probe 2");
+  spaeter(6000); await faelligeAuftraegeJob(p.db, p.starte);
   const sitzung = String(laeufe(p.db, a)[0].sitzung);
   p.haken("run_stopped", { source: "client", sessions: [{ agentId: "produkt", sessionKey: sitzung }], runIds: ["run-1"] }, {});
   assert.deepEqual([laeufe(p.db, a)[0].zustand, laeufe(p.db, a)[0].grund, hole(p.db, "auftrag", a).zustand], ["abgebrochen", "gestoppt", "geparkt"]);
   p.ende(sitzung);
   assert.equal(laeufe(p.db, a)[0].grund, "gestoppt");
+  const b = auftragVonAntonio(p.db, "Probe 3"), fehler = { messages: [{ role: "assistant", stopReason: "error" }], success: false, error: "429" }; spaeter(6000); await faelligeAuftraegeJob(p.db, p.starte);
+  const s2 = String(laeufe(p.db, b)[0].sitzung); p.haken("agent_end", fehler, { sessionKey: s2 }); p.haken("agent_end", fehler, { sessionKey: s2 }); await new Promise((r) => setImmediate(r));
+  assert.deepEqual(p.befehle.filter((x) => x[3] === "chat.abort").map((x) => JSON.parse(x[6]).sessionKey), [s2, s2], "Fehler-Ende auch im Gateway beenden, sonst wiederholt OpenClaw ohne Ende");
 });
 
 test("PF12 Rechenknoten: AWS-Signatur nach Vorgabe, Start nur bei Bedarf, Stopp nach Leerlauf, ohne Zugang still aus", async () => {

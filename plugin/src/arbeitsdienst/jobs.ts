@@ -125,7 +125,7 @@ export function faelligeWirkungenJob(db: Register): number | undefined {
   return naechsteFaelligkeit(db);
 }
 
-async function abbrechen(db: Register, l: Zeile, befehl: Befehl): Promise<void> {
+export async function abbrechen(db: Register, l: Zeile, befehl: Befehl): Promise<void> {
   const r = await befehl([regelText("openclaw_befehl"), "gateway", "call", "chat.abort", "--json", "--params", JSON.stringify({ sessionKey: l.sitzung })], regelMs("takt_job_haengt_s"));
   if (r.code !== 0) ereignis(db, { art: "lauf.abbruch_offen", lauf_id: String(l.id), auftrag_id: String(l.auftrag_id), satz: r.stderr.slice(0, 200) });
 }

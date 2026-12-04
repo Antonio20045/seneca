@@ -8,8 +8,7 @@ import { lageJob } from "./arbeitsdienst/lage.ts";
 import { knotenJob } from "./arbeitsdienst/rechenknoten.ts";
 import type { Starter } from "./arbeitsdienst/lauf.ts";
 import { abgleichJob } from "./pforte/jetzt.ts";
-import { faelligeAuftraegeJob, faelligeWirkungenJob, gespraecheJob, kalenderWacheJob, laeufePruefenJob, nachNeustart, pflegenJob, type Befehl } from "./arbeitsdienst/jobs.ts";
-import { freiAnteilJob } from "./arbeitsdienst/jobs.ts";
+import { faelligeAuftraegeJob, abbrechen, faelligeWirkungenJob, freiAnteilJob, gespraecheJob, kalenderWacheJob, laeufePruefenJob, nachNeustart, pflegenJob, type Befehl } from "./arbeitsdienst/jobs.ts";
 import { aboGesetzt, kontenJob } from "./arbeitsdienst/abo.ts";
 import { agentEnde, nachhaken, fragenZurueckziehen, laufGestoppt, unteragentFehler, werkzeugBeginn, werkzeugProtokoll, kontext, merkeNachricht, nachrichtVon, werkzeugAntwort, werkzeugAuftrag, werkzeugFortschreiben, werkzeugFrage, werkzeugVerstanden, type AuftragEingabe, type Fortschreibung } from "./arbeitsdienst/lauf.ts";
 import { takt } from "./arbeitsdienst/takt.ts";
@@ -33,7 +32,7 @@ import { dateiRecht } from "./zugang/rechte.ts";
 import { LAUF, schluesselHash, uhrAbgleich, uhrAbholen, uhrKoppeln, uhrSprache, type Antwort } from "./zugang/uhr.ts";
 import { aufAntoniosWort, handeln, nurAntonioTodo } from "./zugang/handeln.ts";
 import { mitarbeiterVerwalten, type Eingabe } from "./mitarbeiter/verwalten.ts";
-import { eintraegeSeit, ereignisse, revision, termineAm, todos, uhr, wert } from "./register/lesen.ts";
+import { eintraegeSeit, ereignisse, laufZurSitzung, revision, termineAm, todos, uhr, wert } from "./register/lesen.ts";
 import { oeffne, type Register } from "./register/schema.ts";
 import { antwortet, gespraechAnzeigeSetzen, gespraechAnzeigen, imGespraech } from "./pforte/gespraech.ts";
 import { lesen } from "./pforte/lesen.ts";
@@ -192,7 +191,7 @@ export default {
       const tokens = { ein: summe((u) => (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0)), aus: summe((u) => u.output), cent: dollar === undefined ? undefined : Math.round(dollar * 100) };
       const letzte = `${event.error ?? ""}${JSON.stringify(event.messages.at(-1) ?? "")}`, weiter = event.error ? undefined : nachhaken(db, ctx.sessionKey ?? "", letzte, tokens.ein + tokens.aus);
       if (weiter) { api.runtime.subagent.run({ sessionKey: ctx.sessionKey ?? "", message: weiter.text, model: weiter.modell, idempotencyKey: weiter.schluessel, toolsAlsoAllow: alle.map((w) => w[0]), deliver: false }).catch((f) => agentEnde(db, ctx.sessionKey ?? "", String(f), tokens)); return; }
-      agentEnde(db, ctx.sessionKey ?? "", letzte, tokens);
+      agentEnde(db, ctx.sessionKey ?? "", letzte, tokens); if (event.error || /"stopReason":"error"/.test(letzte)) ((l) => l?.zustand === "abgebrochen" && void abbrechen(db, l, befehl).catch(() => undefined))(laufZurSitzung(db, ctx.sessionKey ?? ""));
       unteragentEnde(db, ctx.sessionKey ?? "", tokens); antwortet(db, ctx.sessionKey ?? "", false);
       nachlese(db, ctx.sessionKey ?? "", nachrichtVon(ctx.sessionKey ?? ""), event.messages);
     });
