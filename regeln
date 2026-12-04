@@ -1,6 +1,7 @@
 rueckgaengig_s 5 vorschlag app
 rueckgaengig_vo_s 10 vorschlag app
 takt_s 10 zu_messen
+takt_pause_min_s 1
 takt_job_haengt_s 60
 takt_fehler_start_min 1
 lauf_fehlt_min 10

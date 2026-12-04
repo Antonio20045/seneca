@@ -190,7 +190,7 @@ test("PF06 Ein Mitarbeiter weckt sich selbst: wartet mit wecke_in_min (mindesten
   await faelligeAuftraegeJob(p.db, p.starte); assert.equal(hole(p.db, "auftrag", id).zustand, "wartet", "vor der Zeit bleibt er liegen");
   spaeter(3600000); await faelligeAuftraegeJob(p.db, p.starte);
   const alt = auftragVonAntonio(p.db, "Älterer Auftrag", { naechster_anlass: t }); laufAnlegen(p.db, { auftrag_id: auftragVonAntonio(p.db, "Belegt"), mitarbeiter: "engineer", anlass: "neu", art: "werkzeug", ort: "server", stufe: "sonnet", modell: "m" });
-  await faelligeAuftraegeJob(p.db, p.starte); assert.deepEqual([id, alt].map((x) => hole(p.db, "auftrag", x).zustand), ["laeuft", "bereit"], "der Weckruf geht vor ältere Aufträge");
+  const naechste = await faelligeAuftraegeJob(p.db, p.starte); assert.deepEqual([id, alt].map((x) => hole(p.db, "auftrag", x).zustand), ["laeuft", "bereit"], "der Weckruf geht vor ältere Aufträge"); assert.ok(Number(naechste) >= uhr.jetzt() + 10000, "ein Auftrag, der nicht starten kann, meldet keine vergangene Fälligkeit, sonst dreht der Takt ohne Pause");
   assert.equal(laeufe(p.db, id).at(-1)?.anlass, "nachfassen");
 });
 

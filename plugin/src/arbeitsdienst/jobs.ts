@@ -46,7 +46,7 @@ export async function faelligeAuftraegeJob(db: Register, starte: Starter, sperre
     else auftragSetzen(db, id, { naechster_anlass: regelUhrzeitNach("fenster", jetzt) }, "Abnahme rutscht ins nächste Fenster.");
   }
   for (const [k, v] of [["start:halt", frei.halt], ...mitarbeiter().map((m) => [`start:halt:${m}`, frei.wer.get(m) ?? ""])]) if ((wert(db, k)?.wert ?? "") !== v) wertSetzen(db, k, v, "arbeitsdienst");
-  return frei.halt ? jetzt + regelMs("takt_s") : naechsteFaelligkeit(db);
+  return frei.halt ? jetzt + regelMs("takt_s") : ((n) => n === undefined ? n : Math.max(n, jetzt + regelMs("takt_s")))(naechsteFaelligkeit(db));
 }
 
 function wirkung(db: Register, f: Zeile, a: Zeile, jetzt: number): void {

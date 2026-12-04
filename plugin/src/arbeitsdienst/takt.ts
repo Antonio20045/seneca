@@ -34,7 +34,7 @@ export function takt(db: Register, jobs: Job[]) {
     await Promise.race([Promise.all(offen), new Promise<void>((fertig) => { halt = setTimeout(fertig, regelMs("takt_job_haengt_s")); })]);
     clearTimeout(halt);
     const wuensche = [...stand.values()].flatMap((s) => [s.wunsch ?? Infinity, s.versuch ? s.faellig : Infinity]);
-    return Math.min(t + regelMs("takt_s"), ...wuensche);
+    return Math.max(t + regelMs("takt_pause_min_s"), Math.min(t + regelMs("takt_s"), ...wuensche));
   }
 
   async function schleife(): Promise<void> {
