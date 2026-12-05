@@ -134,10 +134,10 @@ function arbeitSicht(db: Register, l: Zeile, name: string, tagBeginn: number, je
   };
 }
 
-const heuteMemo = new WeakMap<Register, { k: string; e: (Zeile & { wer?: unknown; saetze: { um: unknown; frage_id: unknown; satz: string } })[] }>();
+const heuteMemo = new WeakMap<Register, { k: string; e: { auftrag_id: unknown; frage_id: unknown; wer: unknown; saetze: { um: unknown; frage_id: unknown; satz: string } }[] }>();
 function heuteSaetze(db: Register, name: string, tagBeginn: number, frage?: Zeile) {
   const k = `${revision(db)}:${tagBeginn}`, m = heuteMemo.get(db)?.k === k ? heuteMemo.get(db)! : (heuteMemo.set(db, { k, e: [...ereignisse(db, { art: "fortschreibung", seit: tagBeginn }), ...ereignisse(db, { art: "frage.gestellt", seit: tagBeginn })].filter((e) => !!e.auftrag_id).sort((x, y) => Number(x.zeit) - Number(y.zeit))
-    .map((e) => ({ ...e, wer: hole(db, "auftrag", String(e.auftrag_id))?.verantwortlich, saetze: { um: e.zeit, frage_id: e.frage_id, satz: e.art === "fortschreibung" ? JSON.parse(String(e.daten ?? "{}")).letzter_stand : gefragt(JSON.parse(String(e.daten ?? "{}")).kurz, String(hole(db, "frage", String(e.frage_id)).text)) } })) }), heuteMemo.get(db)!);
+    .map((e) => ({ auftrag_id: e.auftrag_id, frage_id: e.frage_id, wer: hole(db, "auftrag", String(e.auftrag_id))?.verantwortlich, saetze: { um: e.zeit, frage_id: e.frage_id, satz: e.art === "fortschreibung" ? JSON.parse(String(e.daten ?? "{}")).letzter_stand : gefragt(JSON.parse(String(e.daten ?? "{}")).kurz, String(hole(db, "frage", String(e.frage_id)).text)) } })) }), heuteMemo.get(db)!);
   return m.e.filter((e) => e.wer === name && (!frage || (e.auftrag_id === frage.auftrag_id && e.frage_id !== frage.id))).map((e) => e.saetze);
 }
 
