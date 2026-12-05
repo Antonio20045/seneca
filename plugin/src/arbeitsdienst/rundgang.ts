@@ -1,9 +1,9 @@
 import { aktiveLaeufe, anzeigen, auftraege, ereignisse, fragen, hole, laeufe, laeufeSeit, ruht, uhr, wert, wiederholungenSeit, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { anzeigeSetzen, auftragSetzen, befund, uebergang, vorschlagAnlegen, wertSetzen, type Wirkung } from "../register/schreiben.ts";
-import { regelMs, regelText, regelZahl } from "../regeln.ts";
+import { regelMs, regelText, regelZahl, wochenbeginn } from "../regeln.ts";
 import { mandat, mitarbeiter } from "../team.ts";
-import { euro, wochenbeginn } from "./kosten.ts";
+import { euro } from "./kosten.ts";
 
 const OFFEN = ["vorgeschlagen", "geparkt", "bereit", "laeuft", "wartet", "wartet_auf_abnahme"];
 

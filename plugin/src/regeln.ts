@@ -53,6 +53,12 @@ export function letzteUhrzeit(text: string, jetzt: number): number {
   return d.getTime();
 }
 
+export function wochenbeginn(t: number, wochen = 0): number {
+  const d = new Date(letzteUhrzeit(regelText("tag_grenze"), t));
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + wochen * 7);
+  return d.getTime();
+}
+
 export function msAusSekunden(sekunden: number): number {
   return sekunden * EINHEIT_MS.s;
 }

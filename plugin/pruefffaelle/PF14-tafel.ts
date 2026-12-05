@@ -187,6 +187,7 @@ test("PF14 Seite: Prüfung beim Anlegen, seneca.stand liefert sie, seneca.lesen 
   const l = p.methode("seneca.lesen", { geraet: "mac", weg: "team", filter: {} }) as { daten: { mitarbeiter: { id: string }[] }; frisch: number; alt_s: number };
   assert.ok(l.daten.mitarbeiter.some((m) => m.id === "produkt"));
   assert.deepEqual([l.frisch, l.alt_s], [jetzt, 0]);
+  assert.deepEqual((p.methode("seneca.lesen", { geraet: "mac", weg: "kosten", filter: {} }) as { daten: { wochen: unknown[]; ausgang_cent: null } }).daten, { wochen: [], ausgang_cent: null, ziel_cent: null });
   assert.throws(() => p.methode("seneca.lesen", { geraet: "mac", weg: "gibtsnicht" }), /gibt es nicht/);
   assert.throws(() => p.methode("seneca.lesen", { geraet: "mac", weg: "auftraege", filter: { farbe: "rot" } }), /farbe gibt es nicht/);
   const vorher = hole(p.db, "anzeige", gut.seite_id).werte;

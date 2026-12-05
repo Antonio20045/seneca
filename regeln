@@ -301,6 +301,7 @@ seiten_max 12
 lesen_zeilen_max 500
 lesen_tage_max 90
 lesen_antwort_kb 1024
+verbrauch_ziel_prozent 50
 verlauf_standard 24h
 verlauf_zeilen 25
 bahnen_projekt Hermes

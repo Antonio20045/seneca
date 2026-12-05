@@ -3,8 +3,7 @@ import { dirname, join } from "node:path";
 import { aktiveLaeufe, auftraege, hole, offeneFrage, tokensJeAbo, uhr, wert, werte } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { frageStellen, uebergang, wertSetzen } from "../register/schreiben.ts";
-import { msAusSekunden, regelListe, regelMs, regelText, regelZahl } from "../regeln.ts";
-import { wochenbeginn } from "./kosten.ts";
+import { msAusSekunden, regelListe, regelMs, regelText, regelZahl, wochenbeginn } from "../regeln.ts";
 
 const LIMIT = /limit\b.{0,40}?resets (?:([A-Z][a-z]{2} \d{1,2}), )?(\d{1,2})(?::(\d\d))?\s*(am|pm)/i, OHNE_ZEIT = /hit your (?:\w+ )?limit|usage limit|rate_limit_error/i, ZUGANG = /authentication_error|invalid (?:api key|bearer token|x-api-key)|oauth token (?:has )?(?:expired|been revoked)|not logged in|please run \/login|invalid_grant/i;
 const pause = (db: Register, abo: string) => Number(wert(db, `abo_pause:${abo}`)?.gueltig_bis ?? 0), konto = (abo: string) => regelListe("abo_konten").indexOf(abo) + 1, lies = (f: string): string => { try { return readFileSync(f, "utf8"); } catch { return ""; } };

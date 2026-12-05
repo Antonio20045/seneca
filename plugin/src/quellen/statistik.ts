@@ -1,6 +1,6 @@
 import { eintraegeSeit, ereignisse, laufZielWoche, termineAm, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { lebensbereich, letzteUhrzeit, regelListe, regelMs, regelText, regelZahl } from "../regeln.ts";
+import { lebensbereich, letzteUhrzeit, regelListe, regelMs, regelText, regelZahl, wochenbeginn } from "../regeln.ts";
 
 const TAG = ["M", "D", "M", "D", "F", "S", "S"];
 const KURZ = ["MO", "DI", "MI", "DO", "FR", "SA", "SO"];
@@ -24,11 +24,6 @@ const minus = (n: number) => (n > 0 ? "+" : "") + zahl(n, 1).replace("-", "−")
 const alle = (db: Register, art: string) => eintraegeSeit(db, 0).map(lesen).filter((x) => x.art === art);
 const km = (e: Eintrag[]) => e.filter((x) => x.art === "lauf").reduce((s, x) => s + Number(x.w.km ?? 0), 0);
 
-function wochenBeginn(jetzt: number): number {
-  const heute = letzteUhrzeit(regelText("tag_grenze"), jetzt);
-  return heute - ((new Date(heute).getDay() + 6) % 7) * regelMs("ein_tag_tage");
-}
-
 function karte(e: Eintrag[], art: string[], montag: number, heute: number, w = (_: Eintrag) => 1, voll = 1) {
   return TAG.map((t, i) => {
     const von = montag + i * regelMs("ein_tag_tage");
@@ -38,7 +33,7 @@ function karte(e: Eintrag[], art: string[], montag: number, heute: number, w = (
 }
 
 export function woche(db: Register, jetzt: number) {
-  const montag = wochenBeginn(jetzt), heute = letzteUhrzeit(regelText("tag_grenze"), jetzt), sonntag = montag + 6 * regelMs("ein_tag_tage");
+  const montag = wochenbeginn(jetzt), heute = letzteUhrzeit(regelText("tag_grenze"), jetzt), sonntag = montag + 6 * regelMs("ein_tag_tage");
   const e = eintraegeSeit(db, montag).map(lesen);
   const heuteE = e.filter((x) => x.zeit >= heute);
   const lauf = km(e), lauZiel = laufZielWoche(db, jetzt), lesMin = e.filter((x) => x.art === "lesen").reduce((s, x) => s + Number(x.w.m ?? 0), 0);
@@ -82,7 +77,7 @@ export function lauf(db: Register, id?: string) {
   const frueher = alle.filter((x) => x.zeit < l.zeit && x.w.name === w.name && ((x.w.km_s as number[] | undefined) ?? []).length);
   const schneller = frueher.reverse().findIndex((x) => Math.min(...(x.w.km_s as number[])) <= lo);
   const seit = schneller === -1 ? null : frueher[schneller].zeit;
-  const wo = km(eintraegeSeit(db, wochenBeginn(l.zeit)).map(lesen).filter((x) => x.zeit <= l.zeit + 1)), z = ziel(db, "laufen_km", wochenBeginn(l.zeit) + 7 * regelMs("ein_tag_tage"));
+  const wo = km(eintraegeSeit(db, wochenbeginn(l.zeit)).map(lesen).filter((x) => x.zeit <= l.zeit + 1)), z = ziel(db, "laufen_km", wochenbeginn(l.zeit) + 7 * regelMs("ein_tag_tage"));
   return {
     id: l.id, spur, kopf: `LAUFEN · ${datum(l.zeit, { weekday: "long" }).toUpperCase()}, ${new Date(l.zeit).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`,
     satz: [`${w.titel ?? name}.`, s.length > 2 && best === s.length - 1 ? "Der letzte Kilometer war dein schnellster." : s.length > 2 && best === 0 ? "Der erste Kilometer war dein schnellster." : ""].filter(Boolean),
@@ -109,7 +104,7 @@ function summen(e: Eintrag[], seit: (t: number) => string) {
 
 function guteWochen(e: Eintrag[], bis: number) {
   const tage = bewegung(e), ziel = regelZahl("stat_gute_woche_mal"), w: [number, boolean][] = [];
-  for (let m = wochenBeginn(bis) - 7 * regelMs("ein_tag_tage"); m >= (e[0]?.zeit ?? bis); m -= 7 * regelMs("ein_tag_tage"))
+  for (let m = wochenbeginn(bis) - 7 * regelMs("ein_tag_tage"); m >= (e[0]?.zeit ?? bis); m -= 7 * regelMs("ein_tag_tage"))
     w.unshift([m, Array.from({ length: 7 }, (_, i) => tage(m + i * regelMs("ein_tag_tage") + 1)).filter(Boolean).length >= ziel]);
   const bruch = w.findLastIndex((x, i) => i > 0 && !x[1] && !w[i - 1][1]), ab = w.findIndex((x, i) => i > bruch && x[1]);
   if (ab === -1 || w.length - ab < 8) return ""; const jz = ["dem Winter", "dem Frühling", "dem Sommer", "dem Herbst"][Math.floor(((new Date(w[ab][0]).getMonth() + 1) % 12) / 3)];
@@ -136,7 +131,7 @@ export function jahr(db: Register, jetzt: number) {
 
 export function monat(db: Register, jetzt: number) {
   const d = new Date(jetzt), von = new Date(d.getFullYear(), d.getMonth(), 1).getTime(), e = eintraegeSeit(db, von).map(lesen), tage = bewegung(e), heute = tagVon(jetzt);
-  const raster: string[][] = []; for (let m = wochenBeginn(von + regelMs("ein_tag_tage")); new Date(m).getMonth() === d.getMonth() || m < von; m += 7 * regelMs("ein_tag_tage"))
+  const raster: string[][] = []; for (let m = wochenbeginn(von + regelMs("ein_tag_tage")); new Date(m).getMonth() === d.getMonth() || m < von; m += 7 * regelMs("ein_tag_tage"))
     raster.push(Array.from({ length: 7 }, (_, i) => { const t = m + i * regelMs("ein_tag_tage") + 1; return new Date(t).getMonth() !== d.getMonth() ? "" : t > heute + regelMs("ein_tag_tage") ? " " : tagVon(t) === heute ? `h${tage(t)}` : String(tage(t)); }));
   const n = new Set(e.filter((x) => ["lauf", "satz", "training"].includes(x.art)).map((x) => tagVon(x.zeit))).size; return { kopf: `${gross(datum(jetzt, { month: "long" }))} ${d.getFullYear()} · bis ${datum(jetzt, { day: "numeric" })}.`, raster,
     satz: [`${n >= d.getDate() / 3.5 ? "Ein bewegter" : "Ein ruhiger"} ${datum(jetzt, { month: "long" })}.`, `${gross(WORT[n] ?? String(n))} ${n === 1 ? "Tag" : "Tage"} mit Training.`],
@@ -157,10 +152,10 @@ export function uebung(db: Register, jetzt: number, name?: string) {
   });
   const voll = (t: (typeof tage)[number]) => t.w.length >= 3 && t.w.every((w) => w === t.w[0]) && t.w[0] >= regelZahl("kraft_volle_wdh") ? `${WORT[t.w.length]} volle ${WDH[t.w[0]] ?? `${t.w[0]}er`}` : "";
   const woche = (m: number) => tage.filter((t) => t.zeit >= m && t.zeit < m + 7 * regelMs("ein_tag_tage")).sort((a, b) => b.kg - a.kg || Math.max(...b.w) - Math.max(...a.w))[0];
-  const wochen = Array.from({ length: 52 }, (_, i) => wochenBeginn(jetzt) - (51 - i) * 7 * regelMs("ein_tag_tage")).map((m) => { const b = woche(m); return { w: `W${kalenderwoche(m)}`, kg: b?.kg ?? null, wdh: b ? Math.max(...b.w) : null, monat: MON[new Date(m + 3 * regelMs("ein_tag_tage")).getMonth()] }; });
+  const wochen = Array.from({ length: 52 }, (_, i) => wochenbeginn(jetzt) - (51 - i) * 7 * regelMs("ein_tag_tage")).map((m) => { const b = woche(m); return { w: `W${kalenderwoche(m)}`, kg: b?.kg ?? null, wdh: b ? Math.max(...b.w) : null, monat: MON[new Date(m + 3 * regelMs("ein_tag_tage")).getMonth()] }; });
   const acht = wochen.slice(-8).filter((w) => w.kg != null), erste = wochen.findIndex((w, i) => i >= 44 && w.kg != null), diff = Number(acht.at(-1)?.kg) - Number(acht[0]?.kg), kilo = Math.abs(diff) <= 12 && diff % 0.5 === 0 ? `${diff % 1 ? (Math.floor(Math.abs(diff)) === 1 ? "ein" : WORT[Math.floor(Math.abs(diff))]) + "einhalb" : WORT[Math.abs(diff)]} Kilo` : `${kgText(Math.abs(diff))} Kilo`;
   const l = tage.at(-1), vorschlag = l && voll(l); return {
-    titel: `${u}.`, wochen, satz: acht.length > 1 && diff ? `Seit ${datum(wochenBeginn(jetzt) - (51 - erste) * 7 * regelMs("ein_tag_tage") + 3 * regelMs("ein_tag_tage"), { month: "long" })} ${kilo} ${diff > 0 ? "mehr" : "weniger"}.` : "",
+    titel: `${u}.`, wochen, satz: acht.length > 1 && diff ? `Seit ${datum(wochenbeginn(jetzt) - (51 - erste) * 7 * regelMs("ein_tag_tage") + 3 * regelMs("ein_tag_tage"), { month: "long" })} ${kilo} ${diff > 0 ? "mehr" : "weniger"}.` : "",
     zeilen: tage.slice(-4).reverse().map((t) => { const neu = tage.some((v) => v.zeit < t.zeit) && tage.filter((v) => v.zeit < t.zeit).every((v) => v.kg < t.kg);
       const besser = tage.filter((v) => v.zeit < t.zeit && (v.kg > t.kg || (v.kg === t.kg && Math.max(...v.w) >= Math.max(...t.w)))).at(-1);
       return [tagVon(t.zeit) === tagVon(jetzt) ? `HEUTE ${new Date(t.zeit).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : kurz(t.zeit), `${kgText(t.kg)} kg × ${t.w.join(" · ")}`,
@@ -174,7 +169,7 @@ export function buch(db: Register, jetzt: number, name?: string) {
   const les = alle(db, "lesen"), b = name ?? [...les].reverse().find((x) => x.w.b)?.w.b;
   if (!b) return null; const e = les.filter((x) => x.w.b === b), mit = e.filter((x) => x.w.s), z = ziel(db, "lesen_min") || 30, l = mit.at(-1), von = Number(l?.w.von ?? 0), s = Number(l?.w.s ?? 0);
   const paare = mit.slice(1).map((x, i) => [Number(x.w.s) - Number(mit[i].w.s), Number(x.w.m)]), tempo = paare.length ? (paare.reduce((a, p) => a + p[0], 0) / paare.reduce((a, p) => a + p[1], 0)) * z : 0;
-  const teil = TEILE.reduce((a, t) => (Math.abs(t[0] - s / von) < Math.abs(a[0] - s / von) ? t : a)), woche = eintraegeSeit(db, wochenBeginn(jetzt)).map(lesen).filter((x) => x.art === "lesen");
+  const teil = TEILE.reduce((a, t) => (Math.abs(t[0] - s / von) < Math.abs(a[0] - s / von) ? t : a)), woche = eintraegeSeit(db, wochenbeginn(jetzt)).map(lesen).filter((x) => x.art === "lesen");
   const notiz = alle(db, "notiz").filter((x) => x.w.b === b).at(-1), heute = woche.filter((x) => x.zeit >= tagVon(jetzt)).reduce((a, x) => a + Number(x.w.m ?? 0), 0); return {
     titel: `${b}.`, kopf: `LESEN · SEIT ${datum(e[0].zeit, { day: "numeric", month: "long" }).toUpperCase()}`, anteil: von ? s / von : null, seite: von ? `SEITE ${s} VON ${von}` : null, prozent: von ? `${Math.round((100 * s) / von)} %` : null,
     satz: von ? `${Math.abs(teil[0] - s / von) < 0.005 ? "" : teil[0] < s / von ? "Gut " : "Knapp "}${teil[1]} gelesen.`.replace(/^(.)/, (c) => c.toUpperCase()) : "",
