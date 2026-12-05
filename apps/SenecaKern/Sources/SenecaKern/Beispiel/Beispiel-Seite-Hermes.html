@@ -1,0 +1,30 @@
+<p id="satz" class="satz"></p>
+<section><ol id="etappen" class="etappen"></ol></section>
+<section><h2>Fortschritt je Teil</h2><div id="bild"></div></section>
+<section>
+  <div class="reihe"><h2>Aufträge</h2><div id="filter"></div></div>
+  <div id="liste"></div>
+</section>
+<script>
+const namen = { fertig: "fertig", laeuft: "läuft", haelt: "hält", naechstes: "wartet" };
+const filter = seneca.gemerkt.filter || "alle";
+let letzte = null, aktiv = filter;
+const zeichne = (a) => {
+  if (!a) return;
+  letzte = a;
+  const alle = a.daten.auftraege, sichtbar = alle.filter((x) => aktiv === "alle" || x.zustand === aktiv);
+  const fertig = alle.filter((x) => x.zustand === "fertig").length, haelt = alle.filter((x) => x.zustand === "haelt").length;
+  document.getElementById("satz").innerHTML = "<b>" + fertig + " von " + alle.length + "</b> Teilen sind fertig" + (haelt ? ", <b>" + haelt + " hält</b>." : ".");
+  sn.zeige("#etappen", ...diagramm.etappen(alle.map((x) => ({ name: x.titel, status: x.zustand }))).children);
+  sn.zeige("#liste", sichtbar.length ? sichtbar.map((x) => {
+    const d = document.createElement("details");
+    d.append(sn.h("summary", {}, sn.h("span", {}, x.titel), sn.h("small", {}, namen[x.zustand] + (x.wer ? " · " + x.wer : ""))));
+    if (x.frage) d.append(sn.h("p", {}, x.frage), sn.h("button", { klasse: "knopf", type: "button", id: "antwort-" + x.id, aufClick: () => seneca.tun("frage.antwort", x.frage_id, "ja") }, "Ja, weiter"));
+    else d.append(sn.h("p", {}, x.fortschritt + " Prozent erledigt."));
+    return d;
+  }) : sn.h("p", { klasse: "leer" }, "Keine Aufträge in dieser Ansicht."));
+  sn.zeige("#bild", diagramm.balken(alle.map((x) => ({ teil: x.titel.split(" ")[0], wert: x.fortschritt })), { x: "teil", y: "wert", hebe: (d) => d.wert < 100, hoehe: 150, achse: false }));
+};
+sn.zeige("#filter", sn.umschalter([{ id: "alle", text: "Alle" }, { id: "laeuft", text: "Läuft" }, { id: "haelt", text: "Hält" }, { id: "fertig", text: "Fertig" }], filter, (id) => { aktiv = id; seneca.merken({ filter: id }); zeichne(letzte); }));
+seneca.abo("auftraege", { projekt: "Hermes" }, zeichne);
+</script>

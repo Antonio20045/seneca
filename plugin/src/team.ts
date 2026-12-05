@@ -2,22 +2,22 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 
-export type Stufe = "lokal" | "haiku" | "sonnet" | "opus" | "fable";
+export type Stufe = "lokal" | "haiku" | "sonnet" | "opus" | "fable" | "gemini" | "mistral" | "groq";
 export type Ort = "server" | "mac" | "rechenknoten";
 
 export type Mandat = {
   bereich: string[];
   rundgang: string[];
   befugnisse: { unterauftrag_an: string[]; werkzeuge: string[]; ablage_schreiben: string[]; live_nur_mit_ja: boolean };
-  budget: { eigene_auftraege_woche_cent: number };
   modellstufen: { standard: Stufe; arbeitsarten: Record<string, Stufe | { stufe: Stufe; ort: Ort }> };
   kontext: Record<string, string[]>;
   zugaenge: string[];
   signale: { quelle: string; was: string }[];
   ziele: { kennzahl: string; ziel: string }[];
+  dauerziel?: { satz: string; messung: string; bis: string };
 };
 
-function ordner(): string {
+export function ordner(): string {
   return process.env.SENECA_TEAM ?? new URL("../../team", import.meta.url).pathname;
 }
 
@@ -42,7 +42,7 @@ export function bauregeln(name: string): string {
 
 export function mandat(name: string): Mandat {
   const roh = parse(readFileSync(join(ordner(), name, "mandat"), "utf8"));
-  const fehlt = ["bereich", "rundgang", "befugnisse", "budget", "modellstufen"].filter((f) => roh?.[f] === undefined);
+  const fehlt = ["bereich", "rundgang", "befugnisse", "modellstufen"].filter((f) => roh?.[f] === undefined);
   if (fehlt.length) throw new Error(`mandat ${name}: ${fehlt.join(", ")} fehlt`);
   return { kontext: {}, zugaenge: [], signale: [], ziele: [], ...roh };
 }

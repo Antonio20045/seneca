@@ -55,11 +55,10 @@ enum MeetingMeldung {
 
     static func kennung(datei: String, zusammenfassungFehlt: Bool) -> String { datei + (zusammenfassungFehlt ? "|ohne" : "|mit") }
 
-    static func text(_ e: MeetingErgebnis, vorschlaege n: Int) -> (titel: String, text: String, knoepfe: [String]) {
-        let kopf = "Notiz zum " + (e.termin.map { _ in e.titel.components(separatedBy: ": ").first ?? e.titel } ?? "Gespräch")
-        if e.segmente.isEmpty { return (kopf, "In der Aufnahme war nichts zu verstehen.", ["Ansehen"]) }
-        if case .ohneZusammenfassung = e.stand { return (kopf, "Die Mitschrift liegt bereit, die Zusammenfassung hat nicht geklappt.", ["Ansehen"]) }
-        let satz = e.zusammenfassung.components(separatedBy: CharacterSet(charactersIn: ",.")).first ?? ""
-        return (kopf, satz + (n > 0 ? " · \(n) \(n == 1 ? "Vorschlag" : "Vorschläge") für dich" : ""), n > 0 ? ["Ansehen", "\(n) übernehmen"] : ["Ansehen"])
+    static func text(_ e: MeetingErgebnis) -> (titel: String, text: String, knoepfe: [String]) {
+        let kopf = "Meeting gesichert: " + e.titel
+        if e.segmente.isEmpty { return (kopf, "In der Aufnahme war nichts zu verstehen. Der Ton liegt unter Meetings.", ["Ansehen"]) }
+        if case .ohneZusammenfassung = e.stand { return (kopf, "Die Mitschrift liegt unter Meetings, die Zusammenfassung hat nicht geklappt.", ["Ansehen"]) }
+        return (kopf, "Mitschrift und Zusammenfassung liegen unter Meetings. Seneca übernimmt Aufgaben und Termine.", ["Ansehen"])
     }
 }

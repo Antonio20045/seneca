@@ -11,6 +11,7 @@ enum Ziel: Equatable, Hashable {
 
     enum ArbeitTeil: Equatable, Hashable {
         case fragen, laeuft, projekte
+        case frage(String)
     }
 }
 

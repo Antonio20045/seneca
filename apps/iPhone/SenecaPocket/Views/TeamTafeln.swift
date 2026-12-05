@@ -12,27 +12,39 @@ enum TeamLogik {
 
     static func seit(_ ms: Double?, _ s: SenecaStand) -> String {
         guard let ms else { return "" }
-        return ms < (s.tag_beginn ?? 0) ? "gestern" : HeuteTafelLogik.uhr(ms)
+        let cal = Calendar.current, zeit = HeuteTafelLogik.uhr(ms)
+        let tage = cal.dateComponents([.day], from: cal.startOfDay(for: HeuteTafelLogik.datum(ms)), to: cal.startOfDay(for: HeuteTafelLogik.datum(s.jetzt))).day ?? 0
+        switch tage {
+        case ...0: return zeit
+        case 1: return "gestern \(zeit)"
+        case 2: return "vorgestern \(zeit)"
+        default: return "\(HeuteTafelLogik.wochentag(ms)) \(zeit)"
+        }
     }
 
     static func gross(_ t: String) -> String { t.prefix(1).uppercased() + t.dropFirst() }
 
     static func kopf(_ s: SenecaStand) -> String {
         let team = s.team ?? [], n = offeneFragen(s).count
-        var k = "\(team.filter { $0.zustand == "arbeitet" }.count) VON \(team.filter { $0.zustand != "ruht" }.count) ARBEITET"
-        if n > 0 { k += " · \(n) \(n == 1 ? "FRAGE WARTET" : "FRAGEN WARTEN")" + (s.ruhe?.bis.map { " BIS \(HeuteTafelLogik.uhr($0))" } ?? "") }
+        var k = "\(team.filter { $0.zustand == "arbeitet" }.count) von \(team.filter { $0.zustand != "ruht" }.count) arbeiten"
+        if n > 0 { k += " · \(n) \(n == 1 ? "Frage wartet" : "Fragen warten")" + (s.ruhe?.bis.map { " bis \(HeuteTafelLogik.uhr($0))" } ?? "") }
         return k
     }
 
-    static func wennDu(_ f: SenecaStand.Frage) -> String {
-        switch f.art {
-        case "freigabe": "WENN DU FREIGIBST"
-        case "ja_nein": "WENN DU JA SAGST"
-        default: "WENN DU \((empfohlen(f)?.text ?? "ES").uppercased()) WÄHLST"
-        }
-    }
+    static func wennDu(_ o: SenecaStand.Option) -> String { "Wählst du „\(o.text ?? o.wert ?? "diese Antwort")“" }
 
-    static func empfohlen(_ f: SenecaStand.Frage) -> SenecaStand.Option? { f.optionen?.first { $0.wert == f.empfehlung } ?? f.optionen?.first }
+    static func waehlbar(_ f: SenecaStand.Frage) -> [SenecaStand.Option] {
+        let o = (f.optionen ?? []).filter { $0.wert != "spaeter" && $0.wert != nil }.prefix(3)
+        return o.filter { istEmpfehlung($0, f) } + o.filter { !istEmpfehlung($0, f) }
+    }
+    static func istEmpfehlung(_ o: SenecaStand.Option, _ f: SenecaStand.Frage) -> Bool {
+        guard let e = f.empfehlung else { return false }
+        return o.wert == e || o.text == e
+    }
+    static func empfohlen(_ f: SenecaStand.Frage) -> SenecaStand.Option? { f.optionen?.first { istEmpfehlung($0, f) } ?? f.optionen?.first { $0.wert != "spaeter" } ?? f.optionen?.first }
+    static func eigenesSpaeter(_ f: SenecaStand.Frage) -> Bool {
+        waehlbar(f).contains { ($0.text ?? "").localizedCaseInsensitiveContains("später") }
+    }
 }
 
 struct TeamZeile<Mehr: View>: View {
@@ -94,15 +106,16 @@ struct TeamBlatt: View {
                 VStack(spacing: 0) {
                     ForEach(team.filter { $0.zustand == "arbeitet" || $0.zustand == "hängt" }, id: \.name) { m in
                         TeamZeile(punkt: .arbeitet, titel: TeamLogik.gross(m.satz ?? "arbeitet"), unter: [m.name, m.projekt].compactMap { $0 }.joined(separator: " · "),
-                                  rechts: m.rest_min.map { "\(Int($0)) MIN" } ?? "") {
+                                  rechts: m.rest_min.map { "\(Int($0)) Min" } ?? "") {
                             if offen == m.name || offen == nil && m.name == team.first(where: { $0.zustand == "arbeitet" })?.name { schritte(m) }
                         }
                         .onTapGesture { Bewegung.mit(.wechsel) { offen = offen == m.name ? "" : m.name } }
                     }
                     ForEach(reihe, id: \.self) { von in
                         let fs = gruppen[von] ?? []
-                        TeamZeile(punkt: .fragt, titel: fs.sorted { ($0.seit ?? 0) < ($1.seit ?? 0) }.map { $0.kurz ?? $0.text }.joined(separator: " "), unter: "\(von) fragt · seit \(TeamLogik.seit(fs.compactMap(\.seit).min(), stand))") {}
-                            .onTapGesture { if let f = fs.first { frage(f) } }
+                        let erste = fs.min { ($0.seit ?? 0) < ($1.seit ?? 0) }
+                        TeamZeile(punkt: .fragt, titel: erste?.text ?? "", unter: "\(von) fragt · seit \(TeamLogik.seit(erste?.seit, stand))" + (fs.count > 1 ? " · und \(fs.count - 1) weitere" : "")) {}
+                            .onTapGesture { if let f = erste { frage(f) } }
                     }
                     ForEach(team.filter { $0.zustand == "frei" && ($0.zuletzt?.um ?? 0) >= (stand.tag_beginn ?? 0) }, id: \.name) { m in
                         TeamZeile(punkt: .fertig, titel: m.zuletzt?.satz ?? "", unter: "\(m.name) · fertig", rechts: m.zuletzt?.um.map { HeuteTafelLogik.uhr($0) } ?? "") {}
@@ -145,9 +158,9 @@ struct TeamBlatt: View {
             Button { detail = m.name } label: { Text("Ganzer Verlauf ›").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.himmel).frame(height: 32) }
                 .buttonStyle(.plain)
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
+        .padding(.horizontal, s.isEmpty ? 0 : 14).padding(.vertical, s.isEmpty ? 0 : 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.18)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(s.isEmpty ? 0 : 0.18)))
         .padding(.leading, 24).padding(.top, 8).padding(.bottom, 2)
     }
 }
@@ -165,7 +178,7 @@ struct TeamDetail: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Circle().fill(TafelFarbe.gruen).frame(width: 7, height: 7).background(Circle().fill(TafelFarbe.gruen.opacity(0.18)).frame(width: 15, height: 15))
-                Text([m.name, m.projekt, HeuteTafelLogik.uhr(jetzt)].compactMap { $0?.uppercased() }.joined(separator: " · ")).mono(11, .medium, abstand: 1).foregroundStyle(TafelFarbe.leise)
+                Text([m.name, m.projekt, HeuteTafelLogik.uhr(jetzt)].compactMap { $0 }.joined(separator: " · ")).mono(11, .medium, abstand: 1).foregroundStyle(TafelFarbe.leise)
             }
             .padding(.top, 18).padding(.bottom, 8)
             TafelSatz(vor: TeamLogik.gross(m.satz ?? m.titel ?? "Arbeitet") + ".", akzent: m.rest_min.map { Int($0) }.map { $0 == 1 ? "Noch etwa eine Minute." : "Noch etwa \($0 <= 12 ? TeamDetail.wort[$0] : String($0)) Minuten." } ?? "", groesse: 28)
@@ -173,11 +186,11 @@ struct TeamDetail: View {
             Capsule().fill(Color.white.opacity(0.1)).frame(height: 4)
                 .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(TafelFarbe.gruen).frame(width: g.size.width * anteil) } }
                 .padding(.bottom, 10)
-            zeile("JETZT", letzter?.satz ?? m.satz ?? "", letzter?.um.map { "seit \(HeuteTafelLogik.uhr($0))" })
-            if let d = w?.naechstes?.first ?? nil { zeile("DANACH", d, nil) }
-            zeile("WARTET AUF", String((w?.wartet?.first ?? "Nichts").split(separator: ".").first ?? "Nichts"), nil)
+            zeile("Jetzt", letzter?.satz ?? m.satz ?? "", letzter?.um.map { "seit \(HeuteTafelLogik.uhr($0))" })
+            if let d = w?.naechstes?.first ?? nil { zeile("Danach", d, nil) }
+            zeile("Wartet auf", String((w?.wartet?.first ?? "Nichts").split(separator: ".").first ?? "Nichts"), nil)
             VStack(alignment: .leading, spacing: 6) {
-                Text("HEUTE").mono(11, .medium, abstand: 0.8).foregroundStyle(TafelFarbe.leise)
+                Text("Heute").mono(11, .medium, abstand: 0.8).foregroundStyle(TafelFarbe.leise)
                 (Text((w?.heute ?? []).compactMap(\.satz).map { $0 + " · " }.joined()).foregroundColor(TafelFarbe.zweit)
                     + Text("\(m.satz ?? "arbeitet") seit \(m.seit.map { HeuteTafelLogik.uhr($0) } ?? "")").foregroundColor(.white))
                     .font(Sundartha.grotesk(14)).zeilenHoehe(21, schrift: 14).fixedSize(horizontal: false, vertical: true)
@@ -185,9 +198,9 @@ struct TeamDetail: View {
             .padding(.top, 10).padding(.bottom, 4).frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .top) { linie }
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Text("ROHPROTOKOLL ▾")
+                    Text("Alles im Wortlaut ▾")
                     Spacer()
-                    Text([w?.zahlen?.first?.split(separator: " ").first.map { "\($0) MIN" }, w?.zahlen?.last?.components(separatedBy: " von ").first].compactMap { $0 }.joined(separator: " · "))
+                    Text([w?.zahlen?.first?.split(separator: " ").first.map { "\($0) Min" }, w?.zahlen?.last?.components(separatedBy: " von ").first].compactMap { $0 }.joined(separator: " · "))
                 }
                 .mono(11, .medium, abstand: 0.8).foregroundStyle(TafelFarbe.leise).padding(.bottom, 4)
                 ForEach(Array((alle ? p : Array(p.suffix(5))).enumerated()), id: \.offset) { _, s in
@@ -240,47 +253,6 @@ struct TeamDetail: View {
     }
 }
 
-struct MehrKarte: View {
-    var f: SenecaStand.Frage
-    var antworte: (String) -> Void
-    var andereZeit: () -> Void
-
-    var body: some View {
-        let o = TeamLogik.empfohlen(f)
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Circle().fill(TafelFarbe.bernstein).frame(width: 6, height: 6)
-                Text((["FRAGT", f.seit.map { "SEIT \(HeuteTafelLogik.uhr($0))" }, f.projekt?.uppercased()] as [String?]).compactMap { $0 }.joined(separator: " · ")).mono(11, .medium, abstand: 1)
-            }
-            .foregroundStyle(TafelFarbe.bernstein)
-            Text(f.text).font(Sundartha.serif(28)).foregroundStyle(.white).zeilenHoehe(30.2, schrift: 28).fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.bottom, 12)
-            if let o, let folge = o.folge { zeile((o.text ?? "").uppercased(), folge, TafelFarbe.leise) }
-            if let n = f.kontext?.wenn_nicht { zeile("NICHT", n, TafelFarbe.leise) }
-            if let o { zeile("EMPFIEHLT", "\(o.text ?? "").", TafelFarbe.akzent) }
-            HStack(spacing: 6) {
-                if let o, let w = o.wert {
-                    Button { antworte(w) } label: { Text(o.text ?? w).foregroundStyle(TafelFarbe.aufHimmel).padding(.horizontal, 20).frame(height: 44).background(Capsule().fill(TafelFarbe.himmel)) }
-                }
-                Button { antworte("spaeter") } label: { Text("Später").padding(.horizontal, 14).frame(height: 44) }
-                Button(action: andereZeit) { Text("Andere Zeit").padding(.horizontal, 14).frame(height: 44) }
-            }
-            .font(Sundartha.grotesk(15, .medium)).foregroundStyle(TafelFarbe.zweit).buttonStyle(.plain).padding(.top, 12)
-        }
-        .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 16)
-        .background(RoundedRectangle(cornerRadius: 22).fill(Color.white.opacity(0.08)))
-        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(LinearGradient(colors: [Color.white.opacity(0.14), .clear], startPoint: .top, endPoint: .center), lineWidth: 1))
-        .padding(.horizontal, 16)
-    }
-
-    private func zeile(_ titel: String, _ text: String, _ farbe: Color) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text(titel).mono(11, .medium, abstand: 0.8).foregroundStyle(farbe).frame(width: 92, alignment: .leading).padding(.top, 2)
-            Text(text).font(Sundartha.grotesk(14)).foregroundStyle(.white).zeilenHoehe(20, schrift: 14).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
-    }
-}
-
 struct EntscheidenSeite: View {
     var frage: SenecaStand.Frage
     var mehr: () -> Void = {}
@@ -292,24 +264,24 @@ struct EntscheidenSeite: View {
     var body: some View {
         let o = TeamLogik.empfohlen(frage)
         VStack(alignment: .leading, spacing: 0) {
-            Button(action: zurueck) { Text("‹ Heute").font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.zweit).frame(height: 44) }.buttonStyle(.plain)
+            Button(action: zurueck) { Text("‹ Zurück").font(Sundartha.grotesk(15)).foregroundStyle(TafelFarbe.zweit).frame(height: 44) }.buttonStyle(.plain)
             HStack(spacing: 8) {
                 Circle().fill(TafelFarbe.bernstein).frame(width: 6, height: 6)
-                Text(([("\(frage.von ?? "Seneca") fragt")] + [frage.seit.map { "seit \(HeuteTafelLogik.uhr($0))" }, frage.projekt].compactMap { $0 })
-                    .joined(separator: " · ").uppercased()).mono(11, .medium, abstand: 1.1).foregroundStyle(TafelFarbe.bernstein)
+                Text(([("\(frage.von ?? "Seneca") fragt")] + [frage.seit.flatMap { ms in store.stand.map { "seit \(TeamLogik.seit(ms, $0))" } }, frage.projekt].compactMap { $0 })
+                    .joined(separator: " · ")).mono(11, .medium, abstand: 1.1).foregroundStyle(TafelFarbe.bernstein)
             }
             .padding(.top, 6)
             Text(frage.text).font(Sundartha.serif(34)).tracking(-0.3).zeilenHoehe(36.7, schrift: 34).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 12).padding(.bottom, 18)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    abschnitt("WAS PASSIERT IST", frage.kontext?.worum)
-                    abschnitt(TeamLogik.wennDu(frage), o?.folge)
-                    abschnitt("WARUM JETZT", frage.kontext?.wenn_nicht)
+                    abschnitt("Was passiert ist", frage.kontext?.worum)
+                    ForEach(Array(TeamLogik.waehlbar(frage).enumerated()), id: \.offset) { _, a in abschnitt(TeamLogik.wennDu(a), a.folge) }
+                    abschnitt("Wenn du nichts tust", frage.kontext?.wenn_nicht)
                     if let o, let t = o.text {
                         HStack(alignment: .top, spacing: 10) {
                             SenecaPunkt().padding(.top, 6)
-                            Text((["Seneca empfiehlt: \(t.lowercased())."] + [frage.zeit].compactMap { $0 }).joined(separator: " ")).font(Sundartha.grotesk(15)).zeilenHoehe(22, schrift: 15).foregroundStyle(TafelFarbe.akzent).fixedSize(horizontal: false, vertical: true)
+                            Text((["Seneca empfiehlt „\(t)“."] + [frage.zeit].compactMap { $0 }).joined(separator: " ")).font(Sundartha.grotesk(15)).zeilenHoehe(22, schrift: 15).foregroundStyle(TafelFarbe.akzent).fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(.top, 20)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -324,20 +296,26 @@ struct EntscheidenSeite: View {
                            dauer: 5) { store.rueckgaengig(frage.id); beantwortet = false }
                     .padding(.horizontal, -16).padding(.bottom, 6)
             } else {
+                let wahl = TeamLogik.waehlbar(frage)
                 VStack(spacing: 6) {
-                    if let o, let w = o.wert {
-                        Button { store.antworte(frage: frage.id, wahl: w); Bewegung.mit(.wechsel) { beantwortet = true } } label: {
-                            Text(o.text ?? w).font(Sundartha.grotesk(16, .medium)).foregroundStyle(TafelFarbe.aufHimmel)
-                                .frame(maxWidth: .infinity).frame(height: 52).background(Capsule().fill(TafelFarbe.himmel))
+                    ForEach(Array(wahl.enumerated()), id: \.offset) { i, a in
+                        if let w = a.wert {
+                            Button { store.antworte(frage: frage.id, wahl: w); Bewegung.mit(.wechsel) { beantwortet = true } } label: {
+                                Text(a.text ?? w).font(Sundartha.grotesk(16, .medium)).foregroundStyle(i == 0 ? TafelFarbe.aufHimmel : TafelFarbe.himmel)
+                                    .frame(maxWidth: .infinity).frame(height: i == 0 ? 52 : 46)
+                                    .background(Capsule().fill(i == 0 ? TafelFarbe.himmel : .clear))
+                                    .overlay(Capsule().strokeBorder(TafelFarbe.himmel.opacity(i == 0 ? 0 : 0.45), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                     HStack(spacing: 30) {
-                        Button("Später") { store.antworte(frage: frage.id, wahl: "spaeter"); zurueck() }
+                        if !TeamLogik.eigenesSpaeter(frage) { Button("Später") { store.antworte(frage: frage.id, wahl: "spaeter"); zurueck() } }
                         Button("Mehr", action: mehr)
                     }
                     .font(Sundartha.grotesk(15, .medium)).foregroundStyle(TafelFarbe.zweit).frame(height: 44).buttonStyle(.plain)
                 }
+                .disabled(store.macUnerreichbar).opacity(store.macUnerreichbar ? 0.45 : 1)
             }
         }
         .padding(.horizontal, 24).padding(.top, 62).padding(.bottom, 34)
@@ -378,15 +356,15 @@ struct AuftragBlatt: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Circle().fill(TafelFarbe.gruen).frame(width: 7, height: 7)
-                Text("AUFTRAG ERTEILT · \(HeuteTafelLogik.uhr(auftrag.erteilt))").mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.gruen)
+                Text("Auftrag erteilt · \(HeuteTafelLogik.uhr(auftrag.erteilt))").mono(11, abstand: 1.1).foregroundStyle(TafelFarbe.gruen)
             }
             .padding(.top, 22)
             Text("\(auftrag.wer) hat den Auftrag.").font(Sundartha.serif(32)).foregroundStyle(.white).padding(.top, 10).padding(.bottom, 16)
-            zeile("WAS", auftrag.ziel ?? auftrag.titel)
-            zeile("WER", auftrag.pruefer == true ? "\(auftrag.wer), danach schaut Prüfer drüber" : auftrag.wer)
-            if let b = auftrag.bis { zeile("BIS ETWA", "\(HeuteTafelLogik.uhr(b))" + (auftrag.dauer_min.map { " · etwa \(Int($0)) Minuten" } ?? "")) }
-            if let d = auftrag.danach { zeile("DANACH", d) }
-            zeile("NACH AUSSEN", "Nichts. Kein Anruf, keine Mail.", farbe: TafelFarbe.gruen)
+            zeile("Was", auftrag.ziel ?? auftrag.titel)
+            zeile("Wer", auftrag.wer)
+            if let b = auftrag.bis { zeile("Bis etwa", "\(HeuteTafelLogik.uhr(b))" + (auftrag.dauer_min.map { " · etwa \(Int($0)) Minuten" } ?? "")) }
+            if let d = auftrag.danach { zeile("Danach", d) }
+            zeile("Nach außen", "Nichts. Kein Anruf, keine Mail.", farbe: TafelFarbe.gruen)
             Spacer(minLength: 12)
             Button(action: ansehen) {
                 Text("Was läuft ansehen").font(Sundartha.grotesk(16, .medium)).foregroundStyle(TafelFarbe.aufHimmel)

@@ -100,7 +100,7 @@ enum DateiLogik {
         let m = meldung.lowercased()
         if m.contains("gibt es nicht") || m.contains("ungültiger pfad") || m.contains("keine datei") { return "Datei nicht gefunden" }
         if m.contains("außerhalb") || m.contains("geheim") || m.contains("nicht freigegeben") { return "Datei nicht freigegeben" }
-        if m.contains("nicht erreichbar") || m.contains("timeout") || m.contains("offline") { return "Dein Mac ist gerade nicht erreichbar" }
+        if m.contains("nicht erreichbar") || m.contains("timeout") || m.contains("offline") { return "Seneca ist gerade nicht erreichbar" }
         return "Datei nicht lesbar"
     }
 

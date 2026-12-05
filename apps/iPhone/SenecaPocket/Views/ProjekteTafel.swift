@@ -1,0 +1,50 @@
+import SwiftUI
+
+struct ProjekteTafel: View {
+    var stand: SenecaStand
+
+    var oeffne: (String) -> Void = { _ in }
+    @Environment(\.wege) private var wege
+
+    static func zustandWort(_ z: String) -> String { z == "braucht" ? "braucht dich" : z == "wartet" ? "wartet" : "läuft" }
+
+    private var liste: [SenecaStand.Projekt] { stand.projekte?.liste ?? [] }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if let k = stand.projekte?.kopf {
+                    TafelSatz(vor: k + ".", akzent: (stand.projekte?.satz ?? []).joined(separator: " ")).padding(.bottom, 12)
+                }
+                ForEach(liste) { p in
+                    let fragen = stand.offeneFragen.filter { $0.projekt == p.name }.sorted { ($0.seit ?? 0) < ($1.seit ?? 0) }
+                    let hatPhasen = !(p.phasen ?? []).isEmpty
+                    Button {
+                        if hatPhasen { oeffne(p.name) } else if let f = fragen.first { wege.oeffne(.arbeit(.frage(f.id))) }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 10) {
+                                Circle().fill(p.zustand == "braucht" ? TafelFarbe.bernstein : TafelFarbe.leise).frame(width: 7, height: 7)
+                                Text(p.name).font(Sundartha.grotesk(17)).foregroundStyle(.white)
+                            }
+                            Text(Self.zustandWort(p.zustand)).font(Sundartha.grotesk(13)).foregroundStyle(p.zustand == "braucht" ? TafelFarbe.bernstein : TafelFarbe.leise)
+                            if let s = p.satz ?? p.untertitel ?? fragen.first?.text {
+                                Text(s).font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.zweit).zeilenHoehe(20, schrift: 14).fixedSize(horizontal: false, vertical: true)
+                            }
+                            if p.satz == nil, fragen.count > 1 {
+                                Text("und \(fragen.count - 1) weitere \(fragen.count == 2 ? "Frage" : "Fragen")").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 14).contentShape(Rectangle())
+                        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
+                    }
+                    .buttonStyle(.plain).accessibilityIdentifier("projekt-\(p.name)")
+                    .disabled(!hatPhasen && fragen.isEmpty)
+                }
+            }
+            .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 110)
+        }
+        .scrollIndicators(.hidden)
+        .listeOben()
+    }
+}

@@ -47,7 +47,7 @@ export function aufgaben(db: Register, ruhe: { grund: string; bis: number } | un
   const weg = naechster && naechster.start === l?.bis ? Number(wert(db, `wegzeit:${naechster.uid}`)?.wert ?? 0) * regelMs("eine_minute_min") : 0;
   const akzent = !heute.length ? `Bis ${bisWort(db, ab, jetzt)} gehört die Zeit dir.`
     : drin.length === heute.length && naechster ? `Alle passen ${nachFokus ? "zwischen Fokus und" : "bis"} ${nachFokus ? naechster.titel.split(" ")[0] : zumWort(naechster.titel)}.`
-    : passtNicht(einplanen(db, heute, jetzt));
+    : heute.some((t) => !t.geplant_von) ? "Noch ohne Uhrzeit." : passtNicht(einplanen(db, heute, jetzt));
   const taeglich = [...todos(db, "offen"), ...todos(db, "erledigt")].filter((t) => t.wiederkehrend);
   const zaehle = (w: string) => offen.filter((t) => wann(t, tagBeginn) === w).length;
   return {
@@ -56,7 +56,7 @@ export function aufgaben(db: Register, ruhe: { grund: string; bis: number } | un
     heute: heute.map((t) => t.id),
     erledigt: todos(db, "erledigt").filter((t) => !t.wiederkehrend).map((t) => ({ id: t.id, titel: t.titel, bereich: t.bereich, von: t.erledigt_von, ...erledigt(db, t.id) }))
       .filter((t) => t.um >= tagBeginn),
-    jeden_tag: taeglich.map((t) => ({ id: t.id, titel: t.titel, erledigt: erledigt(db, t.id).um >= tagBeginn })),
+    jeden_tag: taeglich.map((t) => ({ id: t.id, titel: t.titel, erledigt: erledigt(db, t.id).um >= tagBeginn, ab: String(t.notiz ?? "").match(/ab (\d\d:\d\d)/)?.[1] ?? null, dauer_min: t.dauer_min })),
     zaehler: { morgen: zaehle("morgen"), woche: zaehle("woche"), ohne_tag: zaehle("ohne_tag") },
   };
 }

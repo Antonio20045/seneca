@@ -1,10 +1,10 @@
 import { kalenderTag, termineAm, uhr, wert, werte } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { ereignis, wertSetzen } from "../register/schreiben.ts";
-import { kalenderSpanne, regelMs, regelText, regelZahl } from "../regeln.ts";
+import { kalenderSpanne, regelListe, regelMs, regelText, regelZahl } from "../regeln.ts";
 
 type Zugang = { benutzer?: string; passwort?: string };
-type Termin = { uid: string; start: number; ende: number; titel: string; ort?: string; teilnehmer: string[]; namen: string[]; notiz?: string; kalender?: string; ganztag: boolean };
+type Termin = { serie?: boolean; uid: string; start: number; ende: number; titel: string; ort?: string; teilnehmer: string[]; namen: string[]; notiz?: string; kalender?: string; ganztag: boolean };
 type Ort = { href: string; etag: string; kalender: string; ics: string };
 type Kalender = { url: string; name: string };
 
@@ -84,7 +84,7 @@ export async function kalenderAbgleich(db: Register, z: Zugang): Promise<void> {
     const text = (await dav(z, k, "REPORT", abfrage, { depth: "1" })).text;
     for (const m of text.matchAll(/<[^>]*response[^>]*>([\s\S]*?)<\/[^>]*response>/gi)) {
       const daten = /calendar-data[^>]*>([\s\S]*?)<\//i.exec(m[1])?.[1]?.replace(/&#13;/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") ?? "";
-      for (const t of termineAus(daten).map((x) => ({ ...x, kalender: name }))) {
+      for (const t of termineAus(daten).map((x) => ({ ...x, kalender: name, serie: /\n(RECURRENCE-ID|RRULE)/.test(daten) || undefined }))) {
         orte.set(t.uid, { href: absolut(k, /<[^>]*href[^>]*>([^<]+)</i.exec(m[1])?.[1] ?? ""), etag: /getetag[^>]*>([^<]+)</i.exec(m[1])?.[1] ?? "", kalender: k, ics: daten });
         for (const d = new Date(t.start); d.getTime() < Math.max(t.start + 1, t.ganztag ? t.ende : 0); d.setDate(d.getDate() + 1)) tage.set(kalenderTag(d.getTime()), [...(tage.get(kalenderTag(d.getTime())) ?? []), t]);
       }
@@ -125,8 +125,8 @@ function wann(t: number): string {
 
 export async function kalenderWerkzeug(db: Register, z: Zugang, agent: string, p: Eingabe, sitzung = ""): Promise<object> {
   if (!z.benutzer || !z.passwort) throw new Error("Kalender ist noch nicht verbunden (App-Passwort fehlt).");
-  if (p.aktion === "lesen") return { termine: termineAm(db, p.start ?? uhr.jetzt()) };
-  if (agent !== regelText("dauerauftraege_von")) throw new Error("Nur Seneca schreibt in den Kalender.");
+  if (p.aktion === "lesen") { const start = p.start ?? uhr.jetzt(), alle = []; for (const d = new Date(start); d.getTime() < Math.max(p.ende ?? 0, start + 1); d.setDate(d.getDate() + 1)) alle.push(...termineAm(db, d.getTime())); return { termine: [...new Map(alle.map((t) => [`${t.uid}|${t.start}`, t])).values()] }; }
+  if (!regelListe("kalender_schreiber").includes(agent)) throw new Error("Nur Seneca schreibt in den Kalender. Melde den Bedarf an Seneca, er legt die Zeit fest.");
   const r = await schreiben(db, z, { ...p, kalender: p.kalender ?? regelText("kalender_seneca") }) as { ok?: boolean; uid?: string; titel?: string; vorher?: Termin };
   if (r.ok && p.aktion !== "loeschen") ereignis(db, { art: "quittung", schluessel: sitzung, daten: { teil: "Kalender", ergebnis: `${r.titel} · ${wann(Number(p.start))}`,
     zurueck: r.vorher ? { uid: r.uid, start: r.vorher.start, ende: r.vorher.ende } : null } });
@@ -134,16 +134,16 @@ export async function kalenderWerkzeug(db: Register, z: Zugang, agent: string, p
 }
 
 async function schreiben(db: Register, z: Zugang, p: Eingabe): Promise<object> {
-  const alt = p.uid ? orte.get(p.uid) : undefined;
+  const alt = p.uid ? orte.get(p.uid) : undefined; if (p.aktion === "anlegen" && alt) throw new Error(`Die Kennung ${p.uid} gibt es schon im Kalender („${termineAus(alt.ics).find((t) => t.uid === p.uid)?.titel ?? "Termin"}“). Anlegen überschreibt nichts: nimm eine neue Kennung oder ändere den Termin mit aktion verschieben.`);
   if (p.aktion === "loeschen") {
-    if (!alt) throw new Error("Termin unbekannt.");
-    await dav(z, alt.href, "DELETE", undefined, { "if-match": alt.etag });
-    await kalenderAbgleich(db, z);
-    return { ok: true };
+    const ziele = alt ? [alt.href] : (await finde(z)).map((k) => `${k.url}${p.uid}.ics`);
+    const weg = await Promise.all(ziele.map((u) => dav(z, u, "DELETE", undefined, alt ? { "if-match": alt.etag } : {}).then(() => true, () => false)));
+    if (!weg.includes(true)) throw new Error("Termin unbekannt.");
+    await kalenderAbgleich(db, z); return { ok: true };
   }
-  if (p.aktion === "verschieben" && !alt) throw new Error("Termin unbekannt.");
+  if (p.aktion === "verschieben" && (!alt || /\n(RECURRENCE-ID|RRULE)/.test(alt.ics))) throw new Error(alt ? "Serientermin: bitte im Apple Kalender ändern." : "Termin unbekannt.");
   const start = Number(p.start);
-  const ende = Number(p.ende ?? start + regelMs("termin_standard_min"));
+  const ende = Number(p.ende ?? start + regelMs("termin_standard_min")); if (!(start > 1e11 && ende > 1e11)) throw new Error("start und ende in Millisekunden angeben (Unix-Zeit mal 1000), nicht in Sekunden.");
   const konflikte = termineAm(db, start).filter((t) => t.uid !== p.uid && !t.ganztag && t.start < ende && t.ende > start).map((t) => t.titel);
   if (konflikte.length && !p.trotzdem) return { ok: false, konflikte };
   const uid = p.uid ?? `${uhr.jetzt()}-seneca`;

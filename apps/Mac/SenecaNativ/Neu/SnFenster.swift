@@ -211,8 +211,6 @@ struct SnFensterKarte: View {
         .shadow(color: Color(hex: 0x020816, deckkraft: 0.7), radius: 36, y: 34)
         .opacity(offen ? 1 : 0)
         .animation(offen ? Kurve.sn(0.45) : Kurve.sn(0.3), value: offen)
-        .blur(radius: offen || ruhig ? 0 : 10)
-        .animation(offen ? Kurve.sn(0.45) : Kurve.sn(0.3), value: offen)
         .modifier(SnWachsen(s: offen || ruhig ? 1 : 0.88, anker: anker))
         .animation(offen ? Kurve.snFeder : Kurve.sn(0.35), value: offen)
         .accessibilityElement(children: .contain)
@@ -413,21 +411,36 @@ struct SnFensterKarte: View {
 
 private final class SnZeigerKasten { var punkt: CGPoint? }
 
+struct SnMeetingEcht: View {
+    let modell: AppModell
+    @ObservedObject var store: SenecaStore
+    let termin: SenecaStand.Termin
+    var body: some View {
+        SnMeetingAnsicht(termin: termin, todos: store.stand?.todos ?? [], zurueck: { modell.meetingTermin = nil }, notiere: { store.addTodoHeute($0) },
+                         uebernimm: { store.handle("auftrag.anlegen", ziel: termin.uid, wert: ["text": .text($0.text), "wer": .text($0.wer), "arbeitsart": .text($0.arbeitsart), "bereich": .text($0.bereich), "quelle": .text($0.quelle)]) })
+            .background { Button("") { modell.meetingTermin = nil }.keyboardShortcut(.cancelAction).opacity(0) }
+    }
+}
+
 struct SnHeuteMitFenster: View {
     @ObservedObject var modell: AppModell
     @ObservedObject private var fenster: SnFensterModell
     @ObservedObject private var notizen: NotizblockModell
     @ObservedObject private var uebersicht: OverviewStore
     @ObservedObject private var store: SenecaStore
-    @ObservedObject private var meeting = MeetingDienst.gemeinsam
     @State private var zeiger = SnZeigerKasten()
     @State private var wieder: Int?
     @State private var vorher: Set<String> = []
     @State private var warum = false
     @Environment(\.accessibilityReduceMotion) private var ruhig
-    private var getrennt: Bool { store.getrenntSeit != nil && store.stand != nil }
+    private var getrennt: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["SENECA_WEGE_ABLAUF"] != nil { return false }
+        #endif
+        return store.getrenntSeit != nil && store.stand != nil
+    }
     @State private var frischNeu: Set<String> = []
-    private func kennungen(_ s: SenecaStand?) -> Set<String> { Set((s?.braucht_dich ?? []).map(\.id) + (s?.heute_erledigt ?? []).map(\.id) + (s?.todos ?? []).map(\.id) + (s?.team ?? []).map(SnHeuteTafel.kennung)) }
+    private func kennungen(_ s: SenecaStand?) -> Set<String> { Set((s?.alleFragen ?? []).map(\.id) + (s?.heute_erledigt ?? []).map(\.id) + (s?.todos ?? []).map(\.id) + (s?.team ?? []).map(SnHeuteTafel.kennung)) }
 
     init(modell: AppModell) {
         self.modell = modell
@@ -445,23 +458,19 @@ struct SnHeuteMitFenster: View {
             let quelle = SnQuelleMitEntscheidungen(basis: daten, entschieden: daten.istEcht ? [] : Set(fenster.entschieden.keys))
             ZStack(alignment: .top) {
                 Group {
-                    if modell.meetingOffen, let a = meeting.ablage {
-                        SnMeetingErgebnis(e: a.ergebnis, datei: a.datei, dienst: meeting, zurueck: { modell.meetingOffen = false }, todos: store.stand?.todos ?? [])
-                            .background { Button("") { modell.meetingOffen = false }.keyboardShortcut(.cancelAction).opacity(0) }
-                    } else if let s = store.stand, modell.teamOffen {
-                        SnTeamTafel(stand: s, handle: { store.handle($0, ziel: $1, text: $2) },
-                                    schreiben: { id in modell.teamOffen = false; modell.gegenueber.oeffneChat(key: "agent:\(id):main", agentId: id); modell.gehe(.chat) })
-                            .background { Button("") { modell.teamOffen = false }.keyboardShortcut(.cancelAction).opacity(0) }
+                    if let t = store.stand?.termine?.first(where: { $0.uid == modell.meetingTermin }), t.meeting != nil {
+                        SnMeetingEcht(modell: modell, store: store, termin: t)
+                            .onDisappear { modell.meetingTermin = nil }
                     } else if let s = store.stand {
-                        SnHeuteTafel(stand: s, wartend: store.wartendeTodos, erledige: { store.erledige(todo: $0) },
-                                     zuDenFragen: { modell.gehe(.entscheidungen) }, zurArbeit: { modell.teamOffen = true }, neu: frischNeu)
+                        SnHeuteTafel(stand: s, wartend: store.wartendeTodos, erledige: { store.erledige(todo: $0) }, notiere: { store.addTodoHeute($0) },
+                                     antworte: { store.antworte(frage: $0, wahl: $1) }, handle: { store.handle($0, ziel: $1, text: $2) },
+                                     zumChat: { modell.zeigeMehr($0) }, zumMeeting: { modell.meetingTermin = $0.uid }, zumTeam: { modell.gehe(Route(.team)) }, zumEntscheiden: { modell.gehe(Route(.entscheidungen, id: $0)) }, neu: frischNeu)
                     } else {
                         SnHeuteSkelett()
                     }
                 }
                     .opacity(fenster.offen ? 0.4 : getrennt ? 0.55 : 1)
                     .disabled(getrennt)
-                    .blur(radius: fenster.offen && !ruhig ? 6 : 0)
                     .scaleEffect(fenster.offen && !ruhig ? 0.985 : 1, anchor: UnitPoint(x: 0.5, y: 0.4))
                     .animation(ruhig ? .easeOut(duration: 0.2) : Kurve.sn(0.55), value: fenster.offen)
                     .allowsHitTesting(!fenster.offen)
@@ -565,11 +574,11 @@ struct SnStartZeilen: View {
                     Spacer()
                     Button("Was ist passiert?") { warum.toggle() }.buttonStyle(.plain).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.zweit)
                 }
-                .padding(.horizontal, 16).frame(width: 1154, height: 42).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.09)))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1)).padding(.top, 70)
+                .padding(.horizontal, 16).frame(maxWidth: 1154).frame(height: 32).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(TafelFarbe.hex(0x14284F)))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1)).padding(.horizontal, 24).padding(.top, 74)
             } else if !verbunden, self.stand != nil {
                 HStack(spacing: 12) {
-                    TimelineView(.animation) { z in
+                    TimelineView(.animation(minimumInterval: 1.0 / 20)) { z in
                         let p = z.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4
                         Capsule().fill(Color.white.opacity(0.12)).frame(width: 120, height: 2).overlay(alignment: .leading) { Capsule().fill(TafelFarbe.himmel).frame(width: 50, height: 2).offset(x: 70 * p) }
                     }.frame(width: 120, height: 2)

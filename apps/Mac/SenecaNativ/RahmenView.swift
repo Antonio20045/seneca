@@ -12,6 +12,7 @@ struct RahmenView: View {
     @StateObject private var chatSteuerung: SnChatSteuerung
     @StateObject private var versionsHinweis = VersionsHinweisModell()
     @State private var verbreitert: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var ruhig
 
     init(modell: AppModell) {
         self.modell = modell
@@ -38,14 +39,18 @@ struct RahmenView: View {
             .padding(.top, 24)
             GeometryReader { g in
                 let offen = modell.route.seite == .chat
-                let s = SnChatSeite.spalte(g.size.width, seneca: modell.gegenueber.aktuellerAgent == Hauptagent.id)
+                let agent = modell.gegenueber.ziel?.agentId ?? Hauptagent.id
+                let dockWeg = modell.route.seite == .entscheidungen && modell.store.stand?.buendel?.abnahmen?.isEmpty != false
+                let s = SnChatSeite.spalte(g.size.width, seneca: agent == Hauptagent.id, frage: SnChatSeite.mehrFrage(modell.store.stand, agent: agent, id: modell.mehrFrage) != nil)
                 VStack {
                     Spacer()
-                    SnDock(offen: offen, breiteOffen: s.breite, oeffne: { modell.zeigeGespraechSeite() }, schliesse: { modell.zeigeGespraechSeite() },
+                    SnDock(offen: offen, breiteOffen: s.breite, vorrang: blattWer, oeffne: { modell.zeigeGespraechSeite() }, schliesse: { modell.zeigeGespraechSeite() },
                            steuerung: chatSteuerung, chat: chat, gegenueber: modell.gegenueber)
                         .offset(x: offen ? s.links + s.breite / 2 - g.size.width / 2 : 0)
-                        .opacity(snFenster.offen ? 0.35 : 1)
-                        .allowsHitTesting(!snFenster.offen)
+                        .opacity(dockWeg ? 0 : snFenster.offen ? 0.35 : 1)
+                        .allowsHitTesting(!snFenster.offen && !dockWeg)
+                        .accessibilityHidden(dockWeg)
+                        .animation(Kurve.sn(0.3), value: dockWeg)
                         .animation(Kurve.sn(0.45), value: snFenster.offen)
                 }
                 .padding(.bottom, offen ? 40 : 28)
@@ -53,6 +58,11 @@ struct RahmenView: View {
             }
             toastSchicht
         }
+        .blur(radius: blattDa && !ruhig ? 9 : 0)
+        .allowsHitTesting(!blattDa)
+        .accessibilityHidden(blattDa)
+        .animation(ruhig ? .easeOut(duration: 0.18) : Kurve.sn(0.4), value: blattDa)
+        .overlay { SnBlattHost(modell: modell, store: modell.store) }
         .animation(nil, value: modell.route.seite)
         .dateiAblage(markiere: false) { urls in
             if modell.route.seite != .chat { modell.zeigeGespraechSeite() }
@@ -60,6 +70,12 @@ struct RahmenView: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .task { await SnBilder.laufe(modell: modell) }
+        #if DEBUG
+        .task { await SnEntscheidenProbe.laufe(modell: modell) }
+        .task { await SnHeuteProbe.laufe(modell: modell) }
+        .task { await SnWegeProbe.laufe(modell: modell) }
+        .task { await SnSchlussProbe.laufe(modell: modell) }
+        #endif
         .task { versionsHinweis.starte() }
         .background(FensterHalter(modell: modell))
         .inspector(isPresented: Binding(get: { ansichten.panel != nil }, set: { if !$0 { ansichten.schliesse() } })) {
@@ -98,7 +114,13 @@ struct RahmenView: View {
             Task { await store.aktualisiereSitzungen() }
         }
         .task { await SnWeg.gemeinsam.laufe(modell.store) }
+        .task(id: modell.store.isConnected) { if modell.store.isConnected, MacPfade.profil == .echt { await MeetingDienst.gemeinsam.gleicheAb() } }
+        .task(id: "\(modell.store.stand?.revision ?? 0)|\(modell.store.isConnected)") { await SnSeitenModell.gemeinsam.lade(modell.store) }
     }
+
+    private var blattWer: String? { modell.blattId.flatMap { id in modell.store.stand?.blaetter?.first { $0.id == id }?.wer } }
+
+    private var blattDa: Bool { modell.blattId.map { id in modell.store.stand?.blaetter?.contains { $0.id == id } == true } ?? false }
 
     private var seite: some View {
         Group { switch modell.route.seite {
@@ -110,10 +132,13 @@ struct RahmenView: View {
         case .projekte:
             SnProjekteEcht(modell: modell, store: modell.store)
         case .kalender: SnKalenderEcht(modell: modell, store: modell.store)
-        case .entscheidungen: SnEntscheidenEcht(store: modell.store)
-        case .statistik: SnStatistikEcht(store: modell.store)
+        case .entscheidungen: SnEntscheidenEcht(modell: modell, store: modell.store)
+        case .statistik: SnUebersichtenSeite(modell: modell)
+        case .team: SnTeamSeite(modell: modell, store: modell.store)
+        case .meetings: SnMeetingsSeite(modell: modell, store: modell.store, liste: modell.meetings)
         } }
         .environment(\.mehrZu) { modell.zeigeMehr($0) }
+        .environment(\.blattOeffnen) { modell.blattId = $0 }
     }
 
     private var toastSchicht: some View {

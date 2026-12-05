@@ -61,7 +61,7 @@ struct KalenderLayer: View {
     private func sicht(_ ai: AgendaInput) -> AgendaSicht {
         var s = AgendaLogic.sicht(agendaAnsicht, ai)
         if ohneDaten {
-            s.satz = "Sobald dein Mac erreichbar ist, lade ich deinen Kalender."
+            s.satz = "Sobald die Verbindung steht, lade ich deinen Kalender."
             s.listenTitel = ""
             s.eintraege = []
             s.wochentage = []
@@ -72,7 +72,7 @@ struct KalenderLayer: View {
 
     var body: some View {
         if let s = store.stand, s.kalender != nil {
-            KalenderTafel(stand: s, teil: reiterWahl) {
+            KalenderTafel(stand: s, teil: reiterWahl, tagWahl: $tagWahl) {
                 ScrollView {
                     let ai = agendaInput
                     KalenderMonatsAnsicht(m: m, sicht: sicht(ai), cal: cal, offen: offen, umschalten: umschalten, zeigeTag: zeigeTag,
@@ -88,7 +88,7 @@ struct KalenderLayer: View {
             .accessibilityIdentifier("kalender")
             .accessibilityAction(.escape) { escape() }
             .onAppear { gesturesChanged(PageGestures(holdsBack: false)) }
-            .onChange(of: kalenderTag, initial: true) { _, tag in if tag != nil { teil = .tag } }
+            .onChange(of: kalenderTag, initial: true) { _, tag in if let tag { teil = .tag; tagWahl = cal.isDate(tag, inSameDayAs: now) ? nil : tag } }
         } else {
             HeuteSkelett()
         }

@@ -10,14 +10,17 @@
       "seneca_lesen",
       "seneca_auftrag",
       "seneca_fortschreiben",
+      "seneca_verstanden",
       "seneca_frage",
       "seneca_projekt",
-      "seneca_lernen",
+      "seneca_statistik",
       "seneca_einstellen",
       "seneca_anzeige",
+      "seneca_seite",
       "seneca_todo",
       "seneca_eintrag",
-      "seneca_kalender"
+      "seneca_kalender",
+      "seneca_mitarbeiter"
     ]
   },
   "activation": {

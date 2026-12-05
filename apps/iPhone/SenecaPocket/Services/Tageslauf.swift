@@ -312,20 +312,20 @@ enum SinneBericht {
         default: aus.append("Es fehlen noch Erlaubnisse: \(fehlt.dropLast().joined(separator: ", ")) und \(fehlt.last!).")
         }
         if !l.kalender, l.standort == .aus || l.standort == .ungefragt {
-            aus.append("Ohne Standort und Kalender hat das iPhone nichts, was es dem Mac melden könnte.")
+            aus.append("Ohne Standort und Kalender hat das iPhone nichts, was es Seneca melden könnte.")
         } else if l.standort == .nurOffen {
             aus.append("Ankommen und Weggehen bemerkt das iPhone so nur, während die App offen ist.")
         }
         switch l.wartend {
-        case 0: aus.append("Gerade wartet kein Ereignis auf den Mac.")
-        case 1: aus.append("Ein Ereignis wartet auf den Mac.")
-        default: aus.append("\(l.wartend) Ereignisse warten auf den Mac.")
+        case 0: aus.append("Gerade wartet nichts auf den Versand.")
+        case 1: aus.append("Ein Ereignis wartet auf den Versand.")
+        default: aus.append("\(l.wartend) Ereignisse warten auf den Versand.")
         }
         if let e = l.erfolg {
             let menge = l.erfolgAnzahl == 1 ? "ein Ereignis" : "\(l.erfolgAnzahl) Ereignisse"
-            aus.append("Zuletzt kam \(wann(e, jetzt: jetzt, cal)) etwas am Mac an (\(menge)).")
+            aus.append("Zuletzt kam \(wann(e, jetzt: jetzt, cal)) etwas bei Seneca an (\(menge)).")
         } else {
-            aus.append("Von diesem iPhone ist bisher noch nichts am Mac angekommen.")
+            aus.append("Von diesem iPhone ist bisher noch nichts bei Seneca angekommen.")
         }
         if let f = l.fehler, let z = l.fehlerZeit, l.erfolg.map({ z > $0 }) ?? true {
             aus.append("Der letzte Versuch \(wann(z, jetzt: jetzt, cal)) ist gescheitert: \(f)")
@@ -335,11 +335,11 @@ enum SinneBericht {
 
     static func grund(_ fehler: Error) -> String {
         switch fehler {
-        case SenecaError.offline: return "Der Mac war nicht erreichbar."
-        case SenecaError.nichtGesendet: return "Der Mac hat die Ereignisse nicht angenommen."
-        case SenecaError.refused: return "Der Mac hat abgelehnt (\(fehler.localizedDescription))."
-        case SenecaError.message(let m), SenecaError.rejected(let m): return "Der Mac hat abgelehnt: \(m)"
-        default: return "Der Mac hat nicht wie erwartet geantwortet (\(fehler.localizedDescription))."
+        case SenecaError.offline: return "Seneca war nicht erreichbar."
+        case SenecaError.nichtGesendet: return "Seneca hat die Ereignisse nicht angenommen."
+        case SenecaError.refused: return "Seneca hat abgelehnt (\(fehler.localizedDescription))."
+        case SenecaError.message(let m), SenecaError.rejected(let m): return "Seneca hat abgelehnt: \(m)"
+        default: return "Seneca hat nicht wie erwartet geantwortet (\(fehler.localizedDescription))."
         }
     }
 }

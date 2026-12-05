@@ -49,7 +49,7 @@ struct EinstellungenSeite: View {
                 Bewegung.mit(.seite) { unterseite = .orte }
             }
             .accessibilityIdentifier("einstellungen.orte")
-            Zeile(titel: "Uhr verbinden", hinten: .pfeil, linie: false) { uhrVerbinden() }
+            Zeile(titel: store.stand?.uhr_gekoppelt == true ? "Uhr neu verbinden" : "Uhr verbinden", unter: store.stand?.uhr_gekoppelt == true ? "Deine Uhr ist verbunden." : nil, hinten: .pfeil, linie: false) { uhrVerbinden() }
             technikTeil
         }
         .onAppear {
@@ -61,12 +61,12 @@ struct EinstellungenSeite: View {
     }
 
     private var stand: (text: String, farbe: Color) {
-        if store.demo || store.isConnected { return ("Verbunden mit deinem Mac", Stil.farbe.gruen) }
-        if !store.isConfigured { return ("Noch nicht mit deinem Mac verbunden", Stil.farbe.bernstein) }
+        if store.demo || store.isConnected { return ("Verbunden mit Seneca", Stil.farbe.gruen) }
+        if !store.isConfigured { return ("Noch nicht mit Seneca verbunden", Stil.farbe.bernstein) }
         if let zuletzt = store.lastSync {
-            return ("Mac antwortet nicht seit \(zuletzt.formatted(date: .omitted, time: .shortened))", Stil.farbe.bernstein)
+            return ("Seneca antwortet nicht seit \(zuletzt.formatted(date: .omitted, time: .shortened))", Stil.farbe.bernstein)
         }
-        return ("Mac antwortet nicht", Stil.farbe.bernstein)
+        return ("Seneca antwortet nicht", Stil.farbe.bernstein)
     }
 
     private var adresseKurz: String? {
@@ -79,7 +79,7 @@ struct EinstellungenSeite: View {
             .accessibilityIdentifier("einstellungen.stand")
         if bearbeitet {
             VStack(alignment: .leading, spacing: Stil.abstand.s) {
-                SchreibFeld("Adresse deines Macs", text: $adresse, zeilen: 1...1)
+                SchreibFeld("Adresse von Seneca", text: $adresse, zeilen: 1...1)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -89,7 +89,7 @@ struct EinstellungenSeite: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("einstellungen.schluessel")
-                Text("Die Adresse beginnt mit https:// und endet auf ts.net. Der Mac selbst ist von hier aus nur über sie erreichbar.")
+                Text("Die Adresse beginnt mit https:// und endet auf ts.net. Seneca selbst ist von hier aus nur über sie erreichbar.")
                     .schrift(.klein)
                     .foregroundStyle(Stil.tinte.leise)
                     .fixedSize(horizontal: false, vertical: true)
@@ -123,11 +123,11 @@ struct EinstellungenSeite: View {
         let sauber = adresse.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: sauber), let host = url.host, !host.isEmpty,
               ["https", "wss", "http", "ws"].contains(url.scheme ?? "") else {
-            fehler = "Bitte eine gültige Adresse eintragen, zum Beispiel https://dein-mac.…ts.net."
+            fehler = "Bitte eine gültige Adresse eintragen, zum Beispiel https://seneca.…ts.net."
             return
         }
         if host == "127.0.0.1" || host == "localhost" {
-            fehler = "Diese Adresse erreicht deinen Mac vom iPhone aus nicht. Nimm die private Adresse mit ts.net."
+            fehler = "Diese Adresse erreicht Seneca vom iPhone aus nicht. Nimm die private Adresse mit ts.net."
             return
         }
         let neuerSchluessel = schluessel.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -143,7 +143,7 @@ struct EinstellungenSeite: View {
             Bewegung.mit(.klein) { bearbeitet = false }
             schluessel = ""
         } else {
-            fehler = store.error ?? "Der Mac antwortet nicht. Stimmen Adresse und Schlüssel?"
+            fehler = store.error ?? "Seneca antwortet nicht. Stimmen Adresse und Schlüssel?"
         }
     }
 
@@ -168,7 +168,7 @@ struct EinstellungenSeite: View {
                     .foregroundStyle(Stil.tinte.leise)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Gespräch").schrift(.zeileWichtig).foregroundStyle(Stil.tinte.voll)
-                Text("Läuft mit \(Namen.mitarbeiter(gespeichertesGespraech)), wie das Hauptgespräch auf deinem Mac.")
+                Text("Läuft mit \(Namen.mitarbeiter(gespeichertesGespraech)), wie dein Hauptgespräch.")
                     .schrift(.klein)
                     .foregroundStyle(Stil.tinte.zweit)
                     .fixedSize(horizontal: false, vertical: true)

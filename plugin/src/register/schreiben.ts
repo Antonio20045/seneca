@@ -1,7 +1,7 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { SQLInputValue } from "node:sqlite";
-import { letzteUhrzeit, regelMs, regelText, regelZahl } from "../regeln.ts";
-import { hole, kinder, offeneFrage, revision, uhr, zurueckgenommen, type Tabelle, type Zeile } from "./lesen.ts";
+import { lebensbereich, letzteUhrzeit, inMs, naechsteUhrzeit, regelMs, regelText, regelUhrzeitNach, regelZahl } from "../regeln.ts";
+import { hole, kinder, laeufe, offeneFrage, revision, uhr, zurueckgenommen, type Tabelle, type Zeile } from "./lesen.ts";
 import type { Register } from "./schema.ts";
 import { NEBENWIRKUNGEN, NEU, PFLICHT_BEI, UEBERGAENGE } from "./uebergaenge.ts";
 
@@ -13,11 +13,11 @@ type Ereignis = {
 };
 type Option = { wert: string; text: string; folge: string; titel?: string; preis?: string; einheit?: string };
 
-function neueId(): string {
+export function neueId(): string {
   return uhr.jetzt().toString(36).padStart(9, "0") + randomBytes(4).toString("hex");
 }
 
-function schritt<T>(db: Register, f: () => T): T {
+export function schritt<T>(db: Register, f: () => T): T {
   if (db.isTransaction) return f();
   db.exec("BEGIN IMMEDIATE");
   let fertig = false;
@@ -64,11 +64,18 @@ function setzen(db: Register, tabelle: Tabelle, id: string, z: Felder): void {
 const WIRKUNG: Record<string, (db: Register, id: string, nach: string) => void> = {
   frage_zurueckziehen: (db, id, nach) => {
     const f = offeneFrage(db, id);
-    if (f) uebergang(db, "frage", String(f.id), "zurueckgezogen", "auftrag", { grund: `Der Auftrag ist jetzt ${nach}.` });
+    if (f) uebergang(db, "frage", String(f.id), "zurueckgezogen", "auftrag", { grund: `Erledigt, weil der Auftrag jetzt ${nach} ist.` });
   },
   eltern_wecken: (db, id) => {
     const e = hole(db, "auftrag", id).eltern_id;
     if (e && hole(db, "auftrag", String(e)).zustand === "wartet") uebergang(db, "auftrag", String(e), "bereit", "kind_fertig", { naechster_anlass: uhr.jetzt() });
+  },
+  uebergabe_wecken: (db, id, nach) => {
+    const k = hole(db, "auftrag", id), e = k.eltern_id ? hole(db, "auftrag", String(k.eltern_id)) : undefined;
+    if (!e || e.zustand !== "wartet" || e.verantwortlich === k.verantwortlich) return;
+    if (nach === "laeuft" && laeufe(db, id).length) return;
+    ereignis(db, { art: "befund", auftrag_id: String(e.id), satz: `${k.verantwortlich} hat deine Übergabe „${k.titel}“ ${{ laeuft: "aufgenommen", geparkt: "angehalten", verworfen: "verworfen" }[nach] ?? nach}.`, daten: { art: "uebergabe", kind: id, nach } });
+    uebergang(db, "auftrag", String(e.id), "bereit", "uebergabe", { naechster_anlass: uhr.jetzt() });
   },
   kinder_verwerfen: (db, id) => {
     for (const k of kinder(db, id)) {
@@ -89,7 +96,7 @@ export function uebergang(db: Register, art: Maschine, id: string, nach: string,
     ereignis(db, { art: "uebergang", auftrag_id: bezug, frage_id: art === "frage" ? id : undefined, lauf_id: art === "lauf" ? id : undefined,
       schluessel: art === "todo" ? id : undefined, daten: { art, von, nach, anlass, nr: r.nr } });
     for (const n of NEBENWIRKUNGEN) {
-      if (n.art === art && (n.von === von || n.von === "*") && (n.nach === nach || n.nach === "*")) WIRKUNG[n.wirkung](db, id, nach);
+      if (n.art === art && (n.von === von || n.von === "*") && n.nach === nach) WIRKUNG[n.wirkung](db, id, nach);
     }
   });
 }
@@ -97,8 +104,8 @@ export function uebergang(db: Register, art: Maschine, id: string, nach: string,
 export type NeuerAuftrag = {
   art: "auftrag" | "unterauftrag" | "vorschlag" | "idee" | "dauerauftrag" | "system" | "eigener";
   wortlaut: string; wortlaut_quelle: string; titel: string; ziel: string; abnahme: string; abnahme_durch: string;
-  pruefer_noetig: boolean; verantwortlich: string; auftraggeber: string; quelle: string; bereich: string; arbeitsart: string;
-  eltern_id?: string; projekt?: string; schaetzung_min?: number; frist?: number; naechster_anlass?: number;
+  verantwortlich: string; auftraggeber: string; quelle: string; bereich: string; arbeitsart: string;
+  eltern_id?: string; projekt?: string; stufe_fest?: string; schaetzung_min?: number; frist?: number; naechster_anlass?: number;
   nachricht?: { kennung: string; text: string };
 };
 
@@ -109,9 +116,11 @@ function verbrauchtAls(db: Register, kennung: string): string | undefined {
   return z ? (z.art === "auftrag.angelegt" ? "auftrag" : "antwort") : undefined;
 }
 
-export function auftragAnlegen(db: Register, a: NeuerAuftrag, zusatz: object = {}): { id: string; kostenrahmen_cent: number } {
+export const echt = (v: unknown): string | undefined => String(v ?? "").trim().replace(/^(undefined|null)$/i, "") || undefined;
+
+export function auftragAnlegen(db: Register, a: NeuerAuftrag, zusatz: object = {}): { id: string } {
   return schritt(db, () => {
-    const fehlt = (["wortlaut", "ziel", "abnahme", "verantwortlich", "arbeitsart", "bereich"] as const).filter((f) => !a[f]);
+    const fehlt = (["wortlaut", "titel", "ziel", "abnahme", "verantwortlich", "arbeitsart", "bereich"] as const).filter((f) => !echt(a[f]));
     if (fehlt.length) throw new Error(`Auftrag: ${fehlt.join(", ")} fehlt`);
     if (a.art === "auftrag" && !a.nachricht?.text.includes(a.wortlaut)) throw new Error("Der Wortlaut steht so nicht in der Nachricht.");
     if (a.nachricht && verbrauchtAls(db, a.nachricht.kennung) === "antwort") throw new Error("Diese Nachricht war schon eine Antwort.");
@@ -120,16 +129,15 @@ export function auftragAnlegen(db: Register, a: NeuerAuftrag, zusatz: object = {
     regel("auftrag", NEU, zustand);
     const id = neueId();
     const t = uhr.jetzt();
-    const rahmen = a.schaetzung_min ? Math.round(a.schaetzung_min * regelZahl("cent_je_minute")) : regelZahl("kostenrahmen_standard_cent");
-    const { art, nachricht, pruefer_noetig, ...rest } = a;
+    const { art, nachricht, ...rest } = a;
     einfuegen(db, "auftrag", {
-      ...rest, eltern_id: a.eltern_id ?? null, projekt: a.projekt ?? null, schaetzung_min: a.schaetzung_min ?? null, frist: a.frist ?? null,
-      id, zustand, pruefer_noetig: pruefer_noetig ? 1 : 0, kostenrahmen_cent: rahmen, anlass: "neu", erstellt: t, geaendert: t,
+      ...rest, eltern_id: a.eltern_id ?? null, projekt: a.projekt ?? null, stufe_fest: a.stufe_fest ?? null, schaetzung_min: a.schaetzung_min ?? null, frist: inMs(a.frist),
+      id, zustand, pruefer_noetig: 0, kostenrahmen_cent: 0, anlass: "neu", erstellt: t, geaendert: t,
       naechster_anlass: a.naechster_anlass ?? (zustand === "bereit" ? t + regelMs("rueckgaengig_s") : null),
     });
     ereignis(db, { art: "auftrag.angelegt", wer: a.auftraggeber, auftrag_id: id, schluessel: nachricht?.kennung, satz: a.titel,
       daten: { art, quelle: a.quelle, eltern_id: a.eltern_id, zustand, ...zusatz } });
-    return { id, kostenrahmen_cent: rahmen };
+    return { id };
   });
 }
 
@@ -149,10 +157,10 @@ export function vorschlagAnlegen(db: Register, v: NeuerVorschlag): string {
     const { herkunft, frage: { ja, ...frage }, wirkung, ...a } = v;
     const frist = frage.frist ?? (wirkung?.termin ? letzteUhrzeit(regelText("vorschlag_verfaellt_uhr"), new Date(wirkung.termin.start).setHours(0, 0, 0, 0)) : undefined);
     const { id } = auftragAnlegen(db, { ...a, art: "vorschlag", quelle: "vorschlag" }, { herkunft, wirkung });
-    frageStellen(db, {
+    frageStellen(db, kurzFrage({
       auftrag_id: id, von: a.auftraggeber, art: "vorschlag", ...frage, frist, wenn_nichts: "Der Vorschlag verfällt.",
       optionen: [{ wert: "ja", text: ja ?? "Ja", folge: wirkung ? "Seneca übernimmt das so." : "Daraus wird ein Auftrag." }, { wert: "nein", text: "Nein", folge: "Der Vorschlag wird verworfen." }],
-    });
+    }));
     return id;
   });
 }
@@ -161,6 +169,38 @@ export type NeueFrage = {
   auftrag_id: string; von: string; text: string; was_passiert_ist: string; wenn_nichts: string; empfehlung: string;
   art: string; optionen: Option[]; roh?: string; wirkung_aussen?: string; ausgang_schluessel?: string; inhalt_hash?: string; frist?: number; kurz?: string; zeit_fuer?: string; mehr?: Record<string, unknown>;
 };
+
+export function ohneNummern(...felder: unknown[]): void {
+  const treffer = JSON.stringify(felder).match(new RegExp(`\\b0m[a-z0-9]{10,}\\b|\\d{${regelZahl("id_ziffern_ab")},}|\\b[0-9a-f]{40}\\b|\\b(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,12}\\b`));
+  if (treffer) throw new Error(`Das liest Antonio: „${treffer[0]}“ ist eine interne Nummer. Schreib neu in Alltagssprache, was gemeint ist (Links als lesbares Ziel, z. B. „PR 6411 bei Hermes“); Nummern und Belege gehören in den Bericht, nicht in den Text an ihn.`);
+}
+
+export function kurzFrage(f: NeueFrage): NeueFrage {
+  const lang = f.optionen.find((o) => o.text.length > regelZahl("frage_etikett_zeichen") || o.text.split(/\s+/).length > regelZahl("frage_etikett_woerter"));
+  if (f.text.length > regelZahl("frage_text_zeichen")) throw new Error(`Frage zu lang: text ist die Überschrift, ein Satz, höchstens ${regelZahl("frage_text_zeichen")} Zeichen; Hintergrund gehört in was_passiert_ist`);
+  if (lang) throw new Error(`Antwort-Etikett zu lang („${lang.text.slice(0, 30)}…“): text höchstens ${regelZahl("frage_etikett_woerter")} Wörter wie „Du führst sie“; der ganze Satz gehört in folge`);
+  const lesbar = [f.text, f.was_passiert_ist, f.wenn_nichts, f.empfehlung, f.kurz, f.zeit_fuer, f.optionen.map((o) => [o.text, o.folge, o.titel]), f.mehr]; ohneNummern(...lesbar);
+  const wahl = f.optionen.filter((o) => o.wert !== "spaeter").length;
+  const intern = JSON.stringify(lesbar).match(new RegExp(`\\b(${regelText("frage_sperrwoerter")})\\b|(^|[\\s"(])~?/[\\w.-]+/[\\w.-]+|\\b[\\w-]+\\.(ts|md|sh|json|sqlite|swift|ya?ml|py)\\b`, "i"));
+  if (f.text.trim().split(/\s+/).length < regelZahl("frage_woerter_min") || /:\s*\S+\??$|[.!…]\s*\?$/.test(f.text) || f.art === "vorschlag" && !(f.text.endsWith("?") && /^(Soll|Sollen|Darf|Dürfen|Kann|Können|Muss|Müssen|Will|Willst|Wollen|Möchtest|Ist|Sind|Hat|Haben|Hast|Bist|Wird|Werden|Gibt|Wie|Was|Wer|Wo|Wann|Warum|Wieso|Weshalb|Welche[nmrs]?|Wohin|Woher|Wen|Wem|Würdest|Magst|Brauchst|Brauchen|Passt|Reicht)\b/.test(f.text.split(/(?<=[.!:])\s+/).pop()!))) throw new Error(`Das ist kein ganzer Satz („${f.text}“): Antonio muss lesen können, was er entscheiden soll. Schreib Tätigkeit und Gegenstand aus, z. B. „Darf ich den PR kürzen und neu hochladen?“ statt „PR: wer?“. Ein Vorschlag ist ein Fragesatz mit Fragewort oder Hilfsverb am Anfang, z. B. „Soll ich den Fehlerbericht löschen?“, nie eine Aussage mit angehängtem Fragezeichen.`);
+  if (wahl < regelZahl("frage_antworten_min") || wahl > regelZahl("frage_antworten_max")) throw new Error(`Eine gute Frage hat ${regelZahl("frage_antworten_min")} bis ${regelZahl("frage_antworten_max")} Antworten, je mit ihrer Folge; du hast ${wahl} (Später kommt von selbst dazu).`);
+  if (intern) throw new Error(`Das liest Antonio: „${intern[0].replace(/^[\s"(]/, "")}“ ist ein internes Wort oder ein Dateipfad. Sag in Alltagssprache, was gemeint ist (statt „Kette“ z. B. „die Abfolge der Mitarbeiter“, statt Pfad: was die Datei tut).`);
+  return f;
+}
+
+export type Eintrag = { wer: string; geraet: string; kennung: string; wortlaut: string; art?: "entscheidung" | "vorliebe" | "korrektur" | "regel"; bezug?: string[]; ersetzt?: number; kern?: string; weg?: object; auftrag_id?: string; frage_id?: string };
+
+export function entscheidungFesthalten(db: Register, e: Eintrag): number {
+  return schritt(db, () => {
+    const bezug = e.bezug ?? [], nr = ereignis(db, { art: "entscheidung", wer: e.wer, geraet: e.geraet, schluessel: e.kennung, auftrag_id: e.auftrag_id, frage_id: e.frage_id, satz: e.wortlaut, daten: { text: e.wortlaut, art: e.art ?? "entscheidung", bezug, ersetzt: e.ersetzt, kern: e.kern, weg: e.weg } });
+    const grund = `Erledigt, weil Antonio um ${new Date(uhr.jetzt()).toTimeString().slice(0, 5)} entschieden hat: „${e.wortlaut.slice(0, regelZahl("titel_zeichen"))}“ (Eintrag ${nr}).`;
+    for (const b of bezug) {
+      const id = b.slice(b.indexOf(":") + 1), offen = b.startsWith("frage:") ? db.prepare("SELECT id FROM frage WHERE id = ? AND zustand = 'offen'").get(id) : b.startsWith("auftrag:") ? offeneFrage(db, id) : undefined;
+      if (offen) uebergang(db, "frage", String(offen.id), "zurueckgezogen", "entscheidung", { grund });
+    }
+    return nr;
+  });
+}
 
 export function frageStellen(db: Register, { kurz, zeit_fuer, mehr, ...f }: NeueFrage): string {
   return schritt(db, () => {
@@ -174,14 +214,22 @@ export function frageStellen(db: Register, { kurz, zeit_fuer, mehr, ...f }: Neue
     const optionen = f.optionen.some((o) => o.wert === "spaeter") ? f.optionen : [...f.optionen, { wert: "spaeter", text: "Später", folge: f.wenn_nichts }];
     einfuegen(db, "frage", {
       ...f, roh: f.roh ?? null, wirkung_aussen: f.wirkung_aussen ?? "keine", ausgang_schluessel: f.ausgang_schluessel ?? null,
-      inhalt_hash: f.inhalt_hash ?? null, frist: f.frist ?? null, id, optionen: JSON.stringify(optionen), zustand: "offen", gestellt: uhr.jetzt(),
+      inhalt_hash: f.inhalt_hash ?? null, frist: inMs(f.frist), id, optionen: JSON.stringify(optionen), zustand: "offen", gestellt: uhr.jetzt(),
     });
     ereignis(db, { art: "frage.gestellt", wer: f.von, auftrag_id: f.auftrag_id, frage_id: id, satz: f.text, daten: { art: f.art, wirkung_aussen: f.wirkung_aussen ?? "keine", kurz, zeit_fuer, ...mehr } });
     return id;
   });
 }
 
-export type Antwort = { frage_id: string; antwort: string; geraet: string; kennung: string; lokal?: boolean; inhalt_hash?: string; nachricht_kennung?: string };
+export function fristNachtragen(db: Register, f: Zeile, jetzt: number): Zeile {
+  const sperrt = ["laeuft", "bereit", "wartet"].includes(String(hole(db, "auftrag", String(f.auftrag_id)).zustand)) && jetzt - Number(f.gestellt) < regelMs("frage_frist_blockiert_h");
+  const start = regelUhrzeitNach("nachtruhe_bis", jetzt) < regelUhrzeitNach("nachtruhe_von", jetzt) ? regelUhrzeitNach("nachtruhe_bis", jetzt) : jetzt;
+  const frist = sperrt ? start + regelMs("frage_frist_blockiert_h") : naechsteUhrzeit(regelText("nachtruhe_von"), regelUhrzeitNach("fenster", jetzt));
+  setzen(db, "frage", String(f.id), { frist });
+  return { ...f, frist };
+}
+
+export type Antwort = { frage_id: string; antwort: string; geraet: string; kennung: string; lokal?: boolean; inhalt_hash?: string; nachricht_kennung?: string; frei?: boolean; text?: string };
 type AntwortErgebnis = { ergebnis: "angenommen" } | { ergebnis: "schon_beantwortet"; wahl: string; geraet: string; um: number } | { ergebnis: "abgelehnt"; grund: string };
 
 export function frageBeantworten(db: Register, a: Antwort): AntwortErgebnis {
@@ -189,7 +237,7 @@ export function frageBeantworten(db: Register, a: Antwort): AntwortErgebnis {
     const f = hole(db, "frage", a.frage_id);
     if (f.zustand === "beantwortet") return { ergebnis: "schon_beantwortet", wahl: String(f.antwort), geraet: String(f.antwort_geraet), um: Number(f.antwort_um) };
     if (f.zustand !== "offen") return { ergebnis: "abgelehnt", grund: String(f.zustand) };
-    if (!(JSON.parse(String(f.optionen)) as Option[]).some((o) => o.wert === a.antwort)) return { ergebnis: "abgelehnt", grund: "unbekannte_wahl" };
+    if (!(a.frei && a.antwort === "anders") && !(JSON.parse(String(f.optionen)) as Option[]).some((o) => o.wert === a.antwort)) return { ergebnis: "abgelehnt", grund: "unbekannte_wahl" };
     if (f.art === "ausfuehrliches_ja" && a.antwort === "ja" && (!["mac", "iphone"].includes(a.geraet) || a.inhalt_hash !== f.inhalt_hash)) {
       return { ergebnis: "abgelehnt", grund: "nur_mit_ganzem_inhalt" };
     }
@@ -201,21 +249,23 @@ export function frageBeantworten(db: Register, a: Antwort): AntwortErgebnis {
     uebergang(db, "frage", a.frage_id, "beantwortet", "antwort", {
       antwort: a.antwort, antwort_geraet: a.geraet, antwort_um: t, antwort_kennung: a.kennung, wirkt_ab: a.lokal ? t : t + regelMs("rueckgaengig_s"),
     });
+    const wahl = (JSON.parse(String(f.optionen)) as Option[]).find((o) => o.wert === a.antwort && o.wert !== "spaeter"), wortlaut = a.text ?? wahl?.text;
+    if (wortlaut && f.von !== "ausgang") entscheidungFesthalten(db, { wer: String(f.von), geraet: a.geraet, kennung: a.text ? a.kennung : `antwort:${a.kennung}`, wortlaut, kern: `Auf „${f.text}“ hat Antonio ${a.text ? "geantwortet" : `„${wahl!.text}“ gewählt: ${wahl!.folge}`}`, bezug: [`frage:${a.frage_id}`], auftrag_id: String(f.auftrag_id), frage_id: a.frage_id });
     return { ergebnis: "angenommen" };
   });
 }
 
-export function frageZuruecknehmen(db: Register, frageId: string): "angenommen" | "zu_spaet" {
+export function frageZuruecknehmen(db: Register, frageId: string, stimmtNicht = false): "angenommen" | "zu_spaet" {
   return schritt(db, () => {
     const f = hole(db, "frage", frageId);
-    if (f.zustand !== "beantwortet" || uhr.jetzt() >= Number(f.wirkt_ab) || hatWirkung(db, frageId)) return "zu_spaet";
-    uebergang(db, "frage", frageId, "offen", "rueckgaengig", { antwort: null, antwort_geraet: null, antwort_um: null, antwort_kennung: null, wirkt_ab: null });
+    if (f.zustand !== "beantwortet" || (!stimmtNicht && (uhr.jetzt() >= Number(f.wirkt_ab) || hatWirkung(db, frageId)))) return "zu_spaet";
+    uebergang(db, "frage", frageId, "offen", stimmtNicht ? "stimmt_nicht" : "rueckgaengig", { antwort: null, antwort_geraet: null, antwort_um: null, antwort_kennung: null, wirkt_ab: null });
     return "angenommen";
   });
 }
 
 function hatWirkung(db: Register, frageId: string): boolean {
-  return !!db.prepare("SELECT 1 FROM ereignis WHERE art = 'frage.wirkt' AND frage_id = ?").get(frageId);
+  return !!db.prepare("SELECT 1 FROM ereignis e JOIN frage f ON f.id = e.frage_id WHERE e.art = 'frage.wirkt' AND f.id = ? AND e.zeit >= COALESCE(f.antwort_um, 0)").get(frageId);
 }
 
 export function frageVertagen(db: Register, frageId: string, bis: number, geraet: string): void {
@@ -292,7 +342,7 @@ export function fortschreibung(db: Register, laufId: string, f: { letzter_stand:
     setzen(db, "lauf", laufId, { fortgeschrieben: 1 });
     setzen(db, "auftrag", auftragId, { letzter_stand: f.letzter_stand, naechster_schritt: f.naechster_schritt, schritt_nr: f.schritt_nr ?? null,
       schritt_gesamt: f.schritt_gesamt ?? null, geaendert: uhr.jetzt() });
-    ereignis(db, { art: "fortschreibung", lauf_id: laufId, auftrag_id: auftragId, beleg: f.beleg, satz: f.letzter_stand, daten: f });
+    ereignis(db, { art: "fortschreibung", wer: String(l.mitarbeiter), lauf_id: laufId, auftrag_id: auftragId, beleg: f.beleg, satz: f.letzter_stand, daten: f });
     return hole(db, "auftrag", auftragId);
   });
 }
@@ -306,7 +356,7 @@ export function todoSetzen(db: Register, a: TodoAktion): { id: string; ergebnis:
     if (a.aktion === "anlegen") {
       regel("todo", NEU, "offen");
       const id = neueId();
-      einfuegen(db, "todo", { herkunft: a.geraet, ...a.felder, id, zustand: "offen", revision: revision(db) + 1 });
+      einfuegen(db, "todo", { herkunft: a.geraet, ...a.felder, bereich: lebensbereich(String(a.felder?.titel ?? ""), a.felder?.bereich), id, zustand: "offen", revision: revision(db) + 1 });
       ereignis(db, { art: "todo.geaendert", geraet: a.geraet, schluessel: id, daten: { aktion: a.aktion } });
       return { id, ergebnis: "angenommen" };
     }
@@ -322,7 +372,7 @@ export function todoSetzen(db: Register, a: TodoAktion): { id: string; ergebnis:
     if (alt.zustand === "erledigt") return { id, ergebnis: "ueberholt", hinweis: "Schon erledigt. Abhaken gewinnt." };
     const verdraengt = Number(alt.revision) > (a.gesehen_revision ?? Infinity);
     if (verdraengt) ereignis(db, { art: "bearbeitung.verdraengt", geraet: a.geraet, schluessel: id, daten: { fassung: alt, geraet: a.geraet } });
-    const mehr: Felder = a.aktion === "verschieben" ? { verschoben_anzahl: Number(alt.verschoben_anzahl) + 1 } : {};
+    const mehr: Felder = { bereich: lebensbereich(String(a.felder?.titel ?? alt.titel), a.felder?.bereich ?? alt.bereich), ...(a.aktion === "verschieben" ? { verschoben_anzahl: Number(alt.verschoben_anzahl) + 1 } : {}) };
     setzen(db, "todo", id, { ...a.felder, ...mehr, revision: revision(db) + 1 });
     ereignis(db, { art: "todo.geaendert", geraet: a.geraet, schluessel: id, daten: { aktion: a.aktion } });
     return { id, ergebnis: "angenommen", hinweis: verdraengt ? "Woanders geändert, die andere Fassung steht im Verlauf." : undefined };
@@ -357,10 +407,23 @@ export function anzeigeSetzen(db: Register, a: { id?: string; projekt: string; a
     db.prepare(`INSERT INTO anzeige (id, projekt, art, titel, werte, beantwortet, besitzer, stand, zustand) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET titel = excluded.titel, werte = excluded.werte, stand = excluded.stand, zustand = excluded.zustand`)
       .run(id, a.projekt, a.art, a.titel, JSON.stringify(a.werte), a.beantwortet ?? null, a.besitzer, uhr.jetzt(), zustand);
-    ereignis(db, { art: "anzeige.geaendert", schluessel: id, wer: a.besitzer, daten: { anzeige_id: id, was: zustand } });
+    ereignis(db, { art: "anzeige.geaendert", schluessel: id, wer: a.besitzer, daten: { anzeige_id: id, was: zustand, ...(a.art === "tafel" && { werte: a.werte }) } });
     return id;
   });
 }
+
+export function seiteSetzen(db: Register, s: { id?: string; titel: string; besitzer: string; html: string; frage: string; ort: string; bereich: string; was: string; zustand?: string }): { id: string; fassung: string } {
+  return schritt(db, () => {
+    const id = s.id ?? neueId(), hash = createHash("sha256").update(s.html).digest("hex").slice(0, regelZahl("seite_hash_zeichen"));
+    db.prepare("INSERT OR IGNORE INTO seite_fassung (seite, hash, html, von, zeit, probe) VALUES (?, ?, ?, ?, ?, ?)").run(id, hash, s.html, s.besitzer, uhr.jetzt(), JSON.stringify({ fest: "ok" }));
+    db.prepare("DELETE FROM seite_fassung WHERE seite = ? AND hash != ? AND nr NOT IN (SELECT nr FROM seite_fassung WHERE seite = ? ORDER BY nr DESC LIMIT ?)").run(id, hash, id, regelZahl("seite_fassungen_max"));
+    anzeigeSetzen(db, { id, projekt: `seite:${id}`, art: "seite", titel: s.titel, werte: { frage: s.frage, ort: s.ort, bereich: s.bereich, fassung: hash }, besitzer: s.besitzer, zustand: s.zustand });
+    ereignis(db, { art: "seite.fassung", wer: s.besitzer, schluessel: id, daten: { seite: id, fassung: hash, was: s.was } });
+    return { id, fassung: hash };
+  });
+}
+
+export const anzeigeGesehen = (db: Register, id: string): void => void db.prepare("UPDATE anzeige SET zuletzt_angesehen = ?, zustand = IIF(zustand = 'grau', 'aktiv', zustand) WHERE id = ?").run(uhr.jetzt(), id);
 
 export function anzeigeEntfernen(db: Register, id: string, wer: string): void {
   const a = hole(db, "anzeige", id);
@@ -374,18 +437,24 @@ export function korrekturZuruecknehmen(db: Register, nr: number): string {
     if (zurueckgenommen(db, nr)) return "abgelehnt:schon_zurueckgenommen";
     const k = JSON.parse(String(e.daten));
     const sperre = k.ort === "sperre" ? hole(db, "auftrag", String(k.nachher)) : undefined;
-    if (k.ort === "profil" || k.ort === "fakt") wertSetzen(db, String(k.schluessel), k.vorher ?? "", "lernen");
     if (sperre && !["erledigt", "verworfen"].includes(String(sperre.zustand))) uebergang(db, "auftrag", String(sperre.id), "verworfen", "korrektur zurückgenommen");
     const umkehr = k.ort === "skill" ? `Skill „${k.ziel}“ zurückdrehen: „${k.nachher}“ wieder durch „${k.vorher}“ ersetzen.`
       : sperre?.zustand === "erledigt" ? `Sperre „${k.kern}“ aus dem Ausgang wieder entfernen, mit Prüffall.` : undefined;
     if (umkehr) {
       auftragAnlegen(db, {
         art: "system", wortlaut: umkehr, wortlaut_quelle: `korrektur:${nr}`, titel: umkehr.slice(0, regelZahl("titel_zeichen")),
-        ziel: "Der alte Stand gilt wieder", abnahme: k.ort === "skill" ? "skill_workshop meldet die Änderung" : "Prüffall zeigt den alten Stand", abnahme_durch: "beleg", pruefer_noetig: k.ort !== "skill",
+        ziel: "Der alte Stand gilt wieder", abnahme: k.ort === "skill" ? "skill_workshop meldet die Änderung" : "Prüffall zeigt den alten Stand", abnahme_durch: "beleg",
         verantwortlich: k.ort === "skill" ? String(e.wer ?? "seneca") : String(sperre?.verantwortlich), auftraggeber: "antonio", quelle: "du", bereich: "Privat", arbeitsart: k.ort === "skill" ? "skill" : "bauen",
       });
     }
     ereignis(db, { art: "korrektur.zurueckgenommen", schluessel: String(e.schluessel), daten: { korrektur_nr: nr } });
     return "angenommen";
   });
+}
+
+type Modellaufruf = { zweck: string; anbieter: string; modell: string; alias: string; tokens_ein: number; tokens_aus: number; latenz_ms: number; wartezeit_ms: number; status: string; fehler?: string; rueckfall_von?: string; gegenwert_cent?: number; wer?: string; lauf_id?: string };
+
+export function modellaufrufSchreiben(db: Register, m: Modellaufruf): void {
+  db.prepare("INSERT INTO modellaufruf (zeit, zweck, anbieter, modell, alias, tokens_ein, tokens_aus, latenz_ms, wartezeit_ms, status, fehler, rueckfall_von, gegenwert_cent, wer, lauf_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(uhr.jetzt(), m.zweck, m.anbieter, m.modell, m.alias, m.tokens_ein, m.tokens_aus, m.latenz_ms, m.wartezeit_ms, m.status, m.fehler?.slice(0, regelZahl("frei_fehler_zeichen")) ?? null, m.rueckfall_von ?? null, m.gegenwert_cent ?? 0, m.wer ?? null, m.lauf_id ?? null);
 }

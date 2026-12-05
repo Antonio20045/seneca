@@ -158,7 +158,7 @@ final class SenecaStore: ObservableObject {
         let neu: Abgleich
         switch e {
         case .schonBeantwortet(let wahl, let geraet, let um):
-            let f = stand?.braucht_dich?.first { $0.id == h.ziel }
+            let f = stand?.alleFragen.first { $0.id == h.ziel }
             neu = Abgleich(text: "Schon beantwortet · " + HeuteTafelLogik.antwortZeile(f, SenecaStand.Antwort(wahl: wahl, geraet: geraet, zeit: um)))
         case .abgelehnt where h.art.hasPrefix("todo."):
             neu = Abgleich(text: (stand?.todos?.first { $0.id == h.ziel }?.titel).map { "\($0) · Ging nicht mehr" } ?? "Ging nicht mehr", ansehen: true)
@@ -226,7 +226,7 @@ final class SenecaStore: ObservableObject {
             let war = isConnected
             isConnected = false
             connectionStatus = "Mac nicht erreichbar"
-            error = daten?.verbindung.letzterFehler?.text ?? (war ? "Die Verbindung zum Mac ist abgebrochen." : nil)
+            error = daten?.verbindung.letzterFehler?.text ?? (war ? "Die Verbindung zu Seneca ist abgebrochen." : nil)
             if war { failPending(SenecaError.offline) }
         case .neuKoppeln(let grund):
             isConnected = false
@@ -246,7 +246,10 @@ final class SenecaStore: ObservableObject {
 
     var aufPraesenz: (([[String: Any]]) -> Void)?
 
+    var aufSitzungenGeaendert: (() -> Void)?
+
     private func gatewayEreignis(_ name: String, _ payload: [String: Any]) {
+        if name == "sessions.changed" { aufSitzungenGeaendert?() }
         if name == "presence" { aufPraesenz?(payload["presence"] as? [[String: Any]] ?? []) }
         guard ["chat", "session.tool", "session.message"].contains(name), matchesSession(payload) else { return }
         receiveSessionEvent(name, payload)
@@ -659,6 +662,7 @@ final class SenecaStore: ObservableObject {
         lastSync = now
         isConnected = false
         connectionStatus = ProcessInfo.processInfo.environment["SENECA_DEMO_OFFLINE"] == "1" ? "Mac nicht erreichbar" : "Demo"
+        if ProcessInfo.processInfo.environment["SENECA_DEMO_OHNE_TAG"] == "1" { today = nil }
     }
     #endif
 }

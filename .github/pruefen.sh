@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
-BUDGET=("plugin/src/register|610" "plugin/src/arbeitsdienst|780" "plugin/src/pforte|1170" "plugin/src/ausgang|250"
-  "plugin/src/lernen|120" "plugin/src/zugang|310" "plugin/src/quellen|400" "plugin/src/index.ts plugin/src/regeln.ts plugin/src/team.ts|360"
-  "plugin/src|4000" "plugin/pruefffaelle|1500" ".github/pruefen.sh|150" ".github/workflows|150"
-  "apps/Mac|28737" "apps/iPhone|20658" "apps/SenecaKern|11092")
+BUDGET=("plugin/src/register|800" "plugin/src/arbeitsdienst|1075" "plugin/src/pforte|1797" "plugin/src/ausgang|332" "plugin/src/mitarbeiter|50"
+  "plugin/src/lernen|138" "plugin/src/modelle|160" "plugin/src/zugang|313" "plugin/src/quellen|404" "plugin/src/index.ts plugin/src/regeln.ts plugin/src/team.ts|380"
+  "plugin/src|5435" "plugin/pruefffaelle|2531" ".github/pruefen.sh|150" ".github/workflows|150"
+  "apps/Mac|23150" "apps/iPhone|20658" "apps/SenecaKern|11349")
 TRY_BESTAND=602
 ERLAUBT=" openclaw typescript @types/node typebox yaml "
-PF_MAX=12
-MODULE="arbeitsdienst pforte ausgang lernen zugang quellen"
+PF_MAX=16
+MODULE="arbeitsdienst pforte ausgang lernen zugang quellen mitarbeiter modelle"
 fehler=0
 melde() { echo "$1: $2"; fehler=1; }
 verbot() { local r=$1 t; shift; t=$(rg -n "$@" 2>/dev/null) && melde "$r" "$t"; }
@@ -68,7 +68,7 @@ for p in $(dateien '*package.json'); do
 done
 
 for f in $(dateien '*.md'); do
-  case $f in README.md) max=60 ;; ARCHITEKTUR.md) max=250 ;; team/*/rolle.md | team/engineer/bauregeln.md) max=60 ;; *) melde P12 "$f nicht erlaubt"; continue ;; esac
+  case $f in README.md) max=60 ;; ARCHITEKTUR.md) max=250 ;; team/*/rolle.md | team/engineer/bauregeln.md) max=60 ;; team/skills/*/SKILL.md) max=120 ;; *) melde P12 "$f nicht erlaubt"; continue ;; esac
   n=$(wc -l < "$f"); [ "$n" -le "$max" ] || melde P12 "$f: $n Zeilen > $max"
 done
 t=$(dateien | rg '(^|/)docs/') && melde P12 "docs/ verboten: $t"
@@ -88,5 +88,7 @@ for n in $(rg -o --no-filename -P -r '$1' '^export (?:async )?(?:function|const|
   [ "$(rg -lw "$n" plugin -g '*.ts' | wc -l)" -ge 2 ] || melde P14 "toter Export $n"
 done
 
-[ $fehler = 0 ] && echo "pruefen: alle 14 Prüfungen bestanden"
+verbot P15 -e '(~|/|")Bereiche/' $PRUEFBAR
+
+[ $fehler = 0 ] && echo "pruefen: alle 15 Prüfungen bestanden"
 exit $fehler

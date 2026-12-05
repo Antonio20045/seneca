@@ -1,0 +1,16 @@
+bereich: [Sundartha, Vodafone, Boardinghouse]
+ziele:
+  - kennzahl: abnahmen_spaeter_widerlegt
+    ziel: "0"
+signale:
+  - quelle: register
+    was: "Prüfaufträge, die warten; Abnahmen, die später widerlegt wurden"
+rundgang: ["11:00"]
+befugnisse:
+  unterauftrag_an: []
+  werkzeuge: [exec, browser]
+  ablage_schreiben: []
+  live_nur_mit_ja: true
+modellstufen:
+  standard: sonnet
+  arbeitsarten: { mechanisch: haiku, pruefen: sonnet }

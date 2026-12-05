@@ -61,6 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 enum Start {
     static func main() {
         if HeuteBild.ziel != nil { MainActor.assumeIsolated { HeuteBild.laufe() } }
+        #if DEBUG
+        if let o = DiktatFilm.ordner { MainActor.assumeIsolated { DiktatFilm.laufe(o) } }
+        #endif
         SenecaNativApp.main()
     }
 }
@@ -102,7 +105,7 @@ struct SenecaNativApp: App {
             }
             CommandMenu("Seiten") {
                 ForEach(Array(Seite.leiste.enumerated()), id: \.element) { i, s in
-                    Button(s.titel) { modell.gehe(s) }
+                    Button(s.titel) { if s == .chat { if modell.route.seite != .chat { modell.zeigeGespraechSeite() } } else { modell.gehe(s) } }
                         .keyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: .command)
                         .disabled(modell.zustand != .bereit)
                 }
@@ -111,13 +114,15 @@ struct SenecaNativApp: App {
                 Button("Suchen …") { modell.schalteSuche() }
                     .keyboardShortcut("k", modifiers: .command)
                 Button("Modell für diesen Chat wählen …") { modell.oeffneModellwahl() }
-                    .keyboardShortcut("m", modifiers: [.command, .shift])
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
             }
             CommandGroup(replacing: .help) {
                 Button("Tastenkürzel") { modell.hilfeOffen = true }
                     .disabled(modell.zustand != .bereit)
             }
             CommandGroup(after: .sidebar) {
+                Button("Ablage im Finder öffnen") { NSWorkspace.shared.open(URL(fileURLWithPath: NSHomeDirectory() + "/Ablage", isDirectory: true)) }
+                    .keyboardShortcut("a", modifiers: [.command, .option])
                 Button(modell.gespraechAn ? "Gespräch ausblenden" : "Gespräch einblenden") { modell.schalteGespraech() }
                     .keyboardShortcut("\\", modifiers: .command)
                     .disabled(modell.zustand != .bereit)
@@ -184,14 +189,25 @@ struct SenecaNativApp: App {
         meeting.stand = { [weak modell] in modell?.store.stand }
         meeting.handle = { [weak modell] a, z, w in modell?.store.handle(a, ziel: z, wert: w) }
         meeting.oeffneFenster = { openWindow(id: "meeting") }
+        meeting.zeigeMeetings = { [weak modell] in modell?.zeigeFenster(Route(.meetings)) }
+        meeting.rufe = { [weak modell] f, p in guard let modell else { throw SenecaError.offline }; return try await modell.store.rufe(f, params: p) }
+        modell.meetings.lesen = { [weak modell] p in guard let modell else { throw SenecaError.offline }; return try await modell.store.rufe("seneca.lesen", params: p) }
         meeting.melde = { [weak modell] k, t, x, kn in Task { await modell?.dienste.mitteilungen.zeigeMeeting(k, t, x, kn) } }
         if !MacPfade.nebenher { meeting.starteWache() }
         #if DEBUG
         if ProcessInfo.processInfo.environment["SENECA_MENUE_PROBE"] != nil {
             Task { await MenueProbe.laufe(dienste: modell.dienste) }
         }
+        if let datei = DiktatSicht.datei {
+            Task { await DiktatSicht.laufe(diktat, datei: datei) }
+        }
         if let art = ProcessInfo.processInfo.environment["SENECA_DIKTAT_BLASE"] {
             Task { try? await Task.sleep(for: .seconds(1.5)); diktat.blasenProbe(art) }
+        }
+        if ProcessInfo.processInfo.environment["SENECA_DIKTAT_FERN"] != nil {
+            DistributedNotificationCenter.default().addObserver(forName: .init("de.antonio.seneca.diktat-probe"), object: nil, queue: .main) { n in
+                MainActor.assumeIsolated { diktat.blasenProbe(n.object as? String ?? "") }
+            }
         }
         #endif
         if !MacPfade.nebenher { await diktat.starte() }

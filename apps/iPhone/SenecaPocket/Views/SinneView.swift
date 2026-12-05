@@ -20,10 +20,11 @@ struct SinneInhalt: View {
     @State private var orte: [SinnOrt] = []
     @State private var hinweis: String?
     @State private var speichert = false
+    @State private var laufFehlt = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Seneca merkt von selbst, wenn du an einem deiner Orte ankommst oder gehst, liest deine Termine und Trainings und meldet sich einmal am Tag. Alles geht nur an deinen Mac.")
+            Text("Seneca merkt von selbst, wenn du an einem deiner Orte ankommst oder gehst, liest deine Termine und Trainings und meldet sich einmal am Tag. Alles geht nur an Seneca.")
                 .schrift(.text)
                 .foregroundStyle(Stil.tinte.zweit)
                 .fixedSize(horizontal: false, vertical: true)
@@ -34,6 +35,9 @@ struct SinneInhalt: View {
                 Zeile(titel: "Kalender", unter: "Seneca liest die Termine aller Kalender auf diesem iPhone.",
                       hinten: .text(sinne.kalenderErlaubt ? "erlaubt" : "Erlauben"),
                       aktion: sinne.kalenderErlaubt ? nil : { Task { await sinne.kalenderFragen() } })
+                Zeile(titel: "Läufe", unter: "Seneca zeichnet deine Läufe auf und legt sie in Apple Health ab.",
+                      hinten: .text(laufFehlt ? "Erlauben" : "erlaubt"),
+                      aktion: laufFehlt ? { Task { await HealthStatistik.laufErlaubnisFragen(); laufFehlt = await HealthStatistik.laufErlaubnisFehlt() } } : nil)
                 Zeile(titel: "Mitteilungen", unter: "Seneca meldet sich, wenn du nach Hause kommst.",
                       hinten: .text(sinne.mitteilungenErlaubt ? "erlaubt" : "Erlauben"),
                       linie: false,
@@ -79,6 +83,7 @@ struct SinneInhalt: View {
             orte = sinne.orte
             sinne.rechteLesen()
         }
+        .task { laufFehlt = await HealthStatistik.laufErlaubnisFehlt() }
     }
 
     private var hausnummerFehlt: Bool { sinne.orte.contains { $0.id == "koeln" && $0.adresse == SinnOrt.standard[2].adresse } }

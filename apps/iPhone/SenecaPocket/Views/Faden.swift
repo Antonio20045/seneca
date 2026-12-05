@@ -13,6 +13,8 @@ struct FadenLayer: View {
 
     @EnvironmentObject var chat: ChatService
     @EnvironmentObject var store: SenecaStore
+    @ObservedObject var seiten = SeitenBestand.gemeinsam
+    @Environment(\.wege) var wege
 
     @State var feld = ""
     @FocusState var fokus: Bool
@@ -33,6 +35,8 @@ struct FadenLayer: View {
     @State var anhangWahl = false
     @State var sucht = ProcessInfo.processInfo.environment["SENECA_DEMO_SUCHE"] != nil
     @State var markiert: String?
+    @State var frageOffen = false
+    @State private var offenId: String?
 
     var obenMarke: CGFloat { messung.masse["ende"].map { messung.markeUnten + Self.luftUnten - $0 } ?? .infinity }
     static let luftUnten = Stil.abstand.xl
@@ -49,18 +53,15 @@ struct FadenLayer: View {
         return h.finalize()
     }
 
-    private var offeneFrage: SenecaStand.Frage? {
-        guard partner.id != ChatPartner.seneca.id, let s = store.stand else { return nil }
-        return TeamLogik.offeneFragen(s).first { $0.von == partner.kopfName }
+    private var offeneFragen: [SenecaStand.Frage] {
+        guard let s = store.stand else { return [] }
+        return TeamLogik.offeneFragen(s).filter { $0.von == partner.kopfName }
     }
 
     var body: some View {
         ScrollViewReader { proxy in
             Seite(scrollt: false) {
                 VStack(spacing: 0) {
-                    if let f = offeneFrage {
-                        MehrKarte(f: f, antworte: { store.antworte(frage: f.id, wahl: $0) }, andereZeit: { feld = "Lieber um "; fokus = true }).padding(.top, 8).padding(.bottom, 4)
-                    }
                     zustandsZeile
                     fadenBereich(proxy)
                         .overlay(alignment: .bottom) { neuKnopf(proxy) }
@@ -73,27 +74,31 @@ struct FadenLayer: View {
                     guard allowTap() else { return }
                     model.dismissKeyboard()
                     zurueck()
-                }, waehle: { p in guard allowTap() else { return }; gewaehlt(p, proxy) }, suchen: { model.dismissKeyboard(); sucht = true })
+                }, zurueckZiel: zurueckZiel, waehle: { p in guard allowTap() else { return }; gewaehlt(p, proxy) }, suchen: { model.dismissKeyboard(); sucht = true })
                 .fullScreenCover(isPresented: $sucht) {
                     SucheSicht(speicher: chat.speicher, springe: { t in sucht = false; springe(t, proxy) }, fertig: { sucht = false })
                 }
             }
             .unten {
                 VStack(alignment: .leading, spacing: 18) {
-                    if let l = ChatTafelLogik.laeuft(store.stand) { HStack { ChatLaeuftZeile(satz: l); anhaltenKnopf } }
-                    if let r = offeneFrage?.rueckfragen, !r.isEmpty, feldLeer {
-                        ScrollView(.horizontal) {
-                            HStack(spacing: 8) {
-                                ForEach(r, id: \.self) { t in
-                                    Button { _ = model.senden(t, an: partner) } label: {
-                                        Text(t).font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.akzent).padding(.horizontal, 16).frame(height: 44)
-                                            .overlay(Capsule().strokeBorder(TafelFarbe.himmel.opacity(0.45), lineWidth: 1))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
+                    if let l = ChatTafelLogik.laeuft(store.stand, bei: partner) { HStack { ChatLaeuftZeile(satz: l); anhaltenKnopf } }
+                    if let stand = store.stand, !offeneFragen.isEmpty {
+                        let fragen = offeneFragen
+                        ChatFragenStapel(anzahl: fragen.count, eng: keyboardHeight > 0) {
+                            ForEach(fragen) { f in
+                                ChatFrageZeile(f: f, stand: stand, rueckfragen: feldLeer && f.id == fragen.first?.id ? f.rueckfragen ?? [] : [],
+                                               offen: Binding(get: { frageOffen && offenId == f.id }, set: { frageOffen = $0; offenId = f.id }),
+                                               antworte: { store.antworte(frage: f.id, wahl: $0) },
+                                               andereZeit: { feld = "Lieber um "; fokus = true },
+                                               rueckfrage: { _ = model.senden($0, an: partner) })
                             }
                         }
-                        .scrollIndicators(.hidden).padding(.bottom, -8)
+                    }
+                    if let c = SeiteLogik.chip(seiten.seiten, besitzer: partner.id, angesehen: seiten.angesehen) {
+                        SeitenChip(titel: c.titel) { guard allowTap() else { return }; seiten.wunsch = c.id; wege.oeffne(.statistik) }
+                            #if DEBUG
+                            .task { if ProcessInfo.processInfo.environment["SENECA_SEITEN_KETTE"] == "1" { await seitenPause(5); seiten.wunsch = c.id; wege.oeffne(.statistik) } }
+                            #endif
                     }
                     schreibzeile
                 }
@@ -142,6 +147,7 @@ struct FadenLayer: View {
             #if DEBUG
             if let text = ProcessInfo.processInfo.environment["SENECA_DEMO_ENTWURF"] { feld = text }
             demoAnhang(ProcessInfo.processInfo.environment)
+            if ProcessInfo.processInfo.environment["SENECA_DEMO_FRAGEOFFEN"] == "1" { frageOffen = true; offenId = offeneFragen.first?.id }
             if ProcessInfo.processInfo.environment["SENECA_DEMO_FOKUS"] == "1" {
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(1.2))
@@ -158,9 +164,7 @@ struct FadenLayer: View {
             model.stoppeVorlesen()
         }
         .onChange(of: model.entwurfTick) { _, _ in if feldLeer { feld = chat.entwurf(fuer: partner) } }
-        .onChange(of: model.sprechWunsch) { _, _ in sprechWunschErfuellen() }
         .onAppear {
-            sprechWunschErfuellen()
             #if DEBUG
             if let t = ProcessInfo.processInfo.environment["SENECA_DEMO_WARTET"], model.wartet.isEmpty { _ = model.senden(t, an: partner) }
             #endif
@@ -171,6 +175,7 @@ struct FadenLayer: View {
         }
         .onChange(of: fokus) { _, offen in
             model.tippt = offen
+            if offen { frageOffen = false }
             if offen { model.zuhoerEnde(.getippt); model.stoppeVorlesen() }
         }
         .onChange(of: model.keyboardDismissTick) { _, _ in fokus = false }
@@ -186,7 +191,7 @@ struct FadenLayer: View {
     private func wartetHier(_ w: ConversationModel.Wartend) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             FadenFrage(text: w.text, breite: m.size.width, zeit: w.zeit).frame(maxWidth: .infinity, alignment: .trailing)
-            Text("Dein Mac schläft. Ich gebe es weiter, sobald er aufwacht.")
+            Text("Gerade keine Verbindung. Ich gebe es weiter, sobald sie wieder steht.")
                 .font(Sundartha.grotesk(17)).foregroundStyle(TafelFarbe.text).zeilenHoehe(24, schrift: 17).padding(.top, 12)
             HStack(spacing: 14) {
                 Text("wartet hier · Stand \(HeuteTafelLogik.uhr(w.zeit.timeIntervalSince1970 * 1000))").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.leise)
@@ -220,7 +225,6 @@ struct FadenLayer: View {
             .coordinateSpace(name: "faden-inhalt")
         }
         .scrollIndicators(.hidden)
-        .environment(\.chatSerif, true)
         .mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 70); Color.black } }
         .defaultScrollAnchor(ankerAktiv ? .top : .bottom)
         .scrollDismissesKeyboard(.interactively)

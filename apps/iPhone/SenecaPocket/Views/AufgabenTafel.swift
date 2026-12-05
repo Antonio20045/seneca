@@ -3,13 +3,13 @@ import SwiftUI
 enum AufgabenTafelLogik {
     static let zahl = ["Nichts", "Eine", "Zwei", "Drei", "Vier", "Fünf", "Sechs", "Sieben", "Acht", "Neun", "Zehn"]
 
-    static func unter(_ t: SenecaStand.Todo, mitZeit: Bool) -> String {
-        [t.bereich, t.oeffnet, mitZeit ? t.geplant_von.map { HeuteTafelLogik.uhr($0) } : nil, t.dauer_min.map { "\(Int($0)) Min" }]
+    static func unter(_ t: SenecaStand.Todo, jetzt: Double) -> String {
+        [TafelFarbe.bereichWort(t.bereich), t.oeffnet, t.bis_wann.map { HeuteTafelLogik.frist($0, jetzt: jetzt) }, t.dauer_min.map { "\(Int($0)) Min" }]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
     static func fertigUnter(_ f: SenecaStand.Aufgaben.Fertig) -> String {
-        f.satz ?? [f.von == "seneca" ? "Seneca" : f.bereich, f.um.map { HeuteTafelLogik.uhr($0) }].compactMap { $0 }.joined(separator: " · ")
+        f.satz ?? [f.von == "seneca" ? "Seneca" : TafelFarbe.bereichWort(f.bereich), f.um.map { HeuteTafelLogik.uhr($0) }].compactMap { $0 }.joined(separator: " · ")
     }
 
     static func zaehler(_ z: SenecaStand.Aufgaben.Zaehler) -> String {
@@ -63,8 +63,8 @@ struct AufgabenTafel: View {
             TafelSatz(vor: satz.0, akzent: satz.1, groesse: offline ? 30 : 32, hoehe: offline ? 1.1 : 1.08)
                 .padding(.top, leer && !offline ? 8 : 14).padding(.bottom, offline || leer ? 6 : 0)
             if offline {
-                TafelKopf(links: "HEUTE", rechts: store.wartendeTodos.isEmpty && store.neueTodos.isEmpty ? nil : "TEILS NOCH NICHT AM MAC").padding(.top, 14).padding(.bottom, 2)
-                ForEach(offen.filter { !store.wartendeTodos.contains($0.id) }) { zeile($0, mitZeit: true) }
+                TafelKopf(links: "Heute", rechts: store.wartendeTodos.isEmpty && store.neueTodos.isEmpty ? nil : "Teils noch nicht übertragen").padding(.top, 14).padding(.bottom, 2)
+                ForEach(offen.filter { !store.wartendeTodos.contains($0.id) }) { zeile($0) }
                 neueZeilen
                 ForEach(offen.filter { store.wartendeTodos.contains($0.id) }) { zeile($0) }
             } else if let g = a.gruppe, !leer {
@@ -72,23 +72,23 @@ struct AufgabenTafel: View {
                 ForEach(offen.filter { g.ids.contains($0.id) }) { zeile($0) }
                 let rest = offen.filter { !g.ids.contains($0.id) }
                 if !rest.isEmpty || !store.neueTodos.isEmpty {
-                    TafelKopf(links: "IN RUHE").padding(.top, 14).padding(.bottom, 2)
-                    ForEach(rest) { zeile($0, mitZeit: true) }
+                    TafelKopf(links: "In Ruhe").padding(.top, 14).padding(.bottom, 2)
+                    ForEach(rest) { zeile($0) }
                     neueZeilen
                 }
             } else if !leer {
-                TafelKopf(links: "HEUTE").padding(.top, 14).padding(.bottom, 2)
-                ForEach(offen) { zeile($0, mitZeit: true) }
+                TafelKopf(links: "Heute").padding(.top, 14).padding(.bottom, 2)
+                ForEach(offen) { zeile($0) }
                 neueZeilen
             }
             if !fertig.isEmpty {
-                TafelKopf(links: leer ? "ERLEDIGT HEUTE" : "ERLEDIGT", rechts: leer ? "\(fertig.count)" : nil).padding(.top, eng ? 14 : 10).padding(.bottom, eng ? 2 : 0)
+                TafelKopf(links: leer ? "Heute erledigt" : "Erledigt", rechts: leer ? "\(fertig.count)" : nil).padding(.top, eng ? 14 : 10).padding(.bottom, eng ? 2 : 0)
                 ForEach(fertig) { f in
                     TodoZeile(titel: f.titel, unter: AufgabenTafelLogik.fertigUnter(f), kreis: .fertig).transition(.opacity)
                 }
             }
             if let jeden = a.jeden_tag, !jeden.isEmpty, !offline {
-                TafelKopf(links: "JEDEN TAG").padding(.top, eng ? 14 : 10).padding(.bottom, eng ? 2 : 0)
+                TafelKopf(links: "Jeden Tag").padding(.top, eng ? 14 : 10).padding(.bottom, eng ? 2 : 0)
                 Fliess {
                     ForEach(jeden) { j in
                         Button { if !j.erledigt { store.todo("erledigt", j.id) } } label: {
@@ -102,7 +102,7 @@ struct AufgabenTafel: View {
             if offline {
                 HStack(alignment: .top, spacing: 10) {
                     Circle().strokeBorder(TafelFarbe.leise, style: StrokeStyle(lineWidth: 1.5, dash: [2, 1.6])).frame(width: 9, height: 9).padding(.top, 5)
-                    Text("Gestrichelt heißt: noch nicht beim Mac. Nichts davon geht verloren, auch nicht, wenn du die App schließt.")
+                    Text("Gestrichelt heißt: noch nicht bei Seneca. Nichts davon geht verloren, auch nicht, wenn du die App schließt.")
                         .font(Sundartha.grotesk(13)).zeilenHoehe(19, schrift: 13).foregroundStyle(TafelFarbe.leise)
                 }
                 .padding(.top, 16)
@@ -157,7 +157,7 @@ struct AufgabenTafel: View {
         HStack(spacing: 10) {
             Circle().strokeBorder(TafelFarbe.leise, lineWidth: 1.5).frame(width: 8, height: 8)
             Text("Kein Netz").font(Sundartha.grotesk(13)).foregroundStyle(TafelFarbe.text)
-            Text("STAND \(HeuteTafelLogik.uhr(stand.jetzt))").mono(11).foregroundStyle(TafelFarbe.leise)
+            Text("Stand \(HeuteTafelLogik.uhr(stand.jetzt))").mono(11).foregroundStyle(TafelFarbe.leise)
         }
         .padding(.horizontal, 14).frame(height: 36)
         .background(Capsule().fill(Color.white.opacity(0.07)))
@@ -166,18 +166,18 @@ struct AufgabenTafel: View {
     @ViewBuilder private var neueZeilen: some View {
         ForEach(store.neueTodos) { h in
             if case .objekt(let f)? = h.wert, case .text(let titel)? = f["titel"] {
-                TodoZeile(titel: titel, unter: "wartet auf den Mac · eben angelegt", kreis: .wartet)
+                TodoZeile(titel: titel, unter: "wartet auf Seneca · eben angelegt", kreis: .wartet)
             }
         }
     }
 
-    private func zeile(_ t: SenecaStand.Todo, mitZeit: Bool = false) -> some View {
+    private func zeile(_ t: SenecaStand.Todo) -> some View {
         let wartet = store.wartendeTodos.contains(t.id)
         let gruen = frisch.contains(t.id) && !offline
         return WischZeile(offenLinks: $offenLinks, id: t.id, aktiv: !wartet, erledigt: { abhaken(t) },
                           verschiebe: { tag in store.todo("verschieben", t.id, ["tag": tag.map { .text($0) } ?? .leer]) }) {
             Button { if !wartet { bearbeite = t } } label: {
-                TodoZeile(titel: t.titel, unter: wartet && !gruen ? "abgehakt, wird übertragen" : AufgabenTafelLogik.unter(t, mitZeit: mitZeit),
+                TodoZeile(titel: t.titel, unter: wartet && !gruen ? "abgehakt, wird übertragen" : AufgabenTafelLogik.unter(t, jetzt: jetzt),
                           kreis: gruen ? .fertig : wartet ? .abgehakt : .offen) { abhaken(t) }
             }
             .buttonStyle(.plain)

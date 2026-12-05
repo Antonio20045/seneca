@@ -33,11 +33,20 @@ struct WasStehtAnIntent: AppIntent {
     }
 }
 
+struct LaufStartenIntent: AppIntent {
+    static var title: LocalizedStringResource = "Lauf starten"
+    static var openAppWhenRun = true
+
+    @MainActor func perform() async throws -> some IntentResult {
+        LaufAufnahme.shared.vorbereiten(plan: nil, liste: [])
+        LaufAufnahme.shared.starten()
+        return .result()
+    }
+}
+
 struct SenecaKurzbefehle: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: SenecaSagenIntent(),
-                    phrases: ["\(.applicationName) etwas sagen", "Mit \(.applicationName) sprechen", "Sprich mit \(.applicationName)"],
-                    shortTitle: "Seneca etwas sagen", systemImageName: "mic")
+        AppShortcut(intent: LaufStartenIntent(), phrases: ["Lauf starten mit \(.applicationName)", "\(.applicationName) Lauf starten"], shortTitle: "Lauf starten", systemImageName: "figure.run")
         AppShortcut(intent: AufgabeEintragenIntent(),
                     phrases: ["Aufgabe in \(.applicationName) eintragen", "\(.applicationName) Aufgabe eintragen", "Neue Aufgabe für \(.applicationName)"],
                     shortTitle: "Aufgabe eintragen", systemImageName: "plus.circle")
@@ -86,7 +95,7 @@ enum Eingang {
 
     static func antwort(_ titel: String, angekommen: Bool) -> String {
         angekommen ? "„\(titel)“ steht jetzt bei deinen Aufgaben für heute."
-                   : "„\(titel)“ steht bei deinen Aufgaben für heute. Dein Mac bekommt sie, sobald er erreichbar ist."
+                   : "„\(titel)“ steht bei deinen Aufgaben für heute. Seneca bekommt sie, sobald die Verbindung steht."
     }
 
     static func wasStehtAn() async -> String {

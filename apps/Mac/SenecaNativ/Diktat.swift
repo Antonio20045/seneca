@@ -447,7 +447,6 @@ final class DiktatDienst: ObservableObject {
     private var beendetHinweisArbeit: Task<Void, Never>?
     private var zustandSeit = Date()
     private(set) var aufnahmeBeginn = Date()
-    @Published var imFeld = false
     private var startKontext: String?
     private var senecaKontext: String?
     private var zielApp: NSRunningApplication?
@@ -483,22 +482,29 @@ final class DiktatDienst: ObservableObject {
                 .sink { [weak self] _ in MainActor.assumeIsolated { self?.erneuereTaste() } }
                 .store(in: &abos)
         }
-        async let modell: Void = waermeVor()
         if einstellungen.an { await rechte.frageErstmals() }
-        await modell
     }
 
     private var abos: Set<AnyCancellable> = []
 
+    private var ladeLauf: Task<Void, Never>?
+
     func waermeVor() async {
-        do {
-            try await erkenner.waermeVor()
-            modellBereit = true
-            modellFehler = nil
-        } catch {
-            modellBereit = false
-            modellFehler = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        if modellBereit { return }
+        if let l = ladeLauf { await l.value; return }
+        let l = Task { @MainActor in
+            do {
+                try await self.erkenner.waermeVor()
+                self.modellBereit = true
+                self.modellFehler = nil
+            } catch {
+                self.modellBereit = false
+                self.modellFehler = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
         }
+        ladeLauf = l
+        await l.value
+        ladeLauf = nil
     }
 
     func erneuereTaste() {
@@ -516,6 +522,8 @@ final class DiktatDienst: ObservableObject {
     }
 
     #if DEBUG
+    var blasenPruefung: [String: Any]? { blase.pruefung }
+
     func blasenProbe(_ art: String) {
         guard MacPfade.profil != .echt || HeuteBild.ziel != nil || (Hintergrund.aktiv && ProcessInfo.processInfo.environment["SENECA_DATEN"] != nil) else { return }
         wacheAus = true
@@ -674,6 +682,7 @@ final class DiktatDienst: ObservableObject {
             do {
                 _ = try a.starte()
                 self.aufnahme = a
+                if !self.modellBereit { Task { await self.waermeVor() } }
                 self.aufnahmeBeginn = Date()
                 self.letzterAusschlag = Date()
                 self.zielApp = NSApp.isActive ? nil : DiktatFremdeApp.vorne

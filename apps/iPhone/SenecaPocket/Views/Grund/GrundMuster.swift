@@ -93,7 +93,6 @@ struct GrundMuster: View {
 
             AbschnittKopf("Schreiben")
             SchreibFeld("Frag Seneca etwas", text: $entwurf, senden: {})
-                .links { RundKnopf("mic", beschriftung: "Sprechen") {} }
             SchreibFeld("Neue Aufgabe", text: .constant(""), zeilen: 1...1, eingabeSendet: true, senden: {})
                 .padding(.top, Stil.abstand.s)
             HauptKnopf("Eintragen", breit: true) {}
@@ -103,7 +102,7 @@ struct GrundMuster: View {
                 .padding(.top, Stil.abstand.s)
             AbschnittKopf("Zustände")
             LadeZeile("Seneca schreibt …")
-            HinweisZeile("Stand von 7:12, der Mac antwortet gerade nicht.", art: .offline)
+            HinweisZeile("Stand von 7:12, Seneca ist gerade nicht erreichbar.", art: .offline)
             HinweisZeile("Nicht gesendet.", art: .fehler, aktion: ("Nochmal senden", {}))
             LeerSatz("Nichts braucht dich gerade.")
 

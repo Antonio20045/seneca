@@ -5,7 +5,7 @@ enum MenueTafelLogik {
 
     static func fokusBis(_ s: SenecaStand) -> Double? { s.ruhe?.grund == "fokus" ? s.ruhe?.bis : nil }
 
-    static func fragen(_ s: SenecaStand) -> [SenecaStand.Frage] { (s.braucht_dich ?? []).filter { $0.antwort == nil } }
+    static func fragen(_ s: SenecaStand) -> [SenecaStand.Frage] { s.offeneFragen }
 
     private static func kurz(_ f: SenecaStand.Frage) -> String { (f.kurz ?? f.projekt ?? f.text).replacingOccurrences(of: "?", with: "").components(separatedBy: " freigeben")[0] }
 

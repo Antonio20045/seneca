@@ -1,16 +1,90 @@
 import Foundation
 
+enum StatZeitraum: String, CaseIterable { case woche = "Woche", monat = "Monat", jahr = "Jahr" }
+
+enum StatBereich: String, CaseIterable, Identifiable {
+    case laufen = "Laufen", kraft = "Krafttraining", lesen = "Lesen", koerper = "Körper"
+    var id: String { rawValue }
+}
+
+struct StatWegWoche: Equatable { var iso: String; var km: Double; var lang: Double; var plan: Bool }
+struct StatBestwert: Equatable { var name: String; var kg: Double; var wdh: Int; var rm: Double; var iso: String }
+struct StatLaufWoche: Equatable { var iso: String; var km: Double; var tage: Int; var lang: Double }
+
 enum StatistikLogik {
-    static func zeitraum(_ kopf: String, stand: Double) -> String {
-        let t = kopf.components(separatedBy: " · ")
-        let tage = (t.last ?? "").replacingOccurrences(of: ". bis ", with: ".–")
-        return ([tage, t.first ?? ""] + ["Stand " + HeuteTafelLogik.uhr(stand)]).filter { !$0.isEmpty }.joined(separator: " · ")
+    static let monate = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+    static let muskeln = ["Beine", "Rücken", "Brust", "Schultern", "Arme", "Rumpf"]
+    private static let wochentage = ["MONTAG", "DIENSTAG", "MITTWOCH", "DONNERSTAG", "FREITAG", "SAMSTAG", "SONNTAG"]
+    private static let kalender = Calendar(identifier: .gregorian)
+
+    static func tag(_ iso: String) -> Date? {
+        let t = iso.split(separator: "-").compactMap { Int($0) }
+        return t.count == 3 ? kalender.date(from: DateComponents(year: t[0], month: t[1], day: t[2], hour: 12)) : nil
     }
 
-    static func heuteSatz(_ z: SenecaStatistik.Zeile?) -> String? {
-        guard let z, z.links.hasPrefix("HEUTE") else { return nil }
-        return "Heute " + z.wert + (z.unter.isEmpty ? "." : ", \(z.unter).")
+    static func iso(_ d: Date) -> String {
+        let c = kalender.dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
-    static func achtWochen(_ u: SenecaStatistik.Uebung) -> [SenecaStatistik.Punkt] { Array(u.wochen.suffix(8)) }
+    static func datum(_ iso: String, lang: Bool = false) -> String {
+        guard let d = tag(iso) else { return "" }
+        let c = kalender.dateComponents([.year, .month, .day], from: d), m = monate[(c.month ?? 1) - 1]
+        let jahr = c.year == kalender.component(.year, from: Date()) ? "" : " \(c.year ?? 0)"
+        return "\(c.day ?? 0). " + (lang ? m : String(m.prefix(3))) + jahr
+    }
+
+    static func monatKurz(_ iso: String) -> String { tag(iso).map { String(monate[kalender.component(.month, from: $0) - 1].prefix(3)) } ?? "" }
+
+    static func woche(_ iso: String) -> String { tag(iso).map { "W\(Calendar(identifier: .iso8601).component(.weekOfYear, from: $0))" } ?? "" }
+
+    static func zahl(_ d: Double, _ stellen: Int = 1) -> String {
+        let r = (d * pow(10, Double(stellen))).rounded() / pow(10, Double(stellen))
+        return (r == r.rounded() ? String(Int(r)) : String(format: "%.\(stellen)f", r)).replacingOccurrences(of: ".", with: ",")
+    }
+
+    static func tempo(_ s: Double) -> String { String(format: "%d:%02d", Int(s) / 60, Int(s.rounded()) % 60) }
+
+    static func abschnitt(_ s: SenecaStatistik.Kennzahlen.Eigene) -> StatBereich? {
+        ["lauf": .laufen, "satz": .kraft, "lesen": .lesen, "nacht": .koerper, "tag": .koerper, "gewicht": .koerper][s.metrik?.split(separator: ".").first.map(String.init) ?? ""]
+    }
+
+    static func lebensbereich(_ s: SenecaStatistik.Kennzahlen.Eigene) -> String { s.bereich ?? (abschnitt(s) == nil ? "unternehmertum" : "wachstum") }
+
+    static func stunden(_ h: Double) -> String { let m = Int((h * 60).rounded()); return String(format: "%d:%02d", m / 60, m % 60) }
+
+
+
+
+    static func karte(_ d: SenecaStatistik, _ art: String) -> SenecaStatistik.Karte? { d.woche.karten.first { $0.art == art } }
+
+    static func summe(_ d: SenecaStatistik, _ z: StatZeitraum, _ bereich: String) -> [String]? {
+        (z == .monat ? d.monat : z == .jahr ? d.jahr : nil)?.zahlen.first { $0.count == 3 && $0[2].hasPrefix(bereich) }
+    }
+
+
+    static func wochenZiel(_ k: SenecaStatistik.Kennzahlen) -> (lang: Double, km: Double)? {
+        guard let r = k.lauf.aufbau.first(where: { $0.first?.alsText == k.wochen.last }), r.count == 3, let l = r[1].alsZahl, let km = r[2].alsZahl else { return nil }
+        return (l, km)
+    }
+
+
+    static func weg(_ k: SenecaStatistik.Kennzahlen) -> [StatWegWoche] {
+        let vorbei = zip(k.wochen, zip(k.lauf.km, k.lauf.lang)).map { StatWegWoche(iso: $0, km: $1.0, lang: $1.1, plan: false) }
+        let plan = k.lauf.aufbau.dropFirst().compactMap { r in r.count == 3 ? r[0].alsText.map { StatWegWoche(iso: $0, km: r[2].alsZahl ?? 0, lang: r[1].alsZahl ?? 0, plan: true) } : nil }
+        return vorbei + plan
+    }
+
+
+
+    static func bestwerte(_ k: SenecaStatistik.Kennzahlen) -> [StatBestwert] {
+        k.kraft.bestwerte.compactMap { n, r in
+            guard r.count == 4, let rm = r[0].alsZahl, let iso = r[1].alsText, let kg = r[2].alsZahl, let w = r[3].alsZahl else { return nil }
+            return StatBestwert(name: n, kg: kg, wdh: Int(w), rm: rm, iso: iso)
+        }
+        .sorted { ($0.iso, $0.rm) > ($1.iso, $1.rm) }
+    }
+
+    static func nacht(_ k: SenecaStatistik.Kennzahlen, _ iso: String) -> [JSONWert]? { k.koerper.nacht.last { $0.first?.alsText == iso } }
+
 }

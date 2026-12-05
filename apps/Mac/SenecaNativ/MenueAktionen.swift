@@ -20,7 +20,7 @@ final class MenueZeichenModell: ObservableObject {
                     var arbeitet = false
                     if case .wertAus = m { arbeitet = true }
                     let neu = MenueZeichen.entscheide(meetingNimmtAuf: m == .nimmtAuf, meetingDauer: dauer,
-                                                      meetingArbeitet: arbeitet, braucht: stand?.zaehler?.braucht ?? 0, fokus: stand?.ruhe?.grund == "fokus")
+                                                      meetingArbeitet: arbeitet, braucht: SnOrt.fragen(stand), fokus: stand?.ruhe?.grund == "fokus")
                     if neu.text != nil { MenueZeichenModell.festeZiffern() }
                     if let self, neu != self.zeichen { self.zeichen = neu }
                 }
@@ -227,7 +227,7 @@ extension MacDienste {
               let ablage else { return }
         var fehlt = false
         if case .ohneZusammenfassung = ablage.ergebnis.stand { fehlt = true }
-        let m = MeetingMeldung.text(ablage.ergebnis, vorschlaege: MeetingDienst.gemeinsam.vorschlaege.count)
+        let m = MeetingMeldung.text(ablage.ergebnis)
         guard MacPfade.profil == .echt, !Hintergrund.aktiv else { return }
         guard einstellungen.mitteilungenAn else { return }
         guard meetingGemeldet.insert(MeetingMeldung.kennung(datei: ablage.datei.path, zusammenfassungFehlt: fehlt)).inserted else { return }

@@ -100,7 +100,7 @@ struct TeilenBlatt: View {
             Toggle(isOn: $modell.ablegen) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Ohne Frage ablegen").font(Self.g(15)).foregroundStyle(.white)
-                    Text("landet im Tageslauf, Seneca antwortet nicht").font(Self.g(13)).lineSpacing(1.4).foregroundStyle(Self.leise)
+                    Text("kommt in deinen Tagesablauf, Seneca antwortet nicht").font(Self.g(13)).lineSpacing(1.4).foregroundStyle(Self.leise)
                 }
             }
             #if os(macOS)

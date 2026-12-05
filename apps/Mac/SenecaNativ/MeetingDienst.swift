@@ -3,6 +3,7 @@ import AppKit
 import AVFoundation
 import CoreAudio
 import Combine
+import CryptoKit
 
 @MainActor
 final class MeetingDienst: ObservableObject {
@@ -46,6 +47,12 @@ final class MeetingDienst: ObservableObject {
     @Published private(set) var fasstSeit: Date?
     @Published var fensterOffen = false
     @Published private(set) var fruehere: [MeetingAufnahme] = []
+    @Published private(set) var lokal: [MeetingVoll] = []
+    @Published private(set) var abgeglichen = 0
+    @Published private(set) var zuletztFertig: String?
+    var rufe: ((String, [String: Any]) async throws -> [String: Any])?
+    private var gleichtAb = false
+    private var nachgeholt: Set<String> = []
 
     var uebersicht: OverviewStore?
     var stand: () -> SenecaStand? = { nil }
@@ -56,6 +63,7 @@ final class MeetingDienst: ObservableObject {
     private var konferenzSeit: Date?
     private var weiter = false
     var oeffneFenster: (() -> Void)?
+    var zeigeMeetings: (() -> Void)?
 
     let prozess = OllamaProzessEcht()
     private lazy var starter = OllamaStarter(prozess: prozess, vorgabeModell: ProcessInfo.processInfo.environment["SENECA_MEETING_MODELL"] ?? "gemma3:12b")
@@ -266,7 +274,7 @@ final class MeetingDienst: ObservableObject {
         }
     }
 
-    func stoppe() async { await beendeAufnahme(abbruch: nil) }
+    func stoppe() async { zeigeMeetings?(); await beendeAufnahme(abbruch: nil) }
 
     private func beendeAufnahme(abbruch: String?) async {
         guard nimmtAuf else { return }
@@ -450,7 +458,7 @@ final class MeetingDienst: ObservableObject {
         protokoll.schreibe("datei-mitschrift", aufnahme: name, zahlen: ["beitraege": Double(segmente.count)])
         ablage = Ablage(datei: datei, ergebnis: erg); self.hinweise = hinweise
         ablageAufnahme = name == nil ? nil : (mikroURL ?? systemURL)?.deletingLastPathComponent()
-        if segmente.isEmpty { zustand = .fertig; ladeFruehere(); return ablage }
+        if segmente.isEmpty { zustand = .fertig; fertig(name); return ablage }
 
         await fasseZusammen()
         return ablage
@@ -504,7 +512,12 @@ final class MeetingDienst: ObservableObject {
         a.ergebnis = erg
         ablage = a
         zustand = .fertig
-        ladeFruehere()
+        fertig(name)
+    }
+
+    private func fertig(_ name: String?) {
+        zuletztFertig = name
+        Task { await gleicheAb() }
     }
 
     private static func dateiFehler(_ e: Error) -> String { let n = e as NSError; return "Datei nicht schreibbar (\(n.domain) \(n.code))" }
@@ -542,36 +555,46 @@ final class MeetingDienst: ObservableObject {
         await verarbeite(e, probe: false)
     }
 
-    func uebernimm(_ auswahl: [MeetingAufgabe]) {
-        for a in auswahl {
-            var w: [String: JSONWert] = a.fuerAntonio ? ["titel": .text(a.alsToDo)] : ["text": .text(a.text), "wer": .text(a.wer.lowercased().replacingOccurrences(of: "ü", with: "ue"))]
-            if let b = termin?.kalender { w["bereich"] = .text(b) }
-            if a.fuerAntonio, let m = a.minuten { w["dauer_min"] = .zahl(Double(m)) }
-            handle(a.fuerAntonio ? "todo.anlegen" : "auftrag.anlegen", nil, w)
+    func zeigeInFinder(_ aufnahme: String) {
+        let a = fruehere.first { $0.name == aufnahme }
+        NSWorkspace.shared.activateFileViewerSelecting([a?.dokument ?? a?.ordner ?? Self.ordner])
+    }
+
+    var ohneMitschrift: [MeetingAufnahme] { fruehere.filter { $0.stand == .ohneDatei } }
+
+    static var uebertragenDatei: URL? { MacPfade.datenOrdner?.appendingPathComponent("meetings-uebertragen.json") }
+
+    func gleicheAb() async {
+        guard !gleichtAb else { return }
+        gleichtAb = true; defer { gleichtAb = false }
+        ladeFruehere()
+        var gesendet: [String: String] = [:]
+        if let u = Self.uebertragenDatei, let d = FileManager.default.contents(atPath: u.path) { gesendet = (try? JSONDecoder().decode([String: String].self, from: d)) ?? [:] }
+        var offen: [MeetingVoll] = []
+        for a in fruehere {
+            guard let d = a.dokument, let md = FileManager.default.contents(atPath: d.path).flatMap({ String(data: $0, encoding: .utf8) }) else { continue }
+            var w = MeetingDokument.inhalt(md, aufnahme: a.name, beginn: a.beginn, dauer: a.dauer)
+            if Date().timeIntervalSince(a.beginn) > Self.regel("meeting_nachtrag_s", 86400) { w["nachgetragen"] = true }
+            let pruef = SHA256.hash(data: Data(md.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+            if gesendet[a.name] != pruef, let rufe {
+                do {
+                    let r = try await rufe("seneca.handeln", ["kennung": "mac-meeting-\(a.name)-\(pruef)", "geraet": "mac", "art": "meeting.ablegen", "wert": w, "zeit_geraet": Date().timeIntervalSince1970 * 1000])
+                    if r["ergebnis"] as? String == "angenommen" { gesendet[a.name] = pruef } else { protokoll.schreibe("uebertragen", aufnahme: a.name, fehler: r["ergebnis"] as? String ?? "leer") }
+                } catch { protokoll.schreibe("uebertragen", aufnahme: a.name, fehler: error.localizedDescription) }
+            }
+            if gesendet[a.name] != pruef {
+                w["id"] = "lokal-" + a.name
+                if let v = try? MeetingLogik.daten(MeetingVoll.self, aus: ["daten": w]) { offen.append(v) }
+            }
+        }
+        if let u = Self.uebertragenDatei, let d = try? JSONEncoder().encode(gesendet) { try? d.write(to: u, options: .atomic) }
+        lokal = offen
+        abgeglichen += 1
+        if !beschaeftigt, let n = fruehere.first(where: { $0.stand != .vollstaendig && Date().timeIntervalSince($0.beginn) < Self.regel("meeting_nachholen_s", 172800) && !nachgeholt.contains($0.name) }) {
+            nachgeholt.insert(n.name)
+            protokoll.schreibe("nachholen", aufnahme: n.name)
+            await werteErneutAus(n)
         }
     }
-
-    static func doppelt(_ a: MeetingAufgabe, _ todos: [SenecaStand.Todo]) -> SenecaStand.Todo? {
-        let t = a.text.lowercased()
-        return todos.first { $0.titel.lowercased().contains(t) || t.contains($0.titel.lowercased()) }
-    }
-
-    var vorschlaege: [MeetingAufgabe] { (ablage?.ergebnis.alle ?? []).filter { Self.doppelt($0, stand()?.todos ?? []) == nil } }
-
-    func uebernimmVorschlaege() {
-        let v = vorschlaege
-        Task { try? await Task.sleep(for: .seconds(Self.regel("rueckgaengig_s", 5))); uebernimm(v) }
-    }
-
-    func benenne(_ n: Int, _ name: String) {
-        guard var a = ablage, !name.isEmpty else { return }
-        a.ergebnis.namen[n] = name
-        if let d = try? MeetingDokument.nachtrage(a.ergebnis, datei: a.datei) { a.datei = d }
-        ablage = a
-    }
-
-    func zeigeInFinder() { if let a = ablage { NSWorkspace.shared.activateFileViewerSelecting([a.datei]) } }
-    func oeffneDatei() { if let a = ablage { NSWorkspace.shared.open(a.datei) } }
-    func oeffne(_ auf: MeetingAufnahme) { if let d = auf.dokument { NSWorkspace.shared.open(d) } }
     func schliesse() { if case .fertig = zustand { zustand = .ruht } else if case .fehler = zustand { zustand = .ruht } }
 }

@@ -6,7 +6,7 @@ enum Tastenhilfe {
     static let zeilen: [Zeile] = [
         Zeile(tasten: ["g", "h"], text: "Heute"), Zeile(tasten: ["g", "k"], text: "Kalender"),
         Zeile(tasten: ["g", "e"], text: "Entscheiden"), Zeile(tasten: ["g", "r"], text: "Bereiche"),
-        Zeile(tasten: ["g", "p"], text: "Projekte"),
+        Zeile(tasten: ["g", "p"], text: "Projekte"), Zeile(tasten: ["g", "t"], text: "Team"),
         Zeile(tasten: ["g", "b"], text: "Berichte"), Zeile(tasten: ["g", "w"], text: "Projekte · Wartet auf dich"),
         Zeile(tasten: ["c"], text: "Gespräch einblenden und schreiben"), Zeile(tasten: ["n"], text: "Neues To-do (auf Heute)"),
         Zeile(tasten: ["\\"], text: "Gespräch ein- oder ausblenden"), Zeile(tasten: ["⌘K"], text: "Suchen"),

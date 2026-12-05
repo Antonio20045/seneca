@@ -5,3 +5,5 @@ uhr/bin/
 *.p12
 *.mobileprovision
 .build/
+__pycache__/
+regeln.lokal

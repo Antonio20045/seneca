@@ -21,6 +21,7 @@ struct SenecaPocketApp: App {
     var body: some Scene {
         WindowGroup {
             content
+                .overlay { LaufAufnahmeSchirm() }
                 .environmentObject(store)
                 .environmentObject(store.chat)
                 .preferredColorScheme(.dark)
@@ -61,6 +62,8 @@ struct SenecaPocketApp: App {
             GrundMusterSeite.ansicht(muster)
         } else if ProcessInfo.processInfo.environment["SENECA_DEMO_PAGE"] == "teilen" {
             TeilenDemo()
+        } else if ProcessInfo.processInfo.environment["SENECA_DEMO_PAGE"] == "quittung" {
+            ChatQuittungDemo()
         } else if ProcessInfo.processInfo.environment["SENECA_DEMO_PAGE"] == "sinne" {
             SinneView(zurueck: nil)
         } else {

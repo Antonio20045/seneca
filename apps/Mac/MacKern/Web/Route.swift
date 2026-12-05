@@ -1,22 +1,25 @@
 import Foundation
 
 enum Seite: String, CaseIterable {
-    case heute, entscheidungen, projekte, kalender, chat, statistik
+    case heute, entscheidungen, projekte, kalender, chat, statistik, team, meetings
 
-    static let leiste: [Seite] = [.heute, .kalender, .entscheidungen, .projekte]
+    static let leiste: [Seite] = [.heute, .projekte, .entscheidungen, .kalender, .meetings, .statistik, .chat, .team]
 
     var titel: String {
         switch self {
-        case .heute, .chat: return "Heute"
+        case .heute: return "Heute"
+        case .chat: return "Gespräche"
         case .kalender: return "Kalender"
         case .entscheidungen: return "Entscheiden"
         case .projekte: return "Projekte"
-        case .statistik: return "Statistik"
+        case .statistik: return "Übersichten"
+        case .team: return "Team"
+        case .meetings: return "Meetings"
         }
     }
 
     static func vonGTaste(_ t: String) -> Seite? {
-        ["h": .heute, "k": .kalender, "e": .entscheidungen, "p": .projekte, "s": .statistik][t.lowercased()]
+        ["h": .heute, "t": .team, "k": .kalender, "e": .entscheidungen, "p": .projekte, "s": .statistik][t.lowercased()]
     }
 }
 

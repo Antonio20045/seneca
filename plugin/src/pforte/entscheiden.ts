@@ -22,18 +22,16 @@ function zahl(n: number, [artikel, eins, viele]: [string, string, string]): stri
   return n === 1 ? `${artikel} ${eins}` : `${ZAHLWORT[n] ?? n} ${viele}`;
 }
 
-function gross(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
+const gross = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function optionenSicht(f: Zeile): { optionen: Option[]; folge: string | null } {
+export function optionenSicht(f: Zeile, von: string): { optionen: Option[]; folge: string | null } {
   const optionen = (JSON.parse(String(f.optionen)) as Option[]).map((o) => {
     const verb = SENDET[String(f.wirkung_aussen)]?.[2];
     return { ...o, knopf: o.titel && verb ? `${o.titel.split(" · ")[0]} ${verb}` : o.text, quittung: o.titel?.split(" · ")[0] ?? gross(PARTIZIP[o.text] ?? o.text) };
   });
   const sendet = SENDET[String(f.wirkung_aussen)];
   const s = regelZahl("rueckgaengig_s");
-  return { optionen, folge: sendet ? `${anzeigeName(String(f.von))} ${sendet[0]} nach ${ZAHLWORT[s] ?? s} Sekunden${sendet[1]}, in deinem Namen.` : null };
+  return { optionen, folge: sendet ? `${von} ${sendet[0]} nach ${ZAHLWORT[s] ?? s} Sekunden${sendet[1]}, in deinem Namen.` : null };
 }
 
 function entschiedenSicht(db: Register, f: Zeile) {
@@ -47,14 +45,12 @@ function entschiedenSicht(db: Register, f: Zeile) {
   return { zeit: f.antwort_um, titel, unter: [GERAET[String(f.antwort_geraet)], folge].filter(Boolean).join(" · ") };
 }
 
-function abnahmeSicht(db: Register, a: Zeile) {
+function abnahmeSicht(a: Zeile) {
   const e = JSON.parse(String(a.ergebnis ?? "null")) ?? {};
-  const pruefung = db.prepare("SELECT ergebnis, geaendert FROM auftrag WHERE eltern_id = ? AND arbeitsart = 'pruefen' AND zustand = 'erledigt' ORDER BY geaendert DESC").get(String(a.id));
-  const urteil = JSON.parse(String(pruefung?.ergebnis ?? "null"))?.satz;
   const { kursiv, transkript, geaendert, vorher, vorher_s, unterschied, dateien, folge, ergebnis } = e;
-  return { id: a.id, titel: a.titel, projekt: a.projekt ?? a.bereich, art: e.art ?? null, satz: [e.satz, urteil && `Prüfer: ${urteil}`].filter(Boolean).join(" ") || null,
+  return { id: a.id, titel: a.titel, projekt: a.projekt ?? a.bereich, art: e.art ?? null, satz: e.satz || null,
     hoerprobe_s: e.hoerprobe_s ?? null, beleg: e.links?.[0] ?? null, an: anzeigeName(String(a.verantwortlich)), art_name: ART[e.art]?.[1] ?? null,
-    pruefer: urteil ?? null, geprueft: pruefung?.geaendert ?? null, kursiv, transkript, geaendert, vorher, vorher_s, unterschied, dateien, folge, ergebnis };
+    kursiv, transkript, geaendert, vorher, vorher_s, unterschied, dateien, folge, ergebnis };
 }
 
 function zaehlen<T>(liste: T[], schluessel: (x: T) => string): [string, number][] {
@@ -68,7 +64,7 @@ export function buendelFortschritt(db: Register, offen: Zeile[], jetzt: number) 
     .filter((d) => d.ergebnis === "angenommen" && (d.art === "abnahme.passt" || d.art === "abnahme.nachbessern")).reverse();
   const fertig = [...new Map(handlungen.map((d) => [d.ziel, d])).values()].map((d) => ({ art: d.art, a: hole(db, "auftrag", d.ziel) }));
   const sortiert = [...offen].sort((x, y) => Number(x.naechster_anlass ?? 0) - Number(y.naechster_anlass ?? 0));
-  const liste = sortiert.map((a) => abnahmeSicht(db, a));
+  const liste = sortiert.map((a) => abnahmeSicht(a));
   const rest = liste.slice(1);
   const arten = (l: { art: string | null }[]) => Object.keys(ART).map((k) => [k, l.filter((r) => r.art === k).length] as const).filter(([, n]) => n).map(([k, n]) => zahl(n, ART[k]));
   const gesamt = fertig.length + offen.length;
@@ -87,11 +83,11 @@ export function buendelFortschritt(db: Register, offen: Zeile[], jetzt: number) 
     danach: rest.length ? `Danach noch ${rest.length}${arten(rest).length ? `: ${arten(rest).join(", ")}` : ""}.` : null,
     liste: alle.map(({ a, zustand }) => ({ id: a.id, titel: a.titel, zustand, unter: [a.projekt ?? a.bereich, ART[JSON.parse(String(a.ergebnis ?? "null"))?.art]?.[1],
       zustand === "zurueck" ? `an ${anzeigeName(String(a.verantwortlich))}` : null].filter(Boolean).join(" · ") })),
-    anzahl: `${gross(wort(gesamt))} ${gesamt === 1 ? "Abnahme" : "Abnahmen"}`,
+    anzahl: gesamt ? `${gross(wort(gesamt))} ${gesamt === 1 ? "Abnahme" : "Abnahmen"}` : null,
     zaehlung: zaehlen(alle, ({ a }) => String(a.projekt ?? a.bereich)).map(([p, n]) => `${p} ${n}`).join(" · "),
-    start: [`${gross(wort(gesamt))} ${gesamt === 1 ? "Abnahme" : "Abnahmen"},`, `etwa ${wort(minuten(gesamt))} Minuten.`],
+    start: gesamt ? [`${gross(wort(gesamt))} ${gesamt === 1 ? "Abnahme" : "Abnahmen"},`, `etwa ${minuten(gesamt) === 1 ? "eine Minute" : `${wort(minuten(gesamt))} Minuten`}.`] : null,
     arten: arten(alle.map(({ a }) => ({ art: JSON.parse(String(a.ergebnis ?? "null"))?.art ?? null }))).join(" · "),
-    pause: [`Pause bei ${wort(fertig.length + 1)}`, `von ${wort(gesamt)}.`],
+    pause: gesamt ? [`Pause bei ${fertig.length + 1}`, `von ${gesamt}.`] : null,
     pause_satz: `Das Fenster bleibt bis ${uhrzeit(seit + msAusMinuten(regelZahl("fenster_dauer_min")))} offen. Danach wandert der Rest ins Fenster von morgen.`,
     abschluss: !offen.length && fertig.length ? [`${gross(wort(gesamt))} durch,`, dauer === 1 ? "in einer Minute." : `in ${wort(dauer)} Minuten.`] : null,
     rueckgaengig: `${gross(wort(s))} Sekunden Rückgängig, dann die nächste.`,
@@ -111,7 +107,7 @@ export function entscheiden(db: Register, offeneFragen: number, buendel: boolean
     satz: teile.length ? [`${teile.join(", ")}.`, arbeit.length ? `Danach ${arbeit[0].titel} um ${uhrzeit(arbeit[0].start)}.` : "Dann ist der Tag frei."]
       : ["Nichts zu entscheiden.", "Der Tag gehört dir."],
     fenster: start, fenster_bis: ende,
-    heute: fragen(db, "beantwortet").filter((f) => Number(f.antwort_um) >= tagBeginn).sort((a, b) => Number(a.antwort_um) - Number(b.antwort_um)).map((f) => entschiedenSicht(db, f)),
+    heute: fragen(db, "beantwortet").filter((f) => Number(f.antwort_um) >= tagBeginn).sort((a, b) => Number(b.antwort_um) - Number(a.antwort_um)).map((f) => entschiedenSicht(db, f)),
     danach: ["Nichts mehr bis morgen.", naechster ? `${um}${sport ? ", Seneca schweigt." : "."}` : ""].filter(Boolean).join(" "),
     danach_kurz: ["Nichts mehr bis morgen.", naechster ? `${um}.` : ""].filter(Boolean).join(" "),
   };

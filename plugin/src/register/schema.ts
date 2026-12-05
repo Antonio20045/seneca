@@ -49,14 +49,25 @@ CREATE TABLE IF NOT EXISTS anzeige (
   id TEXT PRIMARY KEY, projekt TEXT NOT NULL, art TEXT NOT NULL, titel TEXT NOT NULL, werte TEXT NOT NULL,
   beantwortet TEXT, besitzer TEXT NOT NULL, stand INTEGER NOT NULL, zuletzt_angesehen INTEGER, zustand TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS seite_fassung (
+  nr INTEGER PRIMARY KEY AUTOINCREMENT, seite TEXT NOT NULL, hash TEXT NOT NULL, html TEXT NOT NULL, von TEXT NOT NULL, zeit INTEGER NOT NULL, probe TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS seite_fassung_hash ON seite_fassung(seite, hash);
 CREATE TABLE IF NOT EXISTS ereignis (
   nr INTEGER PRIMARY KEY AUTOINCREMENT, zeit INTEGER NOT NULL, art TEXT NOT NULL, wer TEXT, geraet TEXT,
   auftrag_id TEXT, frage_id TEXT, lauf_id TEXT, schluessel TEXT, daten TEXT, satz TEXT, beleg TEXT
 );
-CREATE INDEX IF NOT EXISTS ereignis_auftrag ON ereignis(auftrag_id, nr);
+CREATE INDEX IF NOT EXISTS ereignis_auftrag ON ereignis(auftrag_id, nr); CREATE INDEX IF NOT EXISTS ereignis_frage ON ereignis(frage_id, nr);
 CREATE INDEX IF NOT EXISTS ereignis_wert ON ereignis(art, schluessel, nr DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS ereignis_handlung ON ereignis(schluessel) WHERE art = 'handlung';
 CREATE UNIQUE INDEX IF NOT EXISTS ereignis_ausgang ON ereignis(schluessel) WHERE art = 'ausgang.gestartet';
+CREATE TABLE IF NOT EXISTS modellaufruf (
+  nr INTEGER PRIMARY KEY AUTOINCREMENT, zeit INTEGER NOT NULL, zweck TEXT NOT NULL, anbieter TEXT NOT NULL, modell TEXT NOT NULL, alias TEXT NOT NULL,
+  tokens_ein INTEGER NOT NULL DEFAULT 0, tokens_aus INTEGER NOT NULL DEFAULT 0, latenz_ms INTEGER NOT NULL DEFAULT 0, wartezeit_ms INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL, fehler TEXT, rueckfall_von TEXT, gegenwert_cent REAL NOT NULL DEFAULT 0, wer TEXT, lauf_id TEXT
+);
+CREATE INDEX IF NOT EXISTS modellaufruf_alias ON modellaufruf(alias, zeit);
+CREATE INDEX IF NOT EXISTS modellaufruf_zweck ON modellaufruf(zweck, zeit);
 CREATE TRIGGER IF NOT EXISTS ereignis_kein_update BEFORE UPDATE ON ereignis BEGIN SELECT RAISE(ABORT, 'ereignis nur anhaengen'); END;
 CREATE TRIGGER IF NOT EXISTS ereignis_kein_delete BEFORE DELETE ON ereignis BEGIN SELECT RAISE(ABORT, 'ereignis nur anhaengen'); END;
 `;

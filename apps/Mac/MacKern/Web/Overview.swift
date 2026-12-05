@@ -12,7 +12,7 @@ struct OvToast: Identifiable, Equatable {
 
 @MainActor
 final class OverviewStore: ObservableObject {
-    nonisolated static let takt: Double = 15
+    nonisolated static let takt: Double = 60
 
     @Published private(set) var daten = OvDaten()
     @Published private(set) var jetzt: Double
@@ -25,7 +25,9 @@ final class OverviewStore: ObservableObject {
     private var aktionen: [UUID: () async -> Void] = [:]
     private var tickTask: Task<Void, Never>?
     private var ticks = 0
-    private var versteckteTakte = 0
+    private var verpasstSeit: Date?
+    private var letzteSitzungen = Date.distantPast
+    private var ereignisWartet = false
     var fensterSichtbar: @MainActor () -> Bool = { true }
     var toastDauer: Double = 5
 
@@ -47,7 +49,7 @@ final class OverviewStore: ObservableObject {
 
     private func stelleUhr() {
         let n = uhr()
-        if abs(n - jetzt) >= 20_000 { jetzt = n }
+        if abs(n - jetzt) >= 60_000 { jetzt = n }
     }
 
     private func setze(_ d: OvDaten) {
@@ -95,7 +97,34 @@ final class OverviewStore: ObservableObject {
         d.rows = (r["sessions"] as? [[String: Any]] ?? []).compactMap(OvSitzung.init(json:))
         if let v = r["defaults"] as? [String: Any] { d.sitzungsStandard = OvSitzungsStandard(json: v) }
         setze(d)
+        letzteSitzungen = Date()
         stelleUhr()
+    }
+
+    func aktualisiereAenderungen(minuten: Int) async {
+        guard verbunden() else { return }
+        guard daten.geladen, !daten.rows.isEmpty else { await aktualisiereSitzungen(); return }
+        guard let r = await lies("sessions.list", ["limit": 200, "configuredAgentsOnly": true, "includeDerivedTitles": true, "activeMinutes": max(1, minuten)]) else { return }
+        let neu = (r["sessions"] as? [[String: Any]] ?? []).compactMap(OvSitzung.init(json:))
+        letzteSitzungen = Date()
+        guard !neu.isEmpty else { return }
+        let keys = Set(neu.map(\.key))
+        var d = daten
+        d.rows = neu + d.rows.filter { !keys.contains($0.key) }
+        setze(d)
+    }
+
+    func sitzungenGeaendert() {
+        guard fensterSichtbar() else { return }
+        if ereignisWartet { return }
+        ereignisWartet = true
+        let warte = max(0.5, 20 - Date().timeIntervalSince(letzteSitzungen))
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(warte * 1_000_000_000))
+            guard let self else { return }
+            self.ereignisWartet = false
+            if self.fensterSichtbar() { await self.aktualisiereAenderungen(minuten: 2) }
+        }
     }
 
     func starte() async {
@@ -109,8 +138,16 @@ final class OverviewStore: ObservableObject {
         ticks += 1
         stelleUhr()
         guard verbunden() else { return }
-        if ticks % 4 == 0 { await aktualisiere() }
-        await aktualisiereSitzungen()
+        guard fensterSichtbar() else { if verpasstSeit == nil { verpasstSeit = Date() }; return }
+        if let seit = verpasstSeit {
+            verpasstSeit = nil
+            let min = Int(Date().timeIntervalSince(seit) / 60) + 2
+            await aktualisiere()
+            if min > 25 { await aktualisiereSitzungen() } else { await aktualisiereAenderungen(minuten: min) }
+            return
+        }
+        if ticks % 2 == 0 { await aktualisiere() }
+        await aktualisiereAenderungen(minuten: 3)
     }
 
     func startTakt(sekunden: Double = OverviewStore.takt) {
@@ -119,10 +156,6 @@ final class OverviewStore: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(sekunden * 1_000_000_000))
                 guard !Task.isCancelled, let self else { return }
-                if !self.fensterSichtbar() {
-                    self.versteckteTakte += 1
-                    if self.versteckteTakte % 4 != 0 { continue }
-                }
                 await self.takteEinmal()
             }
         }

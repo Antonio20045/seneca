@@ -26,7 +26,7 @@ final class SnHoerprobe: ObservableObject {
         p.currentTime = vorher ? 0 : zeit
         p.play()
         laeuft = true
-        takt = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+        takt = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, let p = self.vorher ? self.alt : self.spieler else { return }
                 if !self.vorher { self.zeit = p.currentTime }
@@ -175,7 +175,7 @@ struct SnBuendelTafel: View {
                     }
                     .font(Schrift.grotesk(13)).frame(width: 18)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(z.titel).font(Schrift.grotesk(13, jetzt ? .medium : .regular)).lineHeight(.exact(points: 18))
+                        Text(klar: z.titel).font(Schrift.grotesk(13, jetzt ? .medium : .regular)).lineHeight(.exact(points: 18))
                             .foregroundStyle(jetzt ? .white : z.zustand == "offen" ? TafelFarbe.zweit : TafelFarbe.leise)
                         if jetzt || z.zustand == "zurueck", let u = z.unter { Text(u).font(Schrift.grotesk(11)).lineHeight(.exact(points: 15)).foregroundStyle(TafelFarbe.leise) }
                     }
@@ -189,25 +189,15 @@ struct SnBuendelTafel: View {
 
     private func haupt(_ a: SenecaStand.Abnahme) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(([a.art_name, a.projekt, a.an] + [a.geprueft.map { "geprüft \(L.uhr($0))" }]).compactMap { $0 }.joined(separator: " · ").uppercased())
+            Text([a.art_name, a.projekt, a.an].compactMap { $0 }.joined(separator: " · "))
                 .font(Schrift.mono(11, .medium)).tracking(1.3).foregroundStyle(TafelFarbe.leise).padding(.bottom, 10)
             (Text(a.titel + (a.kursiv == nil ? "" : ". ")).foregroundColor(.white) + Text(a.kursiv ?? "").font(Schrift.serif(46, kursiv: true)).foregroundColor(TafelFarbe.akzent))
                 .font(Schrift.serif(46)).lineHeight(.exact(points: 47.8)).fixedSize(horizontal: false, vertical: true)
             karte(a).padding(.top, 26)
-            if let pr = a.pruefer {
-                HStack(alignment: .top, spacing: 14) {
-                    Text("PRÜFER").font(Schrift.mono(10, .medium)).tracking(1.2).foregroundStyle(TafelFarbe.leise).frame(width: 52, alignment: .leading).padding(.top, 3)
-                    Text(pr).font(Schrift.grotesk(14)).lineHeight(.exact(points: 21)).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 18).padding(.vertical, 14)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.04)))
-                .padding(.top, 16)
-            }
             knoepfe(a).padding(.top, 26)
             HStack(spacing: 0) {
                 if let n = liste.dropFirst(nr).first {
-                    (Text("Danach: ") + Text(n.titel).foregroundColor(TafelFarbe.zweit) + Text(n.unter.map { " · " + $0.components(separatedBy: " · ").reversed().joined(separator: " · ") } ?? ""))
+                    (Text("Danach: ") + Text(klar: n.titel).foregroundColor(TafelFarbe.zweit) + Text(n.unter.map { " · " + $0.components(separatedBy: " · ").reversed().joined(separator: " · ") } ?? ""))
                 }
                 Spacer()
                 HStack(spacing: 6) { SnTaste(t: "Leertaste"); Text("abspielen") }
@@ -307,7 +297,7 @@ struct SnBuendelTafel: View {
 
     @ViewBuilder private func knoepfe(_ a: SenecaStand.Abnahme) -> some View {
         if let w = wartend {
-            TimelineView(.periodic(from: w.um, by: 0.05)) { t in
+            TimelineView(.periodic(from: w.um, by: 0.1)) { t in
                 let frist = stand.regeln?["rueckgaengig_s"] ?? 5
                 let rest = max(0, frist - t.date.timeIntervalSince(w.um))
                 HStack(spacing: 14) {

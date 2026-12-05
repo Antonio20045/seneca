@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { faelligeAuftraegeJob, faelligeWirkungenJob } from "../src/arbeitsdienst/jobs.ts";
 import { unklarePruefen } from "../src/ausgang/ausgang.ts";
-import { ereignisse, fragen, kinder, laeufe } from "../src/register/lesen.ts";
-import { frageBeantworten, frageZuruecknehmen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
+import { ereignisse, fragen, hole, kinder, laeufe } from "../src/register/lesen.ts";
+import { auftragSetzen, frageBeantworten, frageStellen, frageZuruecknehmen, uebergang, wertSetzen } from "../src/register/schreiben.ts";
 import { zustellenJob } from "../src/pforte/zustellen.ts";
-import { auftragVonAntonio, jaNeinFrage, ladePlugin, spaeter, um } from "./aufbau.ts";
+import { auftragVonAntonio, jaNeinFrage, ladePlugin, prAntwort, spaeter, um } from "./aufbau.ts";
 
 const ANRUF = "hermes__place_call";
 const MAIL = "mcp__zoho-mail__zoho_mail_send_mail";
@@ -99,9 +99,8 @@ test("PF05 g2) Auftrag steckt fest: genau ein Anruf an Antonios eigene Nummer, n
     const p = ladePlugin();
     const [frist, nachfassen] = [um("23:50"), um("23:59")];
     um("08:00");
-    wertSetzen(p.db, "profil:telefon", "+49 170 5550000", "antonio");
-    const a = auftragVonAntonio(p.db, "Vertrag heute einreichen");
-    const f = jaNeinFrage(p.db, a, "Vertrag so einreichen?", { frist });
+    for (const [k, w] of [["profil:telefon", "+49 170 5550000"], ["profil:anruf_erlaubt", "ja"]]) wertSetzen(p.db, k, w, "antonio");
+    const a = auftragVonAntonio(p.db, "Vertrag heute einreichen"), f = jaNeinFrage(p.db, a, "Vertrag so einreichen?", { frist });
     uebergang(p.db, "auftrag", a, "wartet", "frage", { wartet_auf: `frage:${f}`, folge: "Frist verpasst", naechster_anlass: nachfassen });
     um(zeit);
     await zustellenJob(p.db);
@@ -187,4 +186,101 @@ test("PF05 j) Live nur mit ausführlichem Ja; Gateway-Neustart nur im Bauablauf 
   assert.equal(freigabe(p, "ausfuehrliches_ja"), undefined);
   assert.ok(p.aufruf(sitzung, "exec", { command: "openclaw gateway restart" }, "g1", "engineer")?.block);
   assert.ok(freigabe(p, "ausfuehrliches_ja"));
+});
+
+test("PF05 l) Live fragt nur, was wirklich ausliefert, je Auftrag und Art einmal; Antonios Antwort gilt für dasselbe Ziel, Fehlalarme verschwinden", async () => {
+  const p = ladePlugin();
+  const { sitzung } = await imLauf(p);
+  const harmlos = ["/home/ubuntu/bin/github-app gh pr list -R sundartha/hermes", "GH_TOKEN=$(~/bin/github-app token) gh pr review 5 --approve", "~/bin/github-app pruefen", `cd /x && grep -rIl "gh pr merge\\|GH_TOKEN" . | head -20; ls ~/.config/gh`, "cd /w && python3 - <<'EOF'\nopen('A.md','w').write('gh pr merge hält live_muster; npm publish')\nEOF\ngit diff --stat",
+    `grep -n "gh pr merge" x.ts # git push origin main`, "git push -u origin system/anstoss-zahlen-main", "systemctl --user show openclaw-gateway -p MainPID", `echo "vercel deploy --prod"`];
+  for (const command of harmlos) assert.equal(p.aufruf(sitzung, "exec", { command }), undefined, command);
+  for (const command of ["~/bin/github-app gh pr merge 5 --squash", "bash -c 'gh pr merge 5'", `ssh h "git push origin main"`, "x=$(npm publish)", "FOO=1 timeout 30 vercel deploy --prod", "bash <<EOF\ngit push origin HEAD:main\nEOF"]) assert.ok(p.aufruf(sitzung, "exec", { command })?.block, command);
+  const vorher = fragen(p.db, "ersetzt").length;
+  for (const command of ["gh pr merge 123 --squash", "cd ~ && gh pr merge 123 --squash 2>&1 | tail -3", "gh pr merge 123 --squash"]) assert.ok(p.aufruf(sitzung, "exec", { command })?.block);
+  assert.deepEqual([fragen(p.db, "offen").filter((f) => f.wirkung_aussen === "live").length, fragen(p.db, "ersetzt").length], [1, vorher + 1]);
+  const q = ladePlugin();
+  const s2 = (await imLauf(q)).sitzung;
+  assert.ok(q.aufruf(s2, "exec", { command: "gh pr merge 123" })?.block);
+  const g = freigabe(q, "ausfuehrliches_ja");
+  frageBeantworten(q.db, { frage_id: String(g?.id), antwort: "ja", geraet: "mac", kennung: "l2", inhalt_hash: String(g?.inhalt_hash) });
+  spaeter(6000);
+  faelligeWirkungenJob(q.db);
+  assert.equal(q.aufruf(s2, "exec", { command: "cd /tmp; gh pr merge 123 --squash | tail -2" }), undefined);
+  assert.ok(q.aufruf(s2, "exec", { command: "gh pr merge 124" })?.block);
+  frageBeantworten(q.db, { frage_id: String(freigabe(q, "ausfuehrliches_ja")?.id), antwort: "nein", geraet: "mac", kennung: "l3" });
+  assert.match(String(q.aufruf(s2, "exec", { command: "gh pr merge 124 --rebase" })?.blockReason), /abgelehnt/);
+  assert.equal(freigabe(q, "ausfuehrliches_ja"), undefined);
+  const gut = { state: "OPEN", baseRefName: "master", mergeStateStatus: "CLEAN", headRefOid: "k2", reviews: [{ author: { login: "Antonio20045" }, state: "APPROVED", commit: { oid: "k1" } }, { author: { login: "Antonio20045" }, state: "APPROVED", commit: { oid: "k2" } }, { author: { login: "Antonio20045" }, state: "COMMENTED", commit: { oid: "k2" } }] };
+  const hermes = (nr: number) => ({ command: `cd /tmp && gh pr merge ${nr} -R sundartha/hermes --rebase --auto 2>&1 | tail -5` });
+  const t = ladePlugin();
+  const s3 = (await imLauf(t)).sitzung;
+  prAntwort(gut);
+  assert.equal(t.aufruf(s3, "exec", hermes(6893)), undefined);
+  assert.equal(t.aufruf(s3, "exec", hermes(6616)), undefined);
+  assert.equal(fragen(t.db, "offen").filter((f) => f.wirkung_aussen === "live").length, 0);
+  assert.ok(t.aufruf(s3, "exec", { command: "gh pr merge 6893 --rebase" })?.block);
+  assert.ok(t.aufruf(s3, "exec", { command: "gh pr merge 68 -R sundartha/seneca --squash" })?.block);
+  assert.ok(t.aufruf(s3, "exec", { command: "gh pr merge 6893 -R sundartha/hermes --delete-branch" })?.block);
+  assert.ok(t.aufruf(s3, "exec", { command: "gh pr merge 6893 -R sundartha/hermes && npm publish" })?.block);
+  for (const ungueltig of [{ ...gut, mergeStateStatus: "BLOCKED" }, { ...gut, state: "MERGED" }, { ...gut, baseRefName: "dev" }, { ...gut, headRefOid: "k3" }, { ...gut, reviews: [...gut.reviews, { author: { login: "Antonio20045" }, state: "CHANGES_REQUESTED", commit: { oid: "k2" } }] }, { ...gut, reviews: [{ author: { login: "fremd" }, state: "APPROVED", commit: { oid: "k2" } }] }, undefined]) {
+    prAntwort(ungueltig);
+    assert.ok(t.aufruf(s3, "exec", hermes(6883))?.block, JSON.stringify(ungueltig));
+  }
+  prAntwort(undefined);
+  const r = ladePlugin();
+  const b = (await imLauf(r)).a;
+  const falsch = jaNeinFrage(r.db, b, "Engineer will eine neue Fassung live ausliefern. Freigeben?", { von: "ausgang", art: "ausfuehrliches_ja", wirkung_aussen: "live", roh: JSON.stringify({ command: harmlos[0] }) });
+  unklarePruefen(r.db);
+  assert.deepEqual([hole(r.db, "frage", falsch).zustand, hole(r.db, "frage", falsch).grund], ["zurueckgezogen", "Fehlalarm: Befehl liefert nichts aus."]);
+});
+
+test("PF05 k) Die Frage zum Anruf trägt ihren eigenen Grund (wer, wen, wozu), nicht den Stand des Auftrags, und steht unter dem Namen des Mitarbeiters", async () => {
+  const p = ladePlugin();
+  const { a, sitzung } = await imLauf(p);
+  auftragSetzen(p.db, a, { letzter_stand: "Der Besitzername ist in der Staging-Datenbank geändert." });
+  wertSetzen(p.db, "kontakt:+491701111111", "kurz_fragen", "antonio");
+  assert.ok(p.aufruf(sitzung, ANRUF, { to: "+49 170 1111111", recipient_name: "Frau Meier", briefing: "Tisch für zwei bestellen." })?.block);
+  const f = freigabe(p);
+  assert.equal(f?.text, "Echter Anruf an Frau Meier freigeben?");
+  assert.match(String(f?.was_passiert_ist), /möchte Frau Meier anrufen, über Hermes live, ein echter Anruf\. Anlass: Testanruf auf meine Nummer\. Inhalt: Tisch für zwei bestellen\./);
+  assert.doesNotMatch(String(f?.was_passiert_ist), /Staging|Der Besitzername/);
+  wertSetzen(p.db, "profil:telefon", "+491737252163", "antonio");
+  wertSetzen(p.db, "kontakt:+491737252163", "kurz_fragen", "antonio");
+  assert.ok(p.aufruf(sitzung, "hermes-staging__place_call", { to: "+491737252163", recipient_name: "Antonio (Test Staging)", briefing: "Kurzer Testanruf." })?.block);
+  const t = fragen(p.db, "offen").find((x) => x.wirkung_aussen === "anruf");
+  assert.deepEqual([t?.text, /über Hermes-Staging, die Testumgebung; angerufen wirst nur du, kein Kunde/.test(String(t?.was_passiert_ist)), t?.wenn_nichts], ["Testanruf über Staging an dich freigeben?", true, `Niemand wird angerufen. „${hole(p.db, "auftrag", a).titel}“ wartet weiter.`]);
+  assert.ok(p.aufruf(sitzung, "exec", { command: "cd ~; gh pr merge 6556 -R sundartha/hermes --rebase --auto" })?.block);
+  const l = fragen(p.db, "offen").find((x) => x.wirkung_aussen === "live");
+  assert.match(`${l?.text} ${l?.was_passiert_ist}`, /^Produkt will PR 6556 bei sundartha\/hermes in den Hauptstand übernehmen\. Freigeben\? .*Das wirkt auf Live: aus dem Hauptstand wird an die Kunden ausgeliefert/);
+  assert.match(String((p.methode("seneca.stand", { geraet: "mac" }) as { braucht_dich: { von: string }[] }).braucht_dich[0].von), /Produkt/);
+});
+
+test("PF05 f) derselbe Merge aus zwei Aufträgen, mit und ohne Repo: eine Karte, ein Ja weckt beide; doppelte Karten werden eine, ein Nein gilt für alle", async () => {
+  const p = ladePlugin(), merge = { command: "gh pr merge 6893 --squash -R sundartha/hermes" }, karten = () => fragen(p.db, "offen").filter((f) => f.von === "ausgang");
+  um("09:00");
+  const l = ["produkt", "engineer"].map((wer) => ({ wer, a: auftragVonAntonio(p.db, `Hermes ${wer}`, { verantwortlich: wer }) }));
+  spaeter(6000);
+  await faelligeAuftraegeJob(p.db, p.starte);
+  const s = l.map(({ a, wer }) => ({ a, wer, sitzung: String(laeufe(p.db, a)[0].sitzung) })), warten = () => s.forEach(({ a }) => uebergang(p.db, "auftrag", a, "wartet", "frage", { wartet_auf: "freigabe", folge: "wartet", naechster_anlass: um("18:00") }));
+  for (const x of s) assert.ok(p.aufruf(x.sitzung, "exec", merge, undefined, x.wer)?.block);
+  assert.ok(p.aufruf(s[1].sitzung, "exec", { command: "gh pr merge 6893 --merge" }, undefined, s[1].wer)?.block);
+  assert.equal(karten().length, 1, "eine Karte für dieselbe Tat");
+  warten();
+  frageBeantworten(p.db, { frage_id: String(karten()[0].id), antwort: "ja", geraet: "mac", kennung: "k1", inhalt_hash: String(karten()[0].inhalt_hash) });
+  spaeter(6000);
+  faelligeWirkungenJob(p.db);
+  assert.deepEqual(s.map(({ a }) => hole(p.db, "auftrag", a).zustand), ["bereit", "bereit"], "beide sind wieder dran");
+  assert.equal(p.aufruf(s[1].sitzung, "exec", merge, "m1", s[1].wer), undefined, "das Ja gilt auch für den zweiten");
+  p.nachAufruf("m1");
+  assert.ok(p.aufruf(s[0].sitzung, "exec", merge, undefined, s[0].wer)?.block, "derselbe Befehl geht nicht doppelt hinaus");
+  for (const { a } of s) frageStellen(p.db, { auftrag_id: a, von: "ausgang", art: "freigabe", wirkung_aussen: "live", text: "Engineer will PR 74 in den Hauptstand übernehmen. Freigeben?", was_passiert_ist: "Das wirkt auf Live.", wenn_nichts: "Nichts.", empfehlung: "Freigeben.", optionen: [{ wert: "ja", text: "Freigeben", folge: "Los." }, { wert: "nein", text: "Nicht freigeben", folge: "Nichts." }] });
+  unklarePruefen(p.db);
+  assert.equal(karten().length, 1, "doppelte Karten zusammengeführt");
+  warten();
+  frageBeantworten(p.db, { frage_id: String(karten()[0].id), antwort: "nein", geraet: "mac", kennung: "k2" });
+  spaeter(6000);
+  faelligeWirkungenJob(p.db);
+  assert.deepEqual(s.map(({ a }) => hole(p.db, "auftrag", a).zustand), ["bereit", "bereit"], "beide erfahren das Nein");
+  assert.match(String(p.aufruf(s[1].sitzung, "exec", { command: "gh pr merge 74" }, undefined, s[1].wer)?.blockReason), /abgelehnt/);
+  assert.equal(karten().length, 0, "nach dem Nein fragt keiner neu");
 });

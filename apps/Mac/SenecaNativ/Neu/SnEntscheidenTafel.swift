@@ -12,6 +12,7 @@ struct SnTafelKnopf: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .textSelection(.disabled)
             .fixedSize()
             .font(Schrift.grotesk(groesse, .medium))
             .foregroundStyle(art == .voll ? TafelFarbe.aufHimmel : art == .rand ? TafelFarbe.text : TafelFarbe.zweit)
@@ -56,12 +57,13 @@ struct SnEntscheidenTafel: View {
     @State private var nachbessern: String?
     @State private var notiz = ""
     @State var imBuendel = false
+    @State private var verlaufAuf = false
     @State var pausiert: Date?
 
     private typealias L = HeuteTafelLogik
 
     private var fragen: [SenecaStand.Frage] {
-        ((stand.braucht_dich ?? []) + (stand.buendel?.fragen ?? [])).filter { $0.antwort == nil || beantwortet[$0.id] != nil }
+        stand.alleFragen.filter { $0.antwort == nil || beantwortet[$0.id] != nil }
     }
 
     var body: some View {
@@ -76,15 +78,16 @@ struct SnEntscheidenTafel: View {
     private var seiteFragen: some View {
         GeometryReader { g in
             ScrollView(.vertical, showsIndicators: false) {
+                let breite = max(560, min(880, g.size.width - 432))
                 HStack(alignment: .top, spacing: 84) {
-                    haupt.frame(width: 880, alignment: .topLeading)
+                    haupt.frame(width: breite, alignment: .topLeading)
                     seite.frame(width: 300, alignment: .topLeading)
                 }
-                .padding(.leading, max(24, (g.size.width - 1248) / 2))
-                .padding(.top, 108).padding(.bottom, 140)
+                .padding(.leading, max(24, (g.size.width - breite - 384) / 2))
+                .padding(.top, 108).padding(.bottom, SnDock.freiraum)
                 .frame(width: g.size.width, alignment: .topLeading)
             }
-            .scrollClipDisabled()
+            .snRandAus()
         }
         .background(SnTafelGrund(glanz: TafelFarbe.bernstein, stufen: [(0.10, 0), (0, 0.26)]))
         .foregroundStyle(TafelFarbe.text)
@@ -124,13 +127,13 @@ struct SnEntscheidenTafel: View {
         let option = optionen.first { $0.wert == gewaehlt }
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(([(f.von ?? "Seneca") + " fragt", f.frist.map { L.frist($0, jetzt: stand.jetzt) }] as [String?]).compactMap { $0 }.joined(separator: " · ").uppercased())
+                Text(([(f.von ?? "Seneca") + " fragt", f.frist.map { L.frist($0, jetzt: stand.jetzt) }] as [String?]).compactMap { $0 }.joined(separator: " · "))
                     .foregroundStyle(TafelFarbe.bernstein)
                 Spacer()
                 Text((f.projekt ?? "").uppercased()).foregroundStyle(TafelFarbe.leise)
             }
             .font(Schrift.mono(11)).tracking(1)
-            Text(f.text).font(Schrift.grotesk(22, .medium)).hoehe(30).foregroundStyle(.white).padding(.top, 10).fixedSize(horizontal: false, vertical: true)
+            Text(klar: f.text).font(Schrift.grotesk(22, .medium)).hoehe(30).foregroundStyle(.white).padding(.top, 10).fixedSize(horizontal: false, vertical: true)
             if f.antwort == nil, let g = f.zustellung?.first(where: { $0.was == "gesehen" && $0.geraet != "mac" }), let z = g.zeit {
                 HStack(spacing: 7) {
                     Circle().fill(TafelFarbe.leise).frame(width: 5, height: 5)
@@ -165,7 +168,7 @@ struct SnEntscheidenTafel: View {
                         .buttonStyle(SnTafelKnopf(art: .leise))
                     Spacer(minLength: 12)
                     if let folge = f.folge ?? option?.folge {
-                        Text(folge).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).lineLimit(2).multilineTextAlignment(.trailing)
+                        Text(klar: folge).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).lineLimit(2).multilineTextAlignment(.trailing)
                     }
                 }
                 .padding(.top, 18)
@@ -211,7 +214,7 @@ struct SnEntscheidenTafel: View {
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(TafelFarbe.gruen)
-                    Text(o?.quittung ?? o?.text ?? w).font(Schrift.grotesk(16, .medium)).foregroundStyle(.white)
+                    Text(klar: o?.quittung ?? o?.text ?? w).font(Schrift.grotesk(16, .medium)).foregroundStyle(.white)
                     Spacer()
                     if rest > 0 {
                         Button("Rückgängig") { handle("rueckgaengig", f.id, nil); beantwortet[f.id] = nil; zurueck.insert(f.id) }
@@ -252,11 +255,11 @@ struct SnEntscheidenTafel: View {
     private func vorbei(_ v: SenecaStand.Vorbei) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if v.zustand == "abgelaufen" {
-                Text((["ABGELAUFEN", v.frist.map { L.frist($0, jetzt: stand.jetzt) }] as [String?]).compactMap { $0 }.joined(separator: " · ").uppercased())
+                Text((["Abgelaufen", v.frist.map { L.frist($0, jetzt: stand.jetzt) }] as [String?]).compactMap { $0 }.joined(separator: " · "))
                     .font(Schrift.mono(11, .medium)).tracking(1).foregroundStyle(TafelFarbe.leise)
             }
-            Text(v.text).font(Schrift.grotesk(17)).strikethrough().foregroundStyle(TafelFarbe.leise)
-            if let s = v.satz { Text(s).font(Schrift.grotesk(14)).foregroundStyle(TafelFarbe.zweit) }
+            Text(klar: v.text).font(Schrift.grotesk(17)).strikethrough().foregroundStyle(TafelFarbe.leise)
+            if let s = v.satz { Text(klar: s).font(Schrift.grotesk(14)).foregroundStyle(TafelFarbe.zweit) }
         }
         .padding(.horizontal, 26).padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.06)))
@@ -355,8 +358,8 @@ struct SnEntscheidenTafel: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Circle().fill(.white).frame(width: 8, height: 8).frame(width: 20, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {
-                Text(a.titel).font(Schrift.grotesk(15)).hoehe(21).foregroundStyle(.white)
-                if let s = a.satz { Text(s).font(Schrift.grotesk(13)).hoehe(19).foregroundStyle(TafelFarbe.leise).fixedSize(horizontal: false, vertical: true) }
+                Text(klar: a.titel).font(Schrift.grotesk(15)).hoehe(21).foregroundStyle(.white)
+                if let s = a.satz { Text(klar: s).font(Schrift.grotesk(13)).hoehe(19).foregroundStyle(TafelFarbe.leise).fixedSize(horizontal: false, vertical: true) }
                 if nachbessern == a.id {
                     HStack(spacing: 10) {
                         TextField("Was soll anders werden?", text: $notiz).textFieldStyle(.plain).font(Schrift.grotesk(14))
@@ -399,15 +402,19 @@ struct SnEntscheidenTafel: View {
                 VStack(alignment: .leading, spacing: 0) {
                     kopf("HEUTE SCHON ENTSCHIEDEN")
                     Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 4) {
-                        ForEach(Array(h.enumerated()), id: \.offset) { _, e in
+                        ForEach(Array((verlaufAuf ? h : Array(h.prefix(3))).enumerated()), id: \.offset) { _, e in
                             GridRow {
                                 Text(e.zeit.map { L.uhr($0) } ?? "").font(Schrift.mono(12)).foregroundStyle(TafelFarbe.leise).frame(width: 52, alignment: .leading).padding(.top, 2)
                                 VStack(alignment: .leading, spacing: 0) {
-                                    Text(e.titel).font(Schrift.grotesk(14)).hoehe(20).foregroundStyle(TafelFarbe.text)
+                                    Text(klar: e.titel).font(Schrift.grotesk(14)).hoehe(20).foregroundStyle(TafelFarbe.text)
                                     if let u = e.unter { Text(u).font(Schrift.grotesk(13)).hoehe(20).foregroundStyle(TafelFarbe.leise) }
                                 }
                             }
                         }
+                    }
+                    if h.count > 3 {
+                        Button(verlaufAuf ? "Weniger" : "\(h.count - 3) weitere") { withAnimation(Kurve.sn(0.25)) { verlaufAuf.toggle() } }
+                            .buttonStyle(.plain).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.himmel).padding(.top, 8)
                     }
                 }
             }
@@ -422,17 +429,5 @@ struct SnEntscheidenTafel: View {
 
     private func kopf(_ t: String) -> some View {
         Text(t).font(Schrift.mono(12)).tracking(1.4).foregroundStyle(TafelFarbe.zweit).padding(.bottom, 10)
-    }
-}
-
-struct SnEntscheidenEcht: View {
-    @ObservedObject var store: SenecaStore
-
-    var body: some View {
-        if let s = store.stand {
-            SnEntscheidenTafel(stand: s, antworte: { store.antworte(frage: $0, wahl: $1) }, handle: { store.handle($0, ziel: $1, text: $2) })
-        } else {
-            SnHeuteSkelett()
-        }
     }
 }

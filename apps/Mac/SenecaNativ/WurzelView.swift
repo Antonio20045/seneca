@@ -14,11 +14,14 @@ struct WurzelView: View {
             case .fehler(let meldung):
                 FehlerView(modell: modell, meldung: meldung)
             case .bereit:
-                RahmenView(modell: modell)
+                RahmenView(modell: modell).textSelection(.enabled)
             }
         }
         .animation(Kurve.ease(0.25), value: modell.zustand)
         .fensterSichtAusHauptfenster()
+        #if DEBUG
+        .task { await SnSeitenProbe.laufe(modell: modell) }
+        #endif
     }
 }
 

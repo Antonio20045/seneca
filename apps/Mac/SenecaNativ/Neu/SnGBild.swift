@@ -11,7 +11,7 @@ struct SnGBild: View {
     }
 
     private func karte(_ json: String) -> some View {
-        VStack { AntwortStueck(text: "```seneca\n\(json)\n```", art: .fertig, erster: false, folgtMehr: false, gross: true) }
+        VStack { SnLeseStueck(text: "```seneca\n\(json)\n```", art: .fertig) }
     }
 
     private var bloecke: [AnyView] {
@@ -21,11 +21,12 @@ struct SnGBild: View {
         case "g-lebenslauf": return lebenslauf
         case "g-anhaenge": return anhaenge
         case "g-verlauf": return verlauf
+        case "g-schritte": return schritteEcht
         case "t-todo-03": return [AnyView(VStack(alignment: .trailing, spacing: 12) {
-            ZugView(zug: Zug(id: "u", start: .user(id: "u", text: "… und Power BI muss ich auch noch anmelden.", ts: ms(11, 20), pending: false)), neu: false, name: "Seneca", erneut: {})
+            SnWortwechsel(zug: Zug(id: "u", start: .user(id: "u", text: "… und Power BI muss ich auch noch anmelden.", ts: ms(11, 20), pending: false)), neu: false, name: "Seneca", erneut: {})
             SnTodoVorschlag(v: .init(titel: "In Power BI anmelden", bereich: "Vodafone", um: ms(11, 20)), antwort: { _ in })
         })]
-        case "z-konflikt": return [AnyView(VerlaufView.vermerk(.init(zeit: ms(15, 20), satz: "Schon erledigt am iPhone, 15:20.", unter: "Verschieben auf Freitag fällt weg.")))]
+        case "z-konflikt": return [AnyView(SnVerlauf.vermerk(.init(zeit: ms(15, 20), satz: "Schon erledigt am iPhone, 15:20.", unter: "Verschieben auf Freitag fällt weg.")))]
         case "g-ziehen": return [AnyView(SnZiehHinweis(satz: ChatAnhang.ziehSatz(["Bildschirmfoto 11.15.png", "Bildschirmfoto 11.16.png"], summe: 4_100_000, klein: 1_200_000)).frame(height: 520))]
         default: return karten
         }
@@ -51,7 +52,7 @@ struct SnGBild: View {
     }
 
     private func antwort(_ t: String, erster: Bool = false) -> AnyView {
-        AnyView(VStack(alignment: .leading, spacing: 10) { AntwortStueck(text: t, art: .fertig, erster: erster, folgtMehr: false, gross: true) })
+        AnyView(VStack(alignment: .leading, spacing: 10) { SnLeseStueck(text: t, art: .fertig) })
     }
 
     private func zeigeBild() {
@@ -63,7 +64,7 @@ struct SnGBild: View {
 
     private func nachricht(_ z: (zeichen: String, text: String)?, offline: Bool = false) -> AnyView {
         AnyView(VStack(alignment: .trailing, spacing: 6) {
-            ZugView(zug: Zug(id: "u", start: .user(id: "u", text: "Warum geht das nicht?", ts: ms(11, 16), pending: offline)), neu: false, name: "Seneca", erneut: {}, offline: offline)
+            SnWortwechsel(zug: Zug(id: "u", start: .user(id: "u", text: "Warum geht das nicht?", ts: ms(11, 16), pending: offline)), neu: false, name: "Seneca", erneut: {}, offline: offline)
             if let z { SnZustandZeile(zeichen: z.zeichen, text: z.text) }
             if offline { SnWartetKnoepfe(bearbeiten: {}, zuruecknehmen: {}) }
         }.frame(maxWidth: .infinity, alignment: .trailing))
@@ -77,19 +78,19 @@ struct SnGBild: View {
             nachricht(VerlaufLogik.zustand(.wirdGesendet, phase: nil, verbunden: true, ts: t, jetzt: t)),
             nachricht(VerlaufLogik.zustand(.angekommen, phase: nil, verbunden: true, ts: t, jetzt: t)),
             AnyView(VStack(alignment: .trailing, spacing: 14) {
-                SnLaufPille(z: Laufzeile.teile(name: "Seneca", phase: .queued, taetigkeit: nil, schritte: 0, seit: 0, ruhig: 0, letzterSchritt: nil), schritte: [])
+                SnBildWarte(z: Laufzeile.teile(name: "Seneca", phase: .queued, taetigkeit: nil, schritte: 0, seit: 0, ruhig: 0, letzterSchritt: nil))
                 nachricht(VerlaufLogik.zustand(.angekommen, phase: .queued, verbunden: true, ts: t, jetzt: t))
             }),
-            AnyView(SnLaufPille(z: Laufzeile.teile(name: "Seneca", phase: .working, taetigkeit: "Seneca liest das Bild", schritte: 2, seit: 9, ruhig: 0, letzterSchritt: nil), schritte: [])),
+            AnyView(SnBildWarte(z: Laufzeile.teile(name: "Seneca", phase: .working, taetigkeit: "Seneca liest das Bild", schritte: 2, seit: 9, ruhig: 0, letzterSchritt: nil))),
             AnyView(VStack(alignment: .leading, spacing: 10) {
                 Text("SENECA · SCHREIBT").font(Schrift.mono(11)).kerning(1).foregroundStyle(TafelFarbe.leise)
-                AntwortKarteView(text: "Du bist mit dem Sundartha-Konto angemeldet. Power", ts: nil, frisch: false, live: true, gross: true)
+                SnLesetext(text: "Du bist mit dem Sundartha-Konto angemeldet. Power", live: true)
             }),
-            AnyView(ZugView(zug: zug, neu: false, name: "Seneca", gross: true, erneut: {})),
-            AnyView(ZugView(zug: Zug(id: "h", antwort: ZugAntwort(id: "b", text: "Du bist mit dem Sundartha-Konto angemeldet. Power BI", ts: t), von: t), neu: false, name: "Seneca", erneut: {}, angehalten: 21)),
+            AnyView(SnWortwechsel(zug: zug, neu: false, name: "Seneca", erneut: {})),
+            AnyView(SnWortwechsel(zug: Zug(id: "h", antwort: ZugAntwort(id: "b", text: "Du bist mit dem Sundartha-Konto angemeldet. Power BI", ts: t), von: t), neu: false, name: "Seneca", erneut: {}, angehalten: 21)),
             nachricht(VerlaufLogik.zustand(.wirdGesendet, phase: nil, verbunden: false, ts: t, jetzt: t), offline: true),
             AnyView(VStack(alignment: .leading, spacing: 10) {
-                SnLaufPille(z: Laufzeile.teile(name: "Seneca", phase: .working, taetigkeit: nil, schritte: 2, seit: 200, ruhig: 120, letzterSchritt: ms(11, 18)), schritte: [])
+                SnBildWarte(z: Laufzeile.teile(name: "Seneca", phase: .working, taetigkeit: nil, schritte: 2, seit: 200, ruhig: 120, letzterSchritt: ms(11, 18)))
                 HStack(spacing: 8) {
                     Button("Nachfragen") {}.buttonStyle(SnTafelKnopf(art: .rand, groesse: 13))
                     Button("Anhalten") {}.buttonStyle(SnTafelKnopf(art: .leise, groesse: 13))
@@ -100,18 +101,35 @@ struct SnGBild: View {
 
     private var anhaenge: [AnyView] {
         let u = URL(fileURLWithPath: probe)
-        return [AnyView(SnAnhangReihe(anhaenge: [ChatAnhang(url: u.appendingPathComponent("anmeldung.png"), name: "anmeldung.png", mime: "image/png", groesse: 610_000, vorher: 2_400_000),
-                                                 ChatAnhang(url: u.appendingPathComponent("Angebot-Boardinghouse.pdf"), name: "Lizenzen-Vodafone.pdf", mime: "application/pdf", groesse: 1_800_000),
-                                                 ChatAnhang(url: u.appendingPathComponent("Aufnahme 11.15.mov"), name: "Aufnahme 11.15.mov", mime: "video/quicktime", groesse: 140_000_000)],
-                                      entferne: { _ in }))]
+        ChatAnhang.ablage = AblageUebergabe()
+        let liste = [ChatAnhang(url: u.appendingPathComponent("anmeldung.png"), name: "anmeldung.png", mime: "image/png", groesse: 610_000, vorher: 2_400_000),
+                     ChatAnhang.von(u.appendingPathComponent("Angebot-Boardinghouse.pdf")),
+                     ChatAnhang(url: u.appendingPathComponent("Aufnahme 11.15.mov"), name: "Aufnahme 11.15.mov", mime: "video/quicktime", groesse: 140_000_000),
+                     ChatAnhang(url: u.appendingPathComponent("Archiv.zip"), name: "Archiv.zip", mime: "application/zip", groesse: 300_000_000)].compactMap { $0 }
+        return [AnyView(VStack(alignment: .leading, spacing: 18) {
+            SnAnhangReihe(anhaenge: liste, entferne: { _ in })
+            SnAnhangReihe(anhaenge: [liste[1]], uebertragung: true, entferne: { _ in })
+        })]
     }
 
     private var verlauf: [AnyView] {
         [AnyView(VStack(alignment: .leading, spacing: 22) {
-            VerlaufView.aeltere
-            VerlaufView.trenner(Formate.trenner(ms(13, 52) - 86_400_000, vorher: nil, jetzt: HeuteTafelLogik.datum(stand.jetzt)) ?? "")
-            VerlaufView.trenner(Formate.trenner(ms(8, 52), vorher: ms(13, 52) - 86_400_000, jetzt: HeuteTafelLogik.datum(stand.jetzt)) ?? "")
+            SnVerlauf.aeltere
+            SnVerlauf.trenner(Formate.trenner(ms(13, 52) - 86_400_000, vorher: nil, jetzt: HeuteTafelLogik.datum(stand.jetzt)) ?? "")
+            SnVerlauf.trenner(Formate.trenner(ms(8, 52), vorher: ms(13, 52) - 86_400_000, jetzt: HeuteTafelLogik.datum(stand.jetzt)) ?? "")
             SnNeuKnopf(n: 2) {}.frame(maxWidth: .infinity)
+        })]
+    }
+
+    private var schritteEcht: [AnyView] {
+        let zeilen = (ProcessInfo.processInfo.environment["SENECA_STROM"].flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["vorher"] as? [[String: Any]]) ?? []
+        let schritte = zeilen.flatMap { z in (z["content"] as? [[String: Any]] ?? []).filter { ($0["type"] as? String) == "toolcall" }.map { Arbeitsspur.schritt($0["name"] as? String, $0["arguments"], ts: z["timestamp"] as? Double) } }
+        let zug = Zug(id: "e", schritte: schritte, antwort: ZugAntwort(id: "a", text: "", ts: (schritte.last?.ts ?? 0) + 5000), von: (schritte.first?.ts ?? 0) - 4000)
+        return [AnyView(VStack(alignment: .leading, spacing: 18) {
+            SpurView(zug: zug, frisch: false)
+            SpurView(zug: zug, frisch: false, anfangsOffen: true)
+            ForEach(stand.verlauf?.quittungen ?? [], id: \.von) { QuittungErgebnis(quittung: $0, zuruecklegen: { _ in }) }
         })]
     }
 
@@ -141,5 +159,15 @@ struct SnGBild: View {
         .environment(\.bildBuehne, buehne)
         .environmentObject(ansichten)
         .environment(\.festeZeit, stand.jetzt)
+    }
+}
+
+private struct SnBildWarte: View {
+    var z: Laufzeile.Teile
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SnKopf(name: "Seneca", zeit: nil)
+            SnWarteZeile(satz: SnMitarbeiterLive.ohneName(z.haupt, "Seneca"), seit: 0, schritte: 0, offen: .constant(false))
+        }
     }
 }

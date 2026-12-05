@@ -1,0 +1,14 @@
+<p id="satz" class="satz"></p>
+<section class="gitter" id="zahlen"></section>
+<section><h2>Kilometer je Tag</h2><div id="lauf"></div></section>
+<section><h2>Schlaf</h2><div id="schlaf"></div></section>
+<script>
+seneca.abo("kennzahlen", {}, (a) => {
+  if (!a) return;
+  const k = a.daten;
+  document.getElementById("satz").innerHTML = "<b>" + sn.text(k.km, 1) + " von " + sn.text(k.ziel) + " Kilometern</b> in dieser Woche, Schlaf im Schnitt " + sn.text(k.schlaf, 1) + " Stunden.";
+  sn.zeige("#zahlen", sn.zahl({ wert: k.km, nk: 1, einheit: "km", titel: "Laufen diese Woche", ton: k.km >= k.ziel ? "gut" : "" }), sn.zahl({ wert: k.kraft, titel: "Krafteinheiten" }), sn.zahl({ wert: k.schlaf, nk: 1, einheit: "h", titel: "Schlaf im Schnitt" }));
+  sn.zeige("#lauf", diagramm.balken(k.tage, { x: "tag", y: "km", tag: true, ziel: k.ziel / 4, zielText: "Richtwert", hebe: (d) => d.km > 0, nk: 1, achse: false }));
+  sn.zeige("#schlaf", diagramm.linie(k.schlafTage, { x: "tag", y: "h", einheit: "h" }));
+});
+</script>

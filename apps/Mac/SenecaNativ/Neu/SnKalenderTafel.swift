@@ -14,11 +14,15 @@ final class SnKalZustand: ObservableObject {
     @Published var entwurf: KalEntwurf?
     @Published var verschoben: [String: (Double, Double)] = [:]
     @Published var anders = false
+    @Published var geloescht: Set<String> = []
+    @Published var serieFrage: String?
     var blaettere: ((Int) -> Void)?
+    var loesche: (() -> Void)?
+    var zurueck: (() -> Void)?
 }
 
 private enum KF {
-    static let stunde: CGFloat = 49, links: CGFloat = 52, breite: CGFloat = 908
+    static let stunde: CGFloat = 64, links: CGFloat = 52, breite: CGFloat = 908
     static let mono = { (g: CGFloat) in Schrift.mono(g) }
     static let gutText = TafelFarbe.hex(0xF3D58E)
 }
@@ -29,6 +33,9 @@ struct SnKalenderTafel: View {
     var antworte: (String, String) -> Void
     var zumChat: (String?) -> Void
     var rechneWeg: (String) async -> KalWeg?
+    var zumMeeting: (SenecaStand.Termin) -> Void = { _ in }
+    var zurueckName: String?
+    var zurueck: () -> Void = {}
     @ObservedObject var z = SnKalZustand.gemeinsam
     @FocusState private var titelFokus: Bool
 
@@ -40,12 +47,17 @@ struct SnKalenderTafel: View {
         GeometryReader { g in
             ScrollView(.vertical, showsIndicators: false) {
                 if let k {
+                    let breite = min(KF.breite, g.size.width - 24 - 40 - 316 - 24)
                     HStack(alignment: .top, spacing: 40) {
                         VStack(alignment: .leading, spacing: 24) {
+                            if let n = zurueckName {
+                                Button(action: zurueck) { Text("← \(n)").font(Schrift.grotesk(15)).foregroundStyle(TafelFarbe.leise).contentShape(Rectangle()) }
+                                    .buttonStyle(.plain).accessibilityIdentifier("kalender-zurueck")
+                            }
                             kopf(k)
-                            if z.ansicht == .monat { monat(k) } else { raster(k) }
+                            if z.ansicht == .monat { monat(k, breite) } else { raster(k, breite) }
                         }
-                        .frame(width: KF.breite, alignment: .topLeading)
+                        .frame(width: breite, alignment: .topLeading)
                         seite(k).frame(width: 316, alignment: .topLeading)
                             .padding(.top, z.entwurf == nil && auswahlBlock == nil ? 64 : 0)
                     }
@@ -53,12 +65,17 @@ struct SnKalenderTafel: View {
                     .frame(width: g.size.width, alignment: .topLeading)
                 }
             }
-            .scrollClipDisabled()
+            .snRandAus()
         }
         .background(SnTafelGrund(glanz: TafelFarbe.himmel, stufen: [(0.22, 0), (0.09, 0.14), (0, 0.30)]))
         .foregroundStyle(TafelFarbe.text)
         .accessibilityIdentifier("seite-kalender")
-        .onAppear { z.blaettere = { blaettere($0) } }
+        .onAppear { z.blaettere = { blaettere($0) }; z.loesche = { if let b = auswahlBlock { loesche(b) } }; z.zurueck = zurueckName == nil ? nil : zurueck }
+        .onChange(of: zurueckName) { _, n in z.zurueck = n == nil ? nil : zurueck }
+        .confirmationDialog("Das ist ein Serientermin.", isPresented: Binding(get: { z.serieFrage != nil }, set: { if !$0 { z.serieFrage = nil } }), titleVisibility: .visible) {
+            Button("Ganze Serie löschen", role: .destructive) { if let b = z.serieFrage.flatMap({ id in k?.tage.lazy.flatMap(\.bloecke).first { $0.id == id } }) { entferne(b) } }
+            Button("Abbrechen", role: .cancel) {}
+        } message: { Text("„\(z.serieFrage.flatMap { id in k?.tage.lazy.flatMap(\.bloecke).first { $0.id == id }?.titel } ?? "")“ wird in der ganzen Serie gelöscht.") }
     }
 
     private var wocheIndex: Int { z.woche ?? k.map { L.wocheVon($0, jetzt: stand.jetzt) } ?? 0 }
@@ -100,6 +117,17 @@ struct SnKalenderTafel: View {
         }.buttonStyle(.plain).accessibilityLabel(name)
     }
 
+    func loesche(_ b: SenecaStand.KalBlock) {
+        guard b.uid != nil, ["termin", "seneca", "bewegung"].contains(b.art) else { return }
+        if b.detail?.serie == true { z.serieFrage = b.id } else { entferne(b) }
+    }
+
+    private func entferne(_ b: SenecaStand.KalBlock) {
+        guard let uid = b.uid else { return }
+        handeln("termin.verschieben", uid, ["start": .zahl(b.start), "ende": .zahl(b.ende), "loeschen": .wahr(true)])
+        z.geloescht.insert(b.id); z.auswahl = nil; z.serieFrage = nil
+    }
+
     func blaettere(_ n: Int) {
         guard let k else { return }
         switch z.ansicht {
@@ -109,12 +137,17 @@ struct SnKalenderTafel: View {
         }
     }
 
-    private func spalte(_ n: Int) -> CGFloat { (KF.breite - KF.links) / CGFloat(n) }
-    private var von: Double { k?.tag_von ?? 8 }
-    private var hoehe: CGFloat { CGFloat((k?.tag_bis ?? 20) - von) * KF.stunde }
+    private func spalte(_ n: Int, _ breite: CGFloat) -> CGFloat { (breite - KF.links) / CGFloat(n) }
+    private var stundenSpanne: (Double, Double) {
+        let b = sichtbar.flatMap { t in t.bloecke.map { ((($0.start - t.tag) / 3_600_000).rounded(.down), ((min($0.ende, t.tag + 86_400_000) - t.tag) / 3_600_000).rounded(.up)) } }
+        return (min(k?.tag_von ?? 8, b.map(\.0).min() ?? 24), max(k?.tag_bis ?? 20, b.map(\.1).max() ?? 0))
+    }
+    private var von: Double { max(0, stundenSpanne.0) }
+    private var bis: Double { min(24, stundenSpanne.1) }
+    private var hoehe: CGFloat { CGFloat(bis - von) * KF.stunde }
 
-    private func raster(_ k: SenecaStand.Wochenplan) -> some View {
-        let tage = sichtbar, w = spalte(tage.count)
+    private func raster(_ k: SenecaStand.Wochenplan, _ breite: CGFloat) -> some View {
+        let tage = sichtbar, w = spalte(tage.count, breite)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .bottom, spacing: 0) {
                 Color.clear.frame(width: KF.links, height: 1)
@@ -122,7 +155,7 @@ struct SnKalenderTafel: View {
             }
             .padding(.bottom, 10)
             HStack(spacing: 0) {
-                Text("BODY BATTERY").font(Schrift.mono(11)).kerning(0.6).foregroundStyle(TafelFarbe.leise).frame(width: KF.links, alignment: .leading)
+                Text("Energie").font(Schrift.grotesk(12)).foregroundStyle(TafelFarbe.leise).frame(width: KF.links, alignment: .leading)
                 ForEach(tage, id: \.tag) { t in bb(t).frame(width: w, alignment: .leading) }
             }
             .padding(.vertical, 8)
@@ -189,7 +222,7 @@ struct SnKalenderTafel: View {
         let tag0 = tage.first?.tag ?? 0
         let jetztY = L.y(stand.jetzt, tag: tagBeginn(stand.jetzt), von: von, stunde: KF.stunde)
         return ZStack(alignment: .topLeading) {
-            ForEach(Array(stride(from: von, through: k?.tag_bis ?? 20, by: 2)), id: \.self) { h in
+            ForEach(Array(stride(from: von, through: bis, by: 2)), id: \.self) { h in
                 let y = (h - von) * KF.stunde
                 if !(jetztSichtbar && abs(y - jetztY) < KF.stunde / 2) {
                     Text(String(format: "%02d:00", Int(h))).font(Schrift.mono(11)).foregroundStyle(TafelFarbe.leise).fixedSize().offset(y: y - 7)
@@ -213,15 +246,28 @@ struct SnKalenderTafel: View {
         return ZStack(alignment: .topLeading) {
             Rectangle().fill(Color.white.opacity(heute ? 0.035 : 0)).contentShape(Rectangle())
                 .gesture(neuZiehen(t.tag))
-            ForEach(t.bloecke) { b in
+            ForEach(SnKalAnordnung.lege(t.bloecke.filter { !z.geloescht.contains($0.id) }.map { b in
                 let (s, e) = z.verschoben[b.id] ?? (b.start, b.ende)
-                let y = max(0, yPos(s, t.tag)), h = max(18, min(hoehe, yPos(e, t.tag)) - y - 4)
-                if y < hoehe, h > 0 {
-                    SnKalBlock(b: b, hoehe: h, gewaehlt: z.auswahl == b.id)
-                        .frame(width: breite - 8, height: h)
-                        .offset(x: 4, y: y)
-                        .onTapGesture { z.entwurf = nil; z.auswahl = z.auswahl == b.id ? nil : b.id }
+                return (b.id, yPos(s, t.tag), yPos(e, t.tag))
+            }, hoehe: hoehe)) { a in
+                if let b = t.bloecke.first(where: { $0.id == a.id }) {
+                    let meeting = b.uid.flatMap { u in stand.termine?.first { $0.uid == u && $0.meeting != nil } }
+                    let w = (breite - 8) / CGFloat(a.von)
+                    SnKalBlock(b: b, hoehe: a.h, gewaehlt: z.auswahl == b.id, meeting: meeting != nil)
+                        .frame(width: w - (a.von > 1 ? 2 : 0), height: a.h)
+                        .offset(x: 4 + w * CGFloat(a.spalte), y: a.y)
                         .gesture(verschieben(b, tag: t.tag))
+                        .onTapGesture { waehle(b, meeting) }
+                        .accessibilityAction { waehle(b, meeting) }
+                        .accessibilityAction(named: "Löschen") { if b.uid != nil, ["termin", "seneca", "bewegung"].contains(b.art) { loesche(b) } }
+                        .contextMenu {
+                            if b.uid != nil, ["termin", "seneca", "bewegung"].contains(b.art) {
+                                Button("Löschen") { loesche(b) }
+                                if b.detail?.serie != true, let d = b.detail { Button("Bearbeiten") { bearbeite(b, d) } }
+                            }
+                        }
+                        .help("\(b.titel)\n\(L.zeitZeile(b.start, b.ende))")
+                        .snProbeOrt("kal-block-\(b.id)")
                 }
             }
             ForEach(Array(t.marken.enumerated()), id: \.offset) { _, m in
@@ -259,9 +305,14 @@ struct SnKalenderTafel: View {
         }
     }
 
+    private func waehle(_ b: SenecaStand.KalBlock, _ meeting: SenecaStand.Termin?) {
+        if let meeting { zumMeeting(meeting); return }
+        z.entwurf = nil; z.auswahl = b.id
+    }
+
     private func verschieben(_ b: SenecaStand.KalBlock, tag: Double) -> some Gesture {
         DragGesture(minimumDistance: 6).onChanged { v in
-            guard b.uid != nil || b.frage_id != nil, ["termin", "seneca", "bewegung", "vorschlag", "bewegung_vorschlag"].contains(b.art) else { return }
+            guard b.uid != nil || b.frage_id != nil, b.detail?.serie != true, ["termin", "seneca", "bewegung", "vorschlag", "bewegung_vorschlag"].contains(b.art) else { return }
             let s = L.raste(b.start + Double(v.translation.height / KF.stunde) * 3_600_000, tag: tag, minuten: raster)
             z.verschoben[b.id] = (s, s + b.ende - b.start)
         }
@@ -291,11 +342,13 @@ struct SnKalenderTafel: View {
                     z.entwurf = neu
                 })
         }
+        .contentShape(Rectangle())
+        .contextMenu { Button(e.uid == nil ? "Verwerfen" : "Schließen") { z.entwurf = nil } }
         .offset(x: 4, y: y)
     }
 
-    private func monat(_ k: SenecaStand.Wochenplan) -> some View {
-        let tage = L.monat(k, woche: wocheIndex), w = KF.breite / 7
+    private func monat(_ k: SenecaStand.Wochenplan, _ breite: CGFloat) -> some View {
+        let tage = L.monat(k, woche: wocheIndex), w = breite / 7
         let reihen = stride(from: 0, to: tage.count, by: 7).map { Array(tage[$0..<min(tage.count, $0 + 7)]) }
         return VStack(spacing: 0) {
             ForEach(reihen, id: \.first?.tag) { r in
@@ -305,11 +358,12 @@ struct SnKalenderTafel: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(L.format(t.tag, "d")).font(Schrift.grotesk(13, .medium)).foregroundStyle(heute ? TafelFarbe.aufHimmel : TafelFarbe.text)
                                 .frame(width: 22, height: 22).background(Circle().fill(heute ? TafelFarbe.himmel : .clear))
-                            ForEach(t.bloecke.prefix(3)) { b in
+                            ForEach(t.bloecke.filter { !z.geloescht.contains($0.id) }.prefix(3)) { b in
                                 HStack(spacing: 5) {
-                                    RoundedRectangle(cornerRadius: 1).fill(SnKalBlock.farbe(b.art)).frame(width: 2, height: 10)
+                                    RoundedRectangle(cornerRadius: 1).fill(SnKalBlock.farbe(b.art, b.bereich)).frame(width: 2, height: 10)
                                     Text(b.titel).font(Schrift.grotesk(11)).foregroundStyle(TafelFarbe.zweit).lineLimit(1)
                                 }
+                                .help("\(b.titel)\n\(L.zeitZeile(b.start, b.ende))")
                             }
                             if t.bloecke.count > 3 { Text("+\(t.bloecke.count - 3)").font(Schrift.mono(10)).foregroundStyle(TafelFarbe.leise) }
                         }
@@ -341,11 +395,11 @@ struct SnKalenderTafel: View {
         z.entwurf = nil
     }
 
-    private func etikett(_ t: String) -> some View { Text(t).font(Schrift.mono(12)).kerning(1.4).foregroundStyle(TafelFarbe.zweit) }
+    private func etikett(_ t: String) -> some View { Text(t).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.zweit) }
 
     private func plant(_ k: SenecaStand.Wochenplan) -> some View {
         VStack(alignment: .leading, spacing: 20) {
-            etikett("SENECA PLANT")
+            etikett("Seneca plant")
             if let p = k.plant {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(p.titel).font(Schrift.grotesk(16, .medium)).hoehe(22).foregroundStyle(Color.white)
@@ -364,10 +418,10 @@ struct SnKalenderTafel: View {
                 .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(TafelFarbe.bernstein.opacity(0.28), lineWidth: 1))
             }
             VStack(alignment: .leading, spacing: 10) {
-                ForEach([("termin", "Termin"), ("seneca", "von Seneca gesetzt"), ("fenster", "Entscheidungsfenster"), ("bewegung", "Sport")], id: \.0) { art, name in
+                ForEach([("termin", "unternehmertum"), ("termin", "wachstum"), ("termin", "soziales"), ("seneca", "von Seneca gesetzt"), ("fenster", "Entscheidungsfenster")], id: \.1) { art, name in
                     HStack(spacing: 10) {
-                        SnKalBlock.grund(art, RoundedRectangle(cornerRadius: 4)).frame(width: 22, height: 12)
-                        Text(name).font(Schrift.grotesk(13)).hoehe(18).foregroundStyle(TafelFarbe.zweit)
+                        SnKalBlock.grund(art, RoundedRectangle(cornerRadius: 4), bereich: name).frame(width: 22, height: 12)
+                        Text(TafelFarbe.bereichWort(name) ?? name).font(Schrift.grotesk(13)).hoehe(18).foregroundStyle(TafelFarbe.zweit)
                     }
                 }
             }
@@ -378,7 +432,7 @@ struct SnKalenderTafel: View {
 
     private func zeile(_ name: String, _ wert: String, _ unter: String? = nil) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Text(name).font(Schrift.mono(11)).kerning(0.8).hoehe(20).foregroundStyle(TafelFarbe.leise).frame(width: 92, alignment: .leading)
+            Text(name).font(Schrift.grotesk(12)).hoehe(20).foregroundStyle(TafelFarbe.leise).frame(width: 92, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {
                 Text(wert).font(Schrift.grotesk(14)).hoehe(20).foregroundStyle(Color.white)
                 if let unter { Text(unter).font(Schrift.grotesk(12)).hoehe(17).foregroundStyle(TafelFarbe.leise) }
@@ -389,22 +443,28 @@ struct SnKalenderTafel: View {
         .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
     }
 
+    private func bearbeite(_ b: SenecaStand.KalBlock, _ d: SenecaStand.TerminDetail) {
+        guard let uid = b.uid else { return }
+        z.entwurf = KalEntwurf(titel: b.titel, start: b.start, ende: b.ende, ort: d.ort ?? "", kalender: d.kalender ?? k?.standard ?? "Privat", weg: nil, uid: uid)
+        z.auswahl = nil
+    }
+
     private func detail(_ b: SenecaStand.KalBlock, _ d: SenecaStand.TerminDetail) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            etikett("TERMIN")
+            etikett("Termin")
             Text(b.titel).font(Schrift.serif(34)).hoehe(35).foregroundStyle(Color.white).padding(.top, 10).padding(.bottom, 6)
-            Text(d.datum.uppercased()).font(Schrift.mono(12)).foregroundStyle(TafelFarbe.leise).padding(.bottom, 14)
-            if let da = d.da { zeile("DU BIST DA", L.uhr(da), d.da_satz) }
-            if let o = d.ort { zeile("WO", o, d.km) }
-            if let w = d.weg { zeile("WEG", w, d.los) }
-            if let m = d.mit { zeile("MIT", m) }
-            zeile("KALENDER", d.kalender ?? "–", "Apple-Kalender, du kannst ändern")
-            zeile("NOTIZ", d.notiz ?? "–")
+            Text(d.datum).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise).padding(.bottom, 14)
+            if let da = d.da { zeile("Du bist da", L.uhr(da), d.da_satz) }
+            if let o = d.ort { zeile("Wo", o, d.km) }
+            if let w = d.weg { zeile("Weg", w, d.los) }
+            if let m = d.mit { zeile("Mit", m) }
+            if let w = TafelFarbe.bereichWort(b.bereich) { zeile("Bereich", w, "ordnet Seneca zu") }
+            if let n = d.notiz { zeile("Notiz", n) }
             if let s = d.seneca {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 8) {
                         SnKugel(groesse: 10, atmet: false)
-                        Text("SENECA · \(L.uhr(s.um))").font(Schrift.mono(11)).kerning(0.8).foregroundStyle(TafelFarbe.leise)
+                        Text("Seneca · \(L.uhr(s.um))").font(Schrift.grotesk(12)).foregroundStyle(TafelFarbe.leise)
                     }
                     .padding(.bottom, 6)
                     Text(s.satz).font(Schrift.grotesk(13)).hoehe(19).foregroundStyle(TafelFarbe.text).fixedSize(horizontal: false, vertical: true)
@@ -420,21 +480,18 @@ struct SnKalenderTafel: View {
                     Button("Route") { NSWorkspace.shared.open(u) }.buttonStyle(SnKalKnopf(voll: true))
                 }
                 Button("Schreiben") { zumChat("Zu „\(b.titel)“: ") }.buttonStyle(SnKalKnopf(voll: true))
-                if let uid = b.uid {
-                    Button("Bearbeiten") {
-                        z.entwurf = KalEntwurf(titel: b.titel, start: b.start, ende: b.ende, ort: d.ort ?? "", kalender: d.kalender ?? k?.standard ?? "Privat", weg: nil, uid: uid)
-                        z.auswahl = nil
-                    }.buttonStyle(SnKalKnopf(voll: false))
-                }
+                if b.uid != nil, d.serie != true { Button("Bearbeiten") { bearbeite(b, d) }.buttonStyle(SnKalKnopf(voll: false)) }
+                if b.uid != nil, ["termin", "seneca", "bewegung"].contains(b.art) { Button("Löschen") { loesche(b) }.buttonStyle(SnKalKnopf(voll: false)) }
             }
             .padding(.top, 16)
+            if d.serie == true { Text("Serientermin: Zeit und Titel ändern geht im Apple Kalender.").font(Schrift.grotesk(12)).foregroundStyle(TafelFarbe.leise).padding(.top, 10) }
         }
     }
 
     private func vorschlag(_ b: SenecaStand.KalBlock, _ frage: String) -> some View {
-        let f = ((stand.braucht_dich ?? []) + (stand.buendel?.fragen ?? [])).first { $0.id == frage }
+        let f = stand.alleFragen.first { $0.id == frage }
         return VStack(alignment: .leading, spacing: 0) {
-            etikett("VORSCHLAG")
+            etikett("Vorschlag")
             Text(b.titel).font(Schrift.serif(34)).hoehe(35).foregroundStyle(Color.white).padding(.top, 10).padding(.bottom, 6)
             Text(L.zeitZeile(b.start, b.ende)).font(Schrift.mono(12)).foregroundStyle(TafelFarbe.leise).padding(.bottom, 14)
             if let f { Text(f.text).font(Schrift.grotesk(14)).hoehe(20).foregroundStyle(TafelFarbe.zweit).fixedSize(horizontal: false, vertical: true) }
@@ -463,12 +520,18 @@ struct SnKalenderEcht: View {
 
     var body: some View {
         if let s = store.stand {
-            SnKalenderTafel(stand: s, handeln: { store.handle($0, ziel: $1, wert: $2) }, antworte: { store.antworte(frage: $0, wahl: $1) },
-                            zumChat: { text in
-                                if modell.route.seite != .chat { modell.zeigeGespraechSeite() }
-                                if let text { store.chat.setzeEntwurf(text, fuer: modell.gegenueber.partner); modell.chatEntwurfNeuLaden?() }
-                            },
-                            rechneWeg: { await SnWeg.gemeinsam.rechne($0, fussBisMin: s.regeln?["weg_zu_fuss_bis_min"] ?? 20) })
+            if let t = s.termine?.first(where: { $0.uid == modell.meetingTermin }), t.meeting != nil {
+                SnMeetingEcht(modell: modell, store: store, termin: t).onDisappear { modell.meetingTermin = nil }
+            } else {
+                SnKalenderTafel(stand: s, handeln: { store.handle($0, ziel: $1, wert: $2) }, antworte: { store.antworte(frage: $0, wahl: $1) },
+                                zumChat: { text in
+                                    if modell.route.seite != .chat { modell.zeigeGespraechSeite() }
+                                    if let text { store.chat.setzeEntwurf(text, fuer: modell.gegenueber.partner); modell.chatEntwurfNeuLaden?() }
+                                },
+                                rechneWeg: { await SnWeg.gemeinsam.rechne($0, fussBisMin: s.regeln?["weg_zu_fuss_bis_min"] ?? 20) },
+                                zumMeeting: { modell.meetingTermin = $0.uid },
+                                zurueckName: modell.hatRueckweg ? modell.zurueckName : nil, zurueck: { modell.zurueckGehen() })
+            }
         } else {
             SnHeuteSkelett()
         }
@@ -489,12 +552,13 @@ struct SnKalBlock: View {
     var b: SenecaStand.KalBlock
     var hoehe: CGFloat
     var gewaehlt = false
+    var meeting = false
 
-    static func farbe(_ art: String) -> Color {
-        art.hasPrefix("bewegung") ? TafelFarbe.gruen : art == "fenster" || art == "zugleich" ? TafelFarbe.bernstein : TafelFarbe.himmel
+    static func farbe(_ art: String, _ bereich: String? = nil) -> Color {
+        art == "termin" ? TafelFarbe.bereich(bereich) : art.hasPrefix("bewegung") ? TafelFarbe.gruen : art == "fenster" || art == "zugleich" ? TafelFarbe.bernstein : TafelFarbe.himmel
     }
 
-    @ViewBuilder static func grund<S: InsettableShape>(_ art: String, _ form: S, laeuft: Bool = false, gewaehlt: Bool = false) -> some View {
+    @ViewBuilder static func grund<S: InsettableShape>(_ art: String, _ form: S, laeuft: Bool = false, gewaehlt: Bool = false, bereich: String? = nil) -> some View {
         let gestrichelt = StrokeStyle(lineWidth: 1, dash: [3, 2])
         switch art {
         case "seneca", "todos":
@@ -515,7 +579,7 @@ struct SnKalBlock: View {
         case "fenster":
             form.fill(TafelFarbe.bernstein.opacity(0.12)).overlay(form.strokeBorder(TafelFarbe.bernstein.opacity(0.55), lineWidth: 1))
         default:
-            let f = farbe(art)
+            let f = farbe(art, bereich)
             form.fill(art == "zugleich" ? f.opacity(0.10) : art == "bewegung" ? f.opacity(0.12) : f.opacity(gewaehlt ? 0.3 : 0.16))
                 .overlay(alignment: .leading) { Rectangle().fill(f).frame(width: 2) }
                 .clipShape(form)
@@ -534,20 +598,57 @@ struct SnKalBlock: View {
 
     var body: some View {
         let form = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        Self.grund(b.art, form, laeuft: b.laeuft == true, gewaehlt: gewaehlt).overlay(alignment: .topLeading) { inhalt }
+        Self.grund(b.art, form, laeuft: b.laeuft == true, gewaehlt: gewaehlt, bereich: b.bereich).overlay(alignment: .topLeading) { inhalt }
             .overlay { if gewaehlt { form.strokeBorder(Color.white, lineWidth: 1.5) } }
             .shadow(color: .black.opacity(gewaehlt ? 0.35 : 0), radius: 12, y: 10)
             .contentShape(form)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([b.titel, b.unter].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityAddTraits(gewaehlt ? [.isButton, .isSelected] : .isButton)
+            .accessibilityIdentifier("kal-block-\(b.id)")
     }
 
     private var inhalt: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(b.titel.replacingOccurrences(of: " + ", with: "\u{00A0}+ ")).font(Schrift.grotesk(12)).lineHeight(.exact(points: 16)).foregroundStyle(titelFarbe)
-                .lineLimit(hoehe >= 40 ? 2 : 1).fixedSize(horizontal: !b.titel.contains(" "), vertical: hoehe >= 40)
-            if let u = b.unter, hoehe >= 40 { Text(u).font(Schrift.mono(10)).foregroundStyle(unterFarbe).lineLimit(1).frame(height: 20, alignment: .bottom).padding(.top, -1) }
+        let titel = Text(b.titel.replacingOccurrences(of: " + ", with: "\u{00A0}+ ")).font(Schrift.grotesk(12)).lineHeight(.exact(points: 16)).foregroundStyle(titelFarbe)
+        let zeit = b.unter.map { Text($0).font(Schrift.mono(10)).foregroundStyle(unterFarbe).lineLimit(1) }
+        return ViewThatFits(in: .vertical) {
+            VStack(alignment: .leading, spacing: 0) { titel.lineLimit(2); zeit }
+            titel.lineLimit(2)
+            VStack(alignment: .leading, spacing: 0) { titel.lineLimit(1); zeit }
+            titel.lineLimit(1)
         }
-        .padding(.horizontal, 8).padding(.vertical, hoehe <= 26 ? 4 : hoehe <= 32 ? 6 : 5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .overlay(alignment: .topTrailing) {
+            if meeting {
+                Text("Meeting").font(Schrift.grotesk(10, .medium)).foregroundStyle(TafelFarbe.koralle).padding(.horizontal, 5).frame(height: 14)
+                    .overlay(Capsule().strokeBorder(TafelFarbe.koralle.opacity(0.5), lineWidth: 1)).padding(.top, 4).padding(.trailing, 4)
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 4)
+    }
+}
+
+struct SnKalAnordnung: Identifiable {
+    let id: String
+    var y: CGFloat, h: CGFloat, spalte = 0, von = 1
+    static let mindest: CGFloat = 42
+
+    static func lege(_ roh: [(String, CGFloat, CGFloat)], hoehe: CGFloat) -> [SnKalAnordnung] {
+        var l = roh.map { SnKalAnordnung(id: $0.0, y: max(0, $0.1), h: max(mindest, min(hoehe, $0.2) - max(0, $0.1) - 2)) }.filter { $0.y < hoehe }
+        l.sort { ($0.y, $0.h) < ($1.y, $1.h) }
+        var i = 0
+        while i < l.count {
+            var j = i, ende = l[i].y + l[i].h, spaltenEnde: [CGFloat] = []
+            while j < l.count, l[j].y < ende || j == i {
+                let s = spaltenEnde.firstIndex { $0 <= l[j].y } ?? spaltenEnde.count
+                if s == spaltenEnde.count { spaltenEnde.append(0) }
+                spaltenEnde[s] = l[j].y + l[j].h; l[j].spalte = s
+                ende = max(ende, l[j].y + l[j].h); j += 1
+            }
+            for k in i..<j { l[k].von = spaltenEnde.count }
+            i = j
+        }
+        return l
     }
 }
 
@@ -573,7 +674,7 @@ struct SnKalNeu: View {
 
     private func zeile<V: View>(_ name: String, @ViewBuilder _ inhalt: () -> V) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Text(name).font(Schrift.mono(11)).kerning(0.8).lineHeight(.exact(points: 20)).foregroundStyle(TafelFarbe.leise).frame(width: 92, alignment: .leading)
+            Text(name).font(Schrift.grotesk(12)).lineHeight(.exact(points: 20)).foregroundStyle(TafelFarbe.leise).frame(width: 92, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) { inhalt() }
             Spacer(minLength: 0)
         }
@@ -585,7 +686,7 @@ struct SnKalNeu: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(e.uid == nil ? "NEUER TERMIN" : "TERMIN ÄNDERN").font(Schrift.mono(12)).kerning(1.4).foregroundStyle(TafelFarbe.zweit)
+            Text(e.uid == nil ? "Neuer Termin" : "Termin ändern").font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.zweit)
             TextField("", text: feld(\.titel), prompt: Text("Was steht an?").foregroundStyle(TafelFarbe.aus))
                 .textFieldStyle(.plain).font(Schrift.grotesk(20)).foregroundStyle(Color.white).focused(fokus)
                 .padding(.horizontal, 14).padding(.vertical, 10)
@@ -594,20 +695,14 @@ struct SnKalNeu: View {
                 .onSubmit(eintragen)
                 .padding(.top, 12).padding(.bottom, 6)
             Text(L.zeitZeile(e.start, e.ende)).font(Schrift.mono(12)).foregroundStyle(TafelFarbe.leise).padding(.bottom, 14)
-            zeile("WO") {
+            zeile("Wo") {
                 TextField("", text: feld(\.ort), prompt: Text("Ort").foregroundStyle(TafelFarbe.aus)).textFieldStyle(.plain)
                     .font(Schrift.grotesk(14)).lineHeight(.exact(points: 20)).foregroundStyle(Color.white).onSubmit(eintragen)
                 if let w = e.weg { Text(L.wegZeile(w)).font(Schrift.grotesk(12)).lineHeight(.exact(points: 17)).foregroundStyle(TafelFarbe.leise) }
                 else if rechnet { Text("Seneca rechnet den Weg …").font(Schrift.grotesk(12)).foregroundStyle(TafelFarbe.leise) }
             }
-            zeile("KALENDER") {
-                Menu {
-                    ForEach(k.kalender, id: \.self) { n in Button(n) { z.entwurf?.kalender = n } }
-                } label: { Text("\(e.kalender) ").font(Schrift.grotesk(14)) + Text("▾").font(Schrift.grotesk(9)) }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).foregroundStyle(Color.white).fixedSize().disabled(e.uid != nil)
-            }
             if let r = L.erinnerung(e, vorMin: stand.regeln?["weg_erinnern_vor_min"] ?? 6) {
-                zeile("ERINNERUNG") {
+                zeile("Erinnerung") {
                     Text(r.zeile).font(Schrift.grotesk(14)).lineHeight(.exact(points: 20)).foregroundStyle(Color.white)
                     Text(r.unter).font(Schrift.grotesk(12)).lineHeight(.exact(points: 17)).foregroundStyle(TafelFarbe.leise)
                 }
@@ -619,13 +714,13 @@ struct SnKalNeu: View {
             .padding(.top, 14)
             HStack(spacing: 8) {
                 Button("Eintragen", action: eintragen).buttonStyle(SnKalWeissKnopf()).disabled(e.titel.isEmpty).keyboardShortcut(.defaultAction)
-                Text("ENTER").font(Schrift.mono(11)).foregroundStyle(TafelFarbe.leise)
+                Text("Eingabe").font(Schrift.grotesk(12)).foregroundStyle(TafelFarbe.leise)
                 Spacer()
                 Button("Abbrechen", action: abbrechen).buttonStyle(SnKalKnopf(voll: false)).keyboardShortcut(.cancelAction)
-                Text("ESC").font(Schrift.mono(11)).foregroundStyle(TafelFarbe.leise)
+                Text("Esc").font(Schrift.grotesk(12)).foregroundStyle(TafelFarbe.leise)
             }
             .padding(.top, 18)
-            Text("ZIEHEN RASTET IN VIERTELSTUNDEN · MIT OPTION IN 5 MIN").font(Schrift.mono(11)).lineHeight(.exact(points: 17)).foregroundStyle(TafelFarbe.aus)
+            Text("Ziehen rastet in Viertelstunden, mit Option in 5 Minuten.").font(Schrift.grotesk(12)).lineHeight(.exact(points: 17)).foregroundStyle(TafelFarbe.aus)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 16)
         }
         .task(id: e.ort) {
@@ -655,9 +750,11 @@ enum SnKalenderTasten {
         if e.keyCode == 53 {
             if z.entwurf != nil { z.entwurf = nil; return true }
             if z.auswahl != nil { z.auswahl = nil; return true }
+            if let weg = z.zurueck { weg(); return true }
             return false
         }
         guard z.entwurf == nil else { return false }
+        if (e.keyCode == 51 || e.keyCode == 117), z.auswahl != nil { z.loesche?(); return true }
         if e.keyCode == 123 || e.keyCode == 124 { z.blaettere?(e.keyCode == 123 ? -1 : 1); return true }
         switch zeichen {
         case "t": z.woche = nil; z.tag = nil

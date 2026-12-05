@@ -1,4 +1,4 @@
-import { auftraege, eintraegeSeit, ereignisse, fragen, type Zeile } from "../register/lesen.ts";
+import { auftraege, eintraegeSeit, ereignisse, fragen, todos, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
 import { regelMs, regelText, regelZahl } from "../regeln.ts";
 import { anzeigeName } from "../team.ts";
@@ -26,7 +26,7 @@ export function berichte(db: Register, tagBeginn: number, jetzt: number) {
     .filter((a) => a.quelle === "dauerauftrag" && a.arbeitsart !== "rundgang" && !SENECA.includes(String(a.arbeitsart)))
     .map((a) => ({ a, l: laeufe(db, a) })).filter(({ l }) => l.length);
   const neu = liste.filter(({ l }) => l[0].neu.length).map(({ a, l }) => ({ id: a.id, kopf: [a.titel, a.verantwortlich === regelText("dauerauftraege_von") ? null : a.projekt ?? a.bereich].filter(Boolean).join(" · "), um: l[0].um,
-    text: l[0].neu.join(" "), beleg: l[0].beleg, wer: a.verantwortlich, wer_name: anzeigeName(String(a.verantwortlich)) }));
+    text: l[0].neu.join("\n"), beleg: l[0].beleg, wer: a.verantwortlich, wer_name: anzeigeName(String(a.verantwortlich)) }));
   const gleich = liste.filter(({ l }) => !l[0].neu.length).map(({ a, l }) => {
     const bis = l.findIndex((x) => x.neu.length);
     const seit = l[bis === -1 ? l.length - 1 : bis - 1].um;
@@ -50,7 +50,7 @@ export function tagesZahlen(db: Register, tagBeginn: number) {
   const heute = eintraegeSeit(db, tagBeginn).map((e) => ({ art: String(e.art), w: JSON.parse(String(e.werte)) }));
   const laeufe = heute.filter((e) => e.art === "lauf");
   const namen = [...new Set(laeufe.map((e) => String(e.w.name ?? "Laufen")))];
-  const erledigt = ereignisse(db, { art: "todo.erledigt", seit: tagBeginn }).length + auftraege(db, ["erledigt"]).filter((x) => Number(x.geaendert) >= tagBeginn).length;
+  const erledigt = ereignisse(db, { art: "todo.erledigt", seit: tagBeginn }).filter((e) => todos(db, "erledigt").some((t) => t.id === e.schluessel)).length + auftraege(db, ["erledigt"]).filter((x) => Number(x.geaendert) >= tagBeginn).length;
   return [
     laeufe.length ? { wert: zahl(laeufe.reduce((s, e) => s + Number(e.w.km ?? 0), 0), 1), name: `KM ${(namen.length === 1 ? namen[0] : "Laufen").toUpperCase()}` } : null,
     ...ZAHLEN.map(([art, feld, name]) => {

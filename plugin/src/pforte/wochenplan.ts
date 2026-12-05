@@ -1,14 +1,14 @@
 import { ereignisse, fragen, kalenderTag, termineAm, todos, vorschlagDaten, wert, werte } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
-import { kalenderSpanne, msAusMinuten, regelListe, regelMs, regelText, regelZahl } from "../regeln.ts";
+import { kalenderSpanne, lebensbereich, msAusMinuten, regelListe, regelMs, regelText, regelZahl } from "../regeln.ts";
 import { fensterStart } from "./entscheiden.ts";
 import { istSport, kalenderwoche, MONAT, TAG } from "./kalender.ts";
 import { uhrzeit } from "./heute.ts";
 
-type Termin = ReturnType<typeof termineAm>[number] & { namen?: string[]; notiz?: string; kalender?: string; wartet?: boolean };
-type Block = { id: string; titel: string; unter: string | null; start: number; ende: number; art: string; laeuft?: boolean; frage_id?: string; uid?: string; teile?: string[]; detail?: object; andere?: number[] };
+type Termin = ReturnType<typeof termineAm>[number] & { serie?: boolean; namen?: string[]; notiz?: string; kalender?: string; wartet?: boolean };
+type Block = { id: string; titel: string; unter: string | null; start: number; ende: number; art: string; bereich?: string; laeuft?: boolean; frage_id?: string; uid?: string; teile?: string[]; detail?: object; andere?: number[] };
 
-const WEG: Record<string, string> = { fuss: "zu Fuß", rad: "mit dem Rad", auto: "mit dem Auto" };
+export const WEG: Record<string, string> = { fuss: "zu Fuß", rad: "mit dem Rad", bahn: "mit der Bahn", auto: "mit dem Auto" };
 
 const komma = (n: number) => n.toFixed(1).replace(".", ",");
 
@@ -30,9 +30,7 @@ function plusTage(t: number, n: number): number {
   return d.getTime();
 }
 
-function wochenZwischen(a: number, b: number): number {
-  return Math.round((b - a) / (7 * regelMs("ein_tag_tage")));
-}
+const wochenZwischen = (a: number, b: number): number => Math.round((b - a) / (7 * regelMs("ein_tag_tage")));
 
 function wochenKopf(von: number, jetzt: number) {
   const bis = plusTage(von, 6);
@@ -70,16 +68,19 @@ function gesetzt(db: Register, schluessel: string): { wert: string; wer: string;
   return w ? { wert: w, wer: String(e.wer), zeit: Number(e.zeit) } : undefined;
 }
 
+export function wegRoh(db: Register, t: Termin) {
+  const ankunft = gesetzt(db, `ankunft:${t.uid}`), zeit = gesetzt(db, `wegzeit:${t.uid}`), min = Number(zeit?.wert ?? 0);
+  const w = min ? { min, m: Number(wert(db, `entfernung:${t.uid}`)?.wert ?? 0) || null, art: wert(db, `wegart:${t.uid}`)?.wert ?? "fuss", iphone: zeit?.wer === "iphone" } : null;
+  const da = ankunft ? Number(ankunft.wert) : null, an = da ?? t.start - regelMs("ankunft_puffer_min");
+  return { ankunft, w, da, an, los: w ? an - msAusMinuten(w.min) : null };
+}
+
 export function weg(db: Register, t: Termin) {
-  const ankunft = gesetzt(db, `ankunft:${t.uid}`);
-  const min = Number(wert(db, `wegzeit:${t.uid}`)?.wert ?? 0);
-  const w = min ? { min, m: Number(wert(db, `entfernung:${t.uid}`)?.wert ?? 0) || null, art: wert(db, `wegart:${t.uid}`)?.wert ?? "fuss" } : null;
-  const da = ankunft ? Number(ankunft.wert) : null;
-  const los = w ? (da ?? t.start - regelMs("ankunft_puffer_min")) - msAusMinuten(w.min) : null;
+  const { ankunft, w, da, los } = wegRoh(db, t);
   return {
     da, da_satz: ankunft && ankunft.wer === regelText("dauerauftraege_von") && t.namen?.length ? `${t.namen.join(", ")} weiß Bescheid, seit ${uhrzeit(ankunft.zeit)}` : null,
     weg: w ? `${w.min} Min ${WEG[w.art] ?? WEG.fuss}` : null, km: w?.m ? `${komma(w.m / 1000)} km von hier` : null,
-    los: los === null ? null : `los um ${uhrzeit(los)} · Uhr erinnert ${uhrzeit(los - regelMs("weg_erinnern_vor_min"))}`,
+    los: los === null ? null : `los um ${uhrzeit(los)} · Uhr und iPhone sagen dann Bescheid`,
     los_ms: los,
     kurz: [da ? `du bist ${uhrzeit(da)} da` : "", w ? `${w.min} Min ${WEG[w.art] ?? WEG.fuss}` : ""].filter(Boolean).join(" · ") || null,
   };
@@ -90,7 +91,7 @@ function detail(db: Register, t: Termin) {
   const notiz = gesetzt(db, `termin_notiz:${t.uid}`);
   return ohneLeer({
     datum: `${TAG[d.getDay()].slice(0, 2)} ${d.getDate()}. ${MONAT[d.getMonth()].slice(0, 3)} · ${uhrzeit(t.start)} bis ${uhrzeit(t.ende)}`,
-    ort: t.ort ?? null, mit: t.namen?.join(", ") || null, kalender: t.kalender ?? null, notiz: t.notiz || null, ...weg(db, t),
+    ort: t.ort ?? null, mit: t.namen?.join(", ") || null, kalender: t.kalender ?? null, serie: t.serie || null, notiz: t.notiz || null, ...weg(db, t),
     seneca: notiz ? { satz: notiz.wert, um: notiz.zeit } : null,
   });
 }
@@ -143,7 +144,7 @@ function bloecke(db: Register, tag: number, jetzt: number): { bloecke: Block[]; 
   for (const g of zugleich(liste.filter((t) => !istSeneca(t) && !istSport(t.titel)))) {
     if (g.length === 1) {
       const t = g[0];
-      b.push({ id: t.uid, uid: t.uid, titel: t.titel, unter: t.wartet ? "wird eingetragen" : uhrzeit(t.start), start: t.start, ende: t.ende, art: "termin", detail: detail(db, t) });
+      b.push({ id: t.uid, uid: t.uid, titel: t.titel, unter: t.wartet ? "wird eingetragen" : uhrzeit(t.start), start: t.start, ende: t.ende, art: "termin", bereich: lebensbereich(`${t.titel} ${t.kalender ?? ""}`), detail: detail(db, t) });
     } else b.push({ id: g.map((t) => t.uid).join("+"), titel: g.map((t) => kurz(t.titel)).join(" + "), unter: `${g.length} zugleich`, art: "zugleich", teile: g.map((t) => t.titel),
       start: Math.min(...g.map((t) => t.start)), ende: Math.max(...g.map((t) => t.ende)) });
   }

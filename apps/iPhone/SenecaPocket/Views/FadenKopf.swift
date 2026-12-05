@@ -10,7 +10,7 @@ extension FadenLayer {
 
     var zustand: Zustand? {
         if let hinweis = model.zustandsHinweis { return Zustand(satz: hinweis) }
-        if model.macUnreachable { return Zustand(satz: "Der Mac ist gerade nicht erreichbar.", art: .offline) }
+        if model.macUnreachable { return Zustand(satz: "Seneca ist gerade nicht erreichbar.", art: .offline) }
         if model.liestVor || speech.isSpeaking {
             return Zustand(satz: "\(partner.satzName) liest die Antwort vor.", wort: "Aufhören", aktion: { model.unterbrechen() })
         }

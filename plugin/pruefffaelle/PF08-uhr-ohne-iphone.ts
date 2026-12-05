@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { nachleseJob, ueberUnteragent } from "../src/lernen/nachlese.ts";
 import { ruhe, uhrStand } from "../src/pforte/stand.ts";
 import { ereignisse } from "../src/register/lesen.ts";
 import { wertSetzen } from "../src/register/schreiben.ts";
@@ -7,8 +8,7 @@ import { schluesselHash, uhrAbgleich, uhrAbholen, uhrKoppeln } from "../src/zuga
 import { auftragVonAntonio, jaNeinFrage, ladePlugin, um } from "./aufbau.ts";
 
 test("PF08 Uhr allein: 14 Sätze, zweimal gesendet, genau 14 Einträge; Außen-Frage nur als Hinweis; gesperrt abgewiesen", () => {
-  const p = ladePlugin();
-  const t = um("07:30");
+  const p = ladePlugin(), t = um("07:30");
   wertSetzen(p.db, "uhr:uhr1", schluesselHash("geheim-uhr1"), "iphone");
   jaNeinFrage(p.db, auftragVonAntonio(p.db, "Angebot senden"), "Angebot an Kunden senden?", { wirkung_aussen: "mail", frist: um("12:00") });
   um("08:30");
@@ -35,18 +35,17 @@ test("PF08 Koppeln mit Zahlenvergleich: Schlüssel nur nach Bestätigung, genau 
   const json = (o: object) => Buffer.from(JSON.stringify(o));
   assert.equal(uhrKoppeln(p.db, json({ g: "uhr2" })).status, 403);
   p.methode("seneca.handeln", { kennung: "k1", geraet: "iphone", art: "geraet.uhr_koppeln" });
-  const k = uhrKoppeln(p.db, json({ g: "uhr2" })).inhalt as { zahl: string; abholen: string };
+  const k = uhrKoppeln(p.db, json({ g: "uhr2", m: "fēnix 9 Pro · Seneca 1.1" })).inhalt as { zahl: string; abholen: string };
   assert.match(k.zahl, /^\d{4}$/);
-  assert.deepEqual((p.methode("seneca.stand", { geraet: "iphone" }) as { kopplung: object[] }).kopplung, [{ geraet: "uhr2", zahl: k.zahl }]);
+  assert.deepEqual((p.methode("seneca.stand", { geraet: "iphone" }) as { kopplung: object[] }).kopplung, [{ geraet: "uhr2", zahl: k.zahl, modell: "fēnix 9 Pro · Seneca 1.1" }]);
   assert.equal(uhrAbholen(p.db, json({ g: "uhr2", abholen: k.abholen })).status, 403);
   assert.match((p.methode("seneca.handeln", { kennung: "k2", geraet: "iphone", art: "geraet.uhr_bestaetigen", ziel: "uhr2", wert: "0000x" }) as { ergebnis: string }).ergebnis, /zahl_passt_nicht/);
   p.methode("seneca.handeln", { kennung: "k3", geraet: "iphone", art: "geraet.uhr_bestaetigen", ziel: "uhr2", wert: k.zahl });
-  const lauf = "l".repeat(48);
-  const a = uhrAbholen(p.db, json({ g: "uhr2", abholen: k.abholen, lauf }));
+  const lauf = "l".repeat(48), a = uhrAbholen(p.db, json({ g: "uhr2", abholen: k.abholen, lauf }));
   assert.equal(a.status, 200);
+  assert.equal((p.methode("seneca.stand", { geraet: "iphone" }) as { uhr_gekoppelt: boolean }).uhr_gekoppelt, true);
   assert.equal(uhrAbholen(p.db, json({ g: "uhr2", abholen: k.abholen })).status, 403);
-  const schluessel = (a.inhalt as { schluessel: string }).schluessel;
-  const abgleich = uhrAbgleich(p.db, json({ v: 1, g: "uhr2", r: 0, h: [] }), { authorization: `Bearer ${schluessel}` }, (j) => uhrStand(p.db, j));
+  const schluessel = (a.inhalt as { schluessel: string }).schluessel, abgleich = uhrAbgleich(p.db, json({ v: 1, g: "uhr2", r: 0, h: [] }), { authorization: `Bearer ${schluessel}` }, (j) => uhrStand(p.db, j));
   assert.equal(abgleich.status, 200);
   const trail = (o: object) => uhrAbgleich(p.db, json({ v: 1, g: "trail", r: 0, h: [], ...o }), { authorization: `Bearer ${lauf}` }, (j) => uhrStand(p.db, j)).status;
   assert.equal(trail({ zs: "trail" }), 200);
@@ -59,8 +58,7 @@ test("PF08 Koppeln mit Zahlenvergleich: Schlüssel nur nach Bestätigung, genau 
 });
 
 test("PF08 Frage an der Uhr: Herkunft und Später-Zeit im Stand, am iPhone schon beantwortet meldet Wahl, Gerät, Zeit", () => {
-  const p = ladePlugin();
-  const frist = um("18:00", "2026-11-28");
+  const p = ladePlugin(), frist = um("18:00", "2026-11-28");
   um("13:40");
   wertSetzen(p.db, "uhr:uhr3", schluesselHash("geheim-uhr3"), "iphone");
   const frage = jaNeinFrage(p.db, auftragVonAntonio(p.db, "Instagram"), "Soll Hermes mit Instagram anfangen?", { frist });
@@ -86,4 +84,24 @@ test("PF08 Lauf-Ruhe: Trail-Datenfeld hält Seneca still, die App im Hintergrund
   senden("leer");
   assert.equal(ruhe(p.db, um("10:05"))?.grund, "trail");
   assert.equal(ruhe(p.db, um("10:13")), undefined);
+});
+
+test("PF08 Termine von selbst: Weg aus Antonios Satz, Los vom iPhone, Uhr erinnert 10 und 5 Min vorher über Mitternacht, nachts nie", async () => {
+  const p = ladePlugin(), satz = "Zum Campus fahre ich mit dem Rad.", sitzung = "agent:seneca:main";
+  um("20:00");
+  const termin = (uid: string, tag: string, von: string, titel: string, ort?: string) => ({ uid, start: um(von, tag), ende: um(von, tag) + 3600000, titel, ort, teilnehmer: [], ganztag: false });
+  wertSetzen(p.db, "kalender:2026-11-27", JSON.stringify([termin("n", "2026-11-27", "23:30", "Spät")]), "kalender");
+  wertSetzen(p.db, "kalender:2026-11-28", JSON.stringify([termin("c", "2026-11-28", "07:30", "Workshop", "Ferdinand-Braun-Platz 1, 40549 Düsseldorf")]), "kalender");
+  um("20:00");
+  p.nachricht(sitzung, "w-1", satz);
+  p.llm.antworten.push(JSON.stringify({ eintraege: [{ art: "vorliebe", wortlaut: satz, kern: "Zum Campus mit dem Rad.", weg: { ziel: "Campus, Ferdinand-Braun-Platz", wohin: "zum Campus", art: "rad" } }] }));
+  p.haken("agent_end", { messages: [{ role: "assistant", content: "Gemerkt." }], success: true }, { sessionKey: sitzung });
+  await nachleseJob(p.db, ueberUnteragent(p.unteragent as never));
+  const stand = () => (p.methode("seneca.stand", { geraet: "iphone" }) as { wege: { uid: string; weg_soll: { art: string } | null }[] }).wege;
+  assert.equal(stand().find((t) => t.uid === "c")?.weg_soll?.art, "rad");
+  p.methode("seneca.handeln", { kennung: "w1", geraet: "iphone", art: "termin.weg", ziel: "c", wert: { weg_min: 14, entfernung_m: 3900, art: "rad" } });
+  p.methode("seneca.handeln", { kennung: "w2", geraet: "mac", art: "termin.weg", ziel: "c", wert: { weg_min: 40, entfernung_m: 3900, art: "fuss" } });
+  const er = (uhrStand(p.db, um("20:00")).er as [number, string, string, string][]).map(([t, titel, text, k]) => [new Date(t * 1000).toTimeString().slice(0, 5), titel, text, k]);
+  assert.deepEqual(er, [["07:13", "Jetzt los mit dem Rad", "14 Min zum Campus (an 07:30)", "li"], ["07:20", "In 10 Min: Workshop", "07:30 · Ferdinand-Braun-Platz 1, 40549 Düsseldorf", "e"], ["07:25", "In 5 Min: Workshop", "07:30 · Ferdinand-Braun-Platz 1, 40549 Düsseldorf", "e"]]);
+  assert.match(p.kontext(sitzung) ?? "", /Die Uhr meldet sich 10 und 5 Minuten vor jedem Termin/);
 });

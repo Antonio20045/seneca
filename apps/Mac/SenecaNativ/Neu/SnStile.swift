@@ -45,6 +45,7 @@ struct SnZeilenStil: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .textSelection(.disabled)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(hover ? Farbe.zeileHover : .clear))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.985 : 1)
@@ -64,3 +65,15 @@ struct SnLeiserStil: ButtonStyle {
     }
 }
 
+
+extension View {
+    func snRandAus(oben: CGFloat = 112, obenFrei: CGFloat = 70, unten: CGFloat = 130, untenFrei: CGFloat = 88) -> some View {
+        mask {
+            VStack(spacing: 0) {
+                LinearGradient(stops: [.init(color: .clear, location: obenFrei / oben), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom).frame(height: oben)
+                Rectangle()
+                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .clear, location: (unten - untenFrei) / unten)], startPoint: .top, endPoint: .bottom).frame(height: unten)
+            }
+        }
+    }
+}

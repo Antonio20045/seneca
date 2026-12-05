@@ -25,15 +25,6 @@ enum AgendaLogic {
         items(on: input.now, input).filter { KalenderLogic.isRunning($0, now: input.now) }.max { $0.start < $1.start }
     }
 
-    static func alsNaechstes(_ input: AgendaInput, nurHeute: Bool = true) -> KalenderItem? {
-        let cal = input.calendar
-        let tage = nurHeute ? 1 : 7
-        for offset in 0..<tage {
-            let day = cal.date(byAdding: .day, value: offset, to: cal.startOfDay(for: input.now))!
-            if let next = items(on: day, input).first(where: { $0.isTimed && $0.start > input.now }) { return next }
-        }
-        return nil
-    }
 
     static func deckt(_ dayStart: Date, _ input: AgendaInput) -> Bool {
         if dayStart >= input.calendar.startOfDay(for: input.now) { return true }
@@ -233,7 +224,6 @@ extension AgendaLogic {
             if e.mehrtaegig { p += 60 } else if e.ganztags { p += 40 }
             if ["geburtstag", "hochzeit", "urlaub", "reise", "konzert", "fest", "feier", "party", "kino", "theater", "essen", "brunch",
                 "ausflug", "flug", "lesung", "markt"].contains(where: { t.contains($0) }) { p += 30 }
-            if ["meeting", "call", "workshop", "sync", "daily", "review", "jour fixe", "abstimmung", "besprechung", "termin"].contains(where: { t.contains($0) }) { p -= 20 }
             if let s = e.start {
                 if cal.component(.hour, from: s) >= 17 { p += 8 }
                 if cal.isDateInWeekend(s) { p += 10 }

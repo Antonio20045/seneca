@@ -49,6 +49,41 @@ final class StatHealthSync {
             s.gemeldet.insert(e.id)
         }
         setzen(s)
+        for id in s.offeneSpuren.prefix(30) {
+            guard let w = await HealthStatistik.spur(id: id), let start = s.laeufe[id]?.start else { break }
+            guard w.isEmpty || melde?("laufspur", w, start) == true else { break }
+            s.spurGemeldet = (s.spurGemeldet ?? []).union([id])
+            setzen(s)
+        }
+        await profilMelden(fragen: fragen)
+        await alteLaeufeMelden()
+    }
+
+    private func profilMelden(fragen: Bool) async {
+        if await HealthStatistik.profilErlaubnisFehlt() {
+            guard fragen else { return }
+            await HealthStatistik.profilErlaubnisFragen()
+        }
+        let p = await HealthStatistik.profil()
+        let marke = "\(p.geboren ?? "")|\(p.cm ?? 0)"
+        guard marke != "|0", marke != stand.profilGemeldet else { return }
+        var w: [String: JSONWert] = [:]
+        if let g = p.geboren { w["geboren"] = .text(g) }
+        if let cm = p.cm { w["groesse_cm"] = .zahl(Double(cm)) }
+        guard melde?("profil", w, Date()) == true else { return }
+        var s = stand
+        s.profilGemeldet = marke
+        setzen(s)
+    }
+
+    private func alteLaeufeMelden() async {
+        guard stand.alteGemeldet != true, let alte = await HealthStatistik.alteLaeufe(vor: StatHealthStand.ersteMeldung) else { return }
+        for l in alte.sorted(by: { $0.start < $1.start }) {
+            guard melde?("lauf", l.meldeWerte, l.start) == true else { return }
+        }
+        var s = stand
+        s.alteGemeldet = true
+        setzen(s)
     }
 
     private func setzen(_ neu: StatHealthStand) {

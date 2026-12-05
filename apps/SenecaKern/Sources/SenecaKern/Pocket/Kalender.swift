@@ -195,7 +195,7 @@ enum KalenderLogic {
 
     static func capitalized(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
 
-    static let unknownDay = "Sobald dein Mac erreichbar ist, lade ich die nächsten Wochen."
+    static let unknownDay = "Sobald die Verbindung steht, lade ich die nächsten Wochen."
 
     static func fromAgent(_ id: String?, _ leaders: [String: String]) -> String {
         let who = DayLogic.agentName(id, leaders)

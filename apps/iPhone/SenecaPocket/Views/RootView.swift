@@ -26,6 +26,7 @@ struct RootView: View {
     @State private var dragIgnored = false
     @StateObject private var berichte = BerichteModel()
     @State private var dragLayer: Page?
+    @GestureState private var beruehrt = false
     @State private var dragSeitlich = false
     @State private var chatZugStart: Double?
     @State private var dayMounted = RootView.startSide == SideState()
@@ -36,6 +37,7 @@ struct RootView: View {
     @State private var lastDone: Int?
     @State private var einstellungen = false
     @State private var ersterStart: ErsterStart.Schritt?
+    @State private var ausEinstellungen = false
     @State private var arbeit: ArbeitReiter?
     @State private var entscheide: SenecaStand.Frage?
     @State private var auftragNeu: SenecaStand.AuftragNeu?
@@ -94,35 +96,33 @@ struct RootView: View {
                            chat: { oeffne(.chat(mitarbeiter: $0)) }, berichte: { oeffne(.berichte) }, laeuft: { oeffne(.arbeit(.laeuft)) }))
         .onReceive(Publishers.keyboardHeight) { keyboard = $0 }
         .task { await launch() }
+        .task(id: "\(store.stand?.revision ?? 0)|\(store.isConnected)") { await SeitenBestand.gemeinsam.lade(store) }
+        .onChange(of: ersterStart == nil) { _, weg in if weg && ausEinstellungen { ausEinstellungen = false; einstellungenOeffnen() } }
+        .onChange(of: store.stand?.uhr_gekoppelt == false && scenePhase == .active) { _, offen in
+            if offen { store.daten?.handeln("geraet.uhr_koppeln") }
+        }
+        .onChange(of: store.stand?.kopplung?.last(where: { $0.bestaetigt != true })?.zahl) { _, zahl in
+            guard zahl != nil, ersterStart == nil else { return }
+            einstellungen = false
+            reading = nil
+            Bewegung.mit(.seite) { ersterStart = .uhr }
+        }
         #if DEBUG
         .overlay { SperreProbe.aus(store.stand) }
         #endif
-        .onReceive(NotificationCenter.default.publisher(for: SenecaWunsch.meldung)) { _ in if scenePhase == .active { wunschErfuellen() } }
         .onOpenURL { url in
             switch url.host {
             case "entscheiden": oeffne(.arbeit(.fragen))
             case "kalender": show(.kalender)
             case "heute": show(.today)
+            case "laufen": LaufAufnahme.shared.vorbereiten(plan: nil, liste: [])
             default: eingangVerarbeiten()
             }
         }
         .onChange(of: scenePhase) { _, phase in
             store.isActive = phase == .active
-            if phase == .active { Task { await reconnect() }; wunschErfuellen(); eingangVerarbeiten() }
+            if phase == .active { Task { await reconnect() }; eingangVerarbeiten() }
             if phase == .background && t.p > 0.5 { conversation.suspend() }
-        }
-    }
-
-    private func wunschErfuellen() {
-        guard SenecaWunsch.abholen() == SenecaWunsch.diktat else { return }
-        einstellungen = false
-        reading = nil
-        setSide(SideState())
-        if t.p < 0.5 { go(1, quick: false) }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 350 : 950))
-            conversation.sprechWunschOffen = true
-            conversation.sprechWunsch += 1
         }
     }
 
@@ -256,7 +256,8 @@ struct RootView: View {
             berichte.tab = .berichte
             show(.bereiche)
         case .arbeit(let teil):
-            if teil == .fragen, let f = store.stand.flatMap({ TeamLogik.offeneFragen($0).first }) { entscheide = f } else { arbeit = .board }
+            if case .frage(let id) = teil, let f = store.stand.flatMap({ TeamLogik.offeneFragen($0).first { $0.id == id } }) { entscheide = f }
+            else if teil == .fragen, let f = store.stand.flatMap({ TeamLogik.offeneFragen($0).first }) { entscheide = f } else { arbeit = .board }
         case .kalender(let tag):
             kalenderTag = tag
             show(.kalender)
@@ -408,7 +409,7 @@ struct RootView: View {
                     .scrollClaims(visible: page == .bereiche)
             }
             if alive(.statistik) {
-                StatistikLayer(m: m, back: { zurueck() }, gesturesChanged: { pageGestures[.statistik] = $0 }, allowTap: { tapAllowed() })
+                TafelnLayer(m: m, back: { zurueck() }, gesturesChanged: { pageGestures[.statistik] = $0 }, allowTap: { tapAllowed() })
                     .modifier(PageMotionLive(zug: wisch.seiten, page: .statistik, away: CGSize(width: m.size.width * 0.32, height: 0), reduceMotion: reduceMotion))
                     .modifier(SenecaCoverLive(zug: wisch.seneca, reduceMotion: reduceMotion))
                     .allowsHitTesting(page == .statistik)
@@ -441,13 +442,13 @@ struct RootView: View {
                 .modifier(AXHidden(hidden: t.p <= 0.5 || reading != nil))
                 .scrollClaims(visible: t.p > 0.5)
             if ersterStart != nil {
-                ErsterStart(schritt: $ersterStart, adresseEingeben: { einstellungenOeffnen() })
+                ErsterStart(schritt: $ersterStart, ausEinstellungen: ausEinstellungen, adresseEingeben: { einstellungenOeffnen() })
                     .transition(.opacity)
                     .zIndex(0.4)
             }
             if einstellungen {
                 EinstellungenSeite(zurueckName: senecaZurueckZiel, schliessen: { einstellungen = false },
-                                   uhrVerbinden: { einstellungen = false; Bewegung.mit(.seite) { ersterStart = .uhr } })
+                                   uhrVerbinden: { einstellungen = false; ausEinstellungen = true; Bewegung.mit(.seite) { ersterStart = .uhr } })
                     .transition(.move(edge: .trailing))
                     .zIndex(0.5)
             }
@@ -475,7 +476,20 @@ struct RootView: View {
         }
         .environment(\.appActions, appActions)
         .environment(\.wege, wege)
-        .simultaneousGesture(drag(m))
+        .simultaneousGesture(drag(m).updating($beruehrt) { _, an, _ in an = true })
+        .onChange(of: beruehrt) { _, an in
+            guard !an else { return }
+            Task { @MainActor in wischAbbruch(m) }
+        }
+    }
+
+    private func wischAbbruch(_ m: Metrics) {
+        dragIgnored = false
+        guard let layer = dragLayer, let start = dragStart else { return }
+        let formel = dragSeitlich ? Page.statistik : layer
+        let seitlich = dragSeitlich
+        dragStart = nil; dragLayer = nil; dragNull = .zero; dragSeitlich = false; dragReach = 0
+        loslassen(layer, start: start, speed: 0, distanz: PageGesture.distance(formel, travel: m.travel, width: m.size.width), seitlich: seitlich)
     }
 
 
@@ -486,10 +500,10 @@ struct RootView: View {
     }
 
     private var heroOverride: HeroText? {
-        guard store.today == nil else { return nil }
+        guard store.today == nil, store.stand == nil else { return nil }
         let unreachable = store.connectionStatus == "Mac nicht erreichbar"
         return HeroText(line1: "Einen Moment,", line2Prefix: "ich hole deinen ", emphasis: "Tag", line2Suffix: ".",
-                        sub: unreachable ? "Dein Mac ist gerade nicht erreichbar. Ich versuche es weiter." : "Seneca verbindet sich mit deinem Mac.", mode: .plain)
+                        sub: unreachable ? "Die Verbindung steht gerade nicht. Ich versuche es weiter." : "Ich verbinde mich gerade.", mode: .plain)
     }
 
     private var notice: String? {
@@ -504,7 +518,7 @@ struct RootView: View {
     private var senecaZurueckZiel: String {
         if side.bereiche > 0.5 { return "Aufgaben" }
         if side.kalender > 0.5 { return "Kalender" }
-        if side.statistik > 0.5 { return "Statistik" }
+        if side.statistik > 0.5 { return "Tafeln" }
         return "Heute"
     }
 
@@ -815,10 +829,6 @@ struct RootView: View {
             case "arbeit": oeffne(.arbeit(.fragen))
             case "laeuft": oeffne(.arbeit(.laeuft))
             case "zurueck": zurueck()
-            case "sprechen", "gespraech":
-                conversation.sprechWunschTaste = action == "sprechen"
-                conversation.sprechWunschOffen = true
-                conversation.sprechWunsch += 1
             case "lesen": reading = .demo
             case "heute": setSide(SideState()); reading = nil
             case "ask":

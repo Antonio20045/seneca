@@ -7,7 +7,7 @@ struct RueckblickTafel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("\(HeuteTafelLogik.datumZeile(r.um)) · \(HeuteTafelLogik.uhr(r.um))").mono(12).foregroundStyle(TafelFarbe.leise)
-            Text("RÜCKBLICK").mono(11, abstand: 1.2).foregroundStyle(TafelFarbe.himmel).padding(.top, 6).accessibilityAddTraits(.isHeader)
+            Text("Rückblick").mono(11, abstand: 1.2).foregroundStyle(TafelFarbe.himmel).padding(.top, 6).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 22) {
                 ForEach(Array(r.saetze.enumerated()), id: \.offset) { i, s in
                     Text(s).font(Sundartha.serif(30, italic: i == 1)).foregroundStyle(i == 1 ? TafelFarbe.akzent : .white)
@@ -30,7 +30,7 @@ struct RueckblickTafel: View {
             }
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 12) {
-                Text("HEUTE").mono(11, .medium, abstand: 1.1).foregroundStyle(TafelFarbe.leise)
+                Text("Heute").mono(11, .medium, abstand: 1.1).foregroundStyle(TafelFarbe.leise)
                 HStack(alignment: .top, spacing: 8) {
                     ForEach(r.zahlen, id: \.name) { z in
                         VStack(alignment: .leading, spacing: 4) {

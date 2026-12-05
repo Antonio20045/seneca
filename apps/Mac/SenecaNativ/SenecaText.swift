@@ -4,6 +4,19 @@ import AVFoundation
 import AppKit
 import Quartz
 
+extension Text {
+    init(klar roh: String, nummern: Bool = true) {
+        let t = nummern ? GL.ohneNummern(roh) : roh
+        guard LinkLogik.hatAdresse(t) else { self = Text(t); return }
+        var a = LinkLogik.verlinkt(t)
+        for bereich in a.runs.filter({ $0.link != nil }).map(\.range) {
+            a[bereich].foregroundColor = TafelFarbe.himmel
+            a[bereich].underlineStyle = .single
+        }
+        self = Text(a)
+    }
+}
+
 struct SenecaTextView: View {
     var text: String
     var live: Bool
@@ -67,7 +80,8 @@ enum Inhaltsspeicher {
     private static var speicher: [String: (teile: [FertigerTeil], nr: UInt64)] = [:]
     private static var zaehler: UInt64 = 0
 
-    static func teile(_ text: String) -> [FertigerTeil] {
+    static func teile(_ roh: String) -> [FertigerTeil] {
+        let text = GL.ohneNummern(roh)
         zaehler += 1
         if let fertig = speicher[text] {
             speicher[text] = (fertig.teile, zaehler)
@@ -81,7 +95,8 @@ enum Inhaltsspeicher {
         return gebaut
     }
 
-    static func baue(_ text: String, art: Art) -> [FertigerTeil] {
+    static func baue(_ roh: String, art: Art) -> [FertigerTeil] {
+        let text = GL.ohneNummern(roh)
         let rohTeile: [EntwurfTeil] = art == .fertig ? EntwurfErkennung.teile(text) : [.text(text)]
         return rohTeile.map { teil in
             switch teil {
@@ -160,7 +175,7 @@ enum Inhaltsabschnitt {
                 attrs[.underlineColor] = NSColor(Farbe.himmel).withAlphaComponent(0.4)
             }
             out.append(NSAttributedString(string: stueck, attributes: attrs))
-            if let ziel = run.link?.host, !stueck.contains(ziel) {
+            if let ziel = run.link?.host, !stueck.contains(ziel), !stueck.hasSuffix(LinkLogik.pfeil) {
                 let pfad = (ziel + run.link!.path)
                 out.append(NSAttributedString(string: " " + (pfad.count > 15 ? String(pfad.prefix(15)) + "…" : pfad), attributes: [.font: nsMono(11), .foregroundColor: NSColor(TafelFarbe.aus)]))
             }
@@ -224,7 +239,9 @@ enum AppActions {
 }
 
 enum SenecaLinkOeffnen {
+    nonisolated(unsafe) static var probe: ((URL) -> Void)?
     static func oeffne(_ url: URL) {
+        if let probe { probe(url); return }
         if let pfad = MDLink.dateiPfad(aus: url) { AppActions.dateiOeffnen(pfad) }
         else { NSWorkspace.shared.open(url) }
     }
@@ -295,6 +312,7 @@ struct MarkdownFlussView: NSViewRepresentable {
         v.delegate = context.coordinator
         v.linkTextAttributes = [:]
         v.textStorage?.setAttributedString(text)
+        if let c = v.textContainer { v.layoutManager?.ensureLayout(for: c) }
         return v
     }
 
@@ -580,7 +598,7 @@ struct SnTonKachel: View {
     private static let balken: [CGFloat] = [6, 12, 18, 10, 20, 14, 8, 16, 22, 12, 6, 14, 18, 10, 8, 12, 16, 6, 10, 14]
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.2)) { _ in
+        TimelineView(.animation(minimumInterval: 0.2, paused: spieler?.isPlaying != true)) { _ in
             let anteil = dauer > 0 ? (spieler?.currentTime ?? 0) / dauer : 0
             HStack(spacing: 12) {
                 Button {

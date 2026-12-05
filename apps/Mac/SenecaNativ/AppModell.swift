@@ -23,10 +23,12 @@ final class AppModell: ObservableObject {
     @Published var hilfeOffen = false
     @Published private(set) var neuesTodoZaehler = 0
     @Published private(set) var route: Route
+    @Published private(set) var verlauf: [Route] = []
     @Published var gespraechAn: Bool
     @Published var mehrFrage: String?
-    @Published var teamOffen = false
-    @Published var meetingOffen = false
+    @Published var blattId: String?
+    let meetings = MeetingListeModell(geraet: "mac")
+    @Published var meetingTermin: String?
     let ansichten: AnsichtModell
     let dienste = MacDienste()
     weak var hauptfenster: NSWindow?
@@ -44,6 +46,7 @@ final class AppModell: ObservableObject {
     var chat: ChatService { store.chat }
 
     private var tastenMonitor: Any?
+    private lazy var zurueckGeste = ZurueckGeste { [weak self] f in self?.geheZurueck(f) }
     private var doppelSperre = TastenDoppelSperre()
     private var gBis = Date.distantPast
 
@@ -54,6 +57,7 @@ final class AppModell: ObservableObject {
         let ov = OverviewStore()
         uebersicht = ov
         let echt = MacPfade.profil.echteDaten
+        if echt { ChatAnhang.ablage = AblageUebergabe() }
         snNotizblock = echt ? NotizblockModell(start: [], speicher: MacPfade.datenOrdner?.appendingPathComponent("notizblock.json"))
                             : NotizblockModell(start: BeispielDaten().notizen)
         snFenster = SnFensterModell(quelle: BeispielFenster())
@@ -85,8 +89,7 @@ final class AppModell: ObservableObject {
 
     func zeigeGespraech() {
         gespraechAn = true
-        if route.seite == .heute { route = Route(.chat) }
-        merke()
+        if route.seite == .heute { wechsle(Route(.chat)) } else { merke() }
     }
 
     func zeigeFenster(_ ziel: Route?, gespraech: Bool = false) {
@@ -158,8 +161,27 @@ final class AppModell: ObservableObject {
 
     func gehe(_ ziel: Route) {
         guard ziel != route else { return }
+        wechsle(ziel)
+    }
+
+    private func wechsle(_ ziel: Route) {
+        if ziel.seite != route.seite { verlauf = Array((verlauf + [route]).suffix(12)) }
         route = ziel
         merke()
+    }
+
+    func zurueckGehen() {
+        var ziel = Route.heute
+        while let l = verlauf.popLast() { if l.seite != route.seite { ziel = l; break } }
+        route = ziel
+        merke()
+    }
+
+    var hatRueckweg: Bool { verlauf.contains { $0.seite != route.seite } }
+
+    var zurueckName: String {
+        guard let r = verlauf.last(where: { $0.seite != route.seite }) else { return "Heute" }
+        return r.seite == .chat ? gegenueber.name : r.seite == .projekte ? r.id ?? r.seite.titel : r.seite.titel
     }
 
     func gehe(_ seite: Seite) { gehe(Route(seite)) }
@@ -168,17 +190,18 @@ final class AppModell: ObservableObject {
         let id = store.stand?.team?.first { $0.name == f.von }?.id ?? Hauptagent.id
         mehrFrage = f.id
         gegenueber.oeffneChat(key: "agent:\(id):main", agentId: id)
-        gespraechAn = true; route = Route(.chat); merke()
+        gespraechAn = true
+        wechsle(Route(.chat))
     }
 
     func zeigeGespraechSeite() {
-        if route.seite == .chat { gespraechAn = false; route = .heute; merke() } else { gespraechAn = true; route = Route(.chat); merke() }
+        if route.seite == .chat { gespraechAn = false; zurueckGehen() } else { gespraechAn = true; wechsle(Route(.chat)) }
     }
 
     func schalteGespraech() {
         switch route.seite {
         case .heute: zeigeGespraech()
-        case .chat: gespraechAn = false; route = .heute; merke()
+        case .chat: gespraechAn = false; zurueckGehen()
         default: gespraechAn.toggle(); merke()
         }
     }
@@ -189,7 +212,14 @@ final class AppModell: ObservableObject {
         Fensterstand(rahmen: rahmen, route: route.pfad, chatOffen: gespraechAn).schreibe()
     }
 
+    func geheZurueck(_ fenster: NSWindow) {
+        guard zustand == .bereit, let esc = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                             windowNumber: fenster.windowNumber, context: nil, characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53) else { return }
+        if !fenster.performKeyEquivalent(with: esc) { _ = taste(esc) }
+    }
+
     func installiereTasten() {
+        zurueckGeste.installiere()
         guard tastenMonitor == nil else { return }
         tastenMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard let self else { return e }
@@ -321,6 +351,7 @@ final class AppModell: ObservableObject {
             uebersicht.verdrahte(rufe: { [store] fn, p, t in try await store.rufe(fn, params: p, timeout: t) }, verbunden: { [store] in store.isConnected })
             installiereTasten()
             store.aufPraesenz = { SnKopplung.gemeinsam.praesenz($0) }
+            store.aufSitzungenGeaendert = { [weak self] in self?.uebersicht.sitzungenGeaendert() }
             modelle.verdrahte(rufe: { [store] fn, p, t in try await store.rufe(fn, params: p, timeout: t) }, verbunden: { [store] in store.isConnected })
             gegenueber.stelleWiederHer()
             if MacPfade.profil == .echt { Sensor.gemeinsam.starte(rufe: { [store] fn, p in try await store.rufe(fn, params: p) }) }

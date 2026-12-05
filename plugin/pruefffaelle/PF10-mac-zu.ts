@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { faelligeAuftraegeJob } from "../src/arbeitsdienst/jobs.ts";
 import { kalenderAbgleich } from "../src/quellen/kalender.ts";
-import { planenJob } from "../src/pforte/planen.ts";
+import { einplanen, planenJob } from "../src/pforte/planen.ts";
 import { ereignisse, laeufe, termineAm, todos, wert } from "../src/register/lesen.ts";
 import { wertSetzen } from "../src/register/schreiben.ts";
 import { auftragVonAntonio, kalenderAttrappe, ladePlugin, regelnMit, spaeter, um } from "./aufbau.ts";
@@ -35,20 +35,19 @@ test("PF10 „Verschieb den Zahnarzt“ wirkt ohne Mac; Konflikt wird gemeldet, 
     `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:${uid}\r\nSUMMARY:${titel}\r\nDTSTART:${new Date(morgen(von)).toISOString().replace(/[-:]/g, "").slice(0, 15)}Z\r\nDTEND:${new Date(morgen(bis)).toISOString().replace(/[-:]/g, "").slice(0, 15)}Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
   const attrappe = await kalenderAttrappe(new Map([["zahn", ics("zahn", "Zahnarzt", "10:00", "11:00")], ["call", ics("call", "Call Nora", "14:30", "15:00")],
     ["reise", "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:reise\r\nSUMMARY:Airbnb\\, Milano\r\nDTSTART;VALUE=DATE:20261129\r\nDTEND;VALUE=DATE:20261201\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"]]));
-  const zurueck = regelnMit({ caldav_url: attrappe.url });
-  const zugang = { benutzer: "antonio", passwort: "app-passwort" };
-  const p = ladePlugin(undefined, { kalender: zugang });
+  const zurueck = regelnMit({ caldav_url: attrappe.url }), zugang = { benutzer: "antonio", passwort: "app-passwort" }, p = ladePlugin(undefined, { kalender: zugang });
   um("20:00");
   await kalenderAbgleich(p.db, zugang);
   assert.deepEqual(termineAm(p.db, morgen("00:00")).map((t) => t.titel), ["Zahnarzt", "Call Nora"]);
-  assert.deepEqual(["2026-11-29", "2026-11-30", "2026-12-01"].map((d) => termineAm(p.db, new Date(`${d}T12:00:00`).getTime()).map((t) => t.titel)), [["Airbnb, Milano"], ["Airbnb, Milano"], []]);
+  assert.deepEqual(["2026-11-29", "2026-11-30", "2026-12-01"].map((d) => termineAm(p.db, new Date(`${d}T12:00:00`).getTime()).map((t) => t.titel)), [["Airbnb, Milano"], ["Airbnb, Milano"], []]); assert.deepEqual(((await p.werkzeug("seneca_kalender", "agent:seneca:main", "seneca", { aktion: "lesen", start: morgen("00:00"), ende: new Date("2026-12-01T12:00:00").getTime() })) as unknown as { termine: { titel: string }[] }).termine.map((t) => t.titel), ["Zahnarzt", "Call Nora", "Airbnb, Milano"]);
   const konflikt = await p.werkzeug("seneca_kalender", "agent:seneca:main", "seneca", { aktion: "verschieben", uid: "zahn", start: morgen("14:00"), ende: morgen("15:00") });
   assert.deepEqual(konflikt.konflikte, ["Call Nora"]);
   assert.ok(!attrappe.aufrufe.some((a) => a.startsWith("PUT")));
   const r = await p.werkzeug("seneca_kalender", "agent:seneca:main", "seneca", { aktion: "verschieben", uid: "zahn", start: morgen("16:00"), ende: morgen("17:00") });
   assert.equal(r.ok, true);
   assert.equal(termineAm(p.db, morgen("00:00")).find((t) => t.uid === "zahn")?.start, morgen("16:00"));
-  assert.match(String((await p.werkzeug("seneca_kalender", "agent:produkt:main", "produkt", { aktion: "anlegen", start: morgen("18:00") })).fehler), /Nur Seneca/);
+  assert.match(String((await p.werkzeug("seneca_kalender", "agent:produkt:main", "produkt", { aktion: "anlegen", start: morgen("18:00") })).fehler), /Nur Seneca/); const puts = () => attrappe.aufrufe.filter((x) => x.startsWith("PUT")).length, vorher = puts(); assert.match(String((await p.werkzeug("seneca_kalender", "agent:trainer:main", "trainer", { aktion: "verschieben", uid: "zahn", start: morgen("18:00"), ende: morgen("19:00") })).fehler), /Nur Seneca/); assert.match(String((await p.werkzeug("seneca_kalender", "agent:seneca:main", "seneca", { aktion: "anlegen", uid: "call", titel: "Neu", start: morgen("18:00"), ende: morgen("19:00") })).fehler), /gibt es schon/); assert.equal(puts(), vorher);
+  assert.match(String((await p.werkzeug("seneca_kalender", "agent:seneca:main", "seneca", { aktion: "anlegen", titel: "Sekunden", start: 1795960800, ende: 1795962600 })).fehler), /Millisekunden/);
   zurueck();
   attrappe.server.close();
 });
@@ -61,8 +60,7 @@ test("PF10 Tagesplan am Server: To-dos in Lücken (1,5 × Dauer), Fenster bleibt
   const todo = (titel: string, dauer_min: number) => p.werkzeug("seneca_todo", "agent:seneca:main", "seneca", { aktion: "anlegen", felder: { titel, dauer_min, tag: "2026-11-27" } });
   um("08:00");
   return Promise.all([todo("Mail an Steuerberater", 20), todo("Angebot schreiben", 20), todo("Ablage sortieren", 90)]).then(() => {
-    planenJob(p.db);
-    const plan = Object.fromEntries(todos(p.db, "offen").map((t) => [t.titel, t.geplant_von]));
+    const offen = todos(p.db, "offen"), plan = Object.fromEntries(einplanen(p.db, offen, um("08:00")).map((e, i) => [offen[i].titel, e.geplant_von]));
     assert.equal(plan["Mail an Steuerberater"], um("09:00"));
     assert.equal(plan["Angebot schreiben"], um("15:30"));
     assert.equal(plan["Ablage sortieren"], null);

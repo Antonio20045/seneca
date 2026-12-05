@@ -37,6 +37,8 @@ final class SnChatSteuerung: ObservableObject {
     }
     @Published private(set) var anhaenge: [ChatAnhang] = []
     @Published var hinweis: String?
+    @Published var dockHoehe: CGFloat = 56
+    @Published private(set) var uebertragung = false
     @Published private(set) var fokusAnfrage = 0
     @Published private(set) var gesendet = 0
     private var ladend = false
@@ -128,7 +130,7 @@ final class SnChatSteuerung: ObservableObject {
 
     var kannSenden: Bool {
         let hatText = !stand.text.allSatisfy(\.isWhitespace)
-        return (hatText || !anhaenge.isEmpty) && ChatAnhang.problem(anhaenge: anhaenge, text: stand.text) == nil
+        return (hatText || !anhaenge.isEmpty) && !uebertragung && ChatAnhang.problem(anhaenge: anhaenge, text: stand.text) == nil
     }
 
     func vorschlagen(_ text: String) {
@@ -140,9 +142,24 @@ final class SnChatSteuerung: ObservableObject {
         let text = eingabe.trimmingCharacters(in: .whitespacesAndNewlines)
         guard kannSenden else { return }
         let mit = anhaenge
-        eingabe = ""
-        anhaenge = []
-        sende(text, anhaenge: mit)
+        guard mit.contains(where: \.viaAblage) else {
+            eingabe = ""
+            anhaenge = []
+            return sende(text, anhaenge: mit)
+        }
+        hinweis = nil
+        uebertragung = true
+        Task {
+            defer { uebertragung = false }
+            do {
+                let r = try await ChatAnhang.ueberAblage(text: text, anhaenge: mit)
+                eingabe = ""
+                anhaenge = []
+                sende(r.text, anhaenge: r.rest)
+            } catch {
+                hinweis = (error as? LocalizedError)?.errorDescription ?? "Die Datei ist nicht beim Mitarbeiter angekommen."
+            }
+        }
     }
 
     func sende(_ text: String, anhaenge: [ChatAnhang] = []) {
@@ -171,7 +188,9 @@ struct SnChatSeite: View {
     @ObservedObject private var store: SenecaStore
     @State private var ziehtZiel = false
     @State private var ziehSatz = ""
+    @State private var anzeigen: [GespraechAnzeige] = []
     @StateObject private var buehne = SnBildBuehne()
+    @ObservedObject private var seitenModell = SnSeitenModell.gemeinsam
     var schliesse: () -> Void
 
     init(modell: AppModell, steuerung: SnChatSteuerung, schliesse: @escaping () -> Void) {
@@ -200,21 +219,34 @@ struct SnChatSeite: View {
         return "Diesem Mitarbeiter hast du noch nicht geschrieben." + (zustaendig.hasSuffix(".") ? " " + zustaendig : "")
     }
 
-    static func spalte(_ w: CGFloat, seneca: Bool) -> (links: CGFloat, breite: CGFloat, rand: CGFloat) {
-        let breite: CGFloat = seneca ? 760 : 720, rand: CGFloat = seneca ? 200 : 252
-        return (max(320, w - 40 - rand - (seneca ? 36 : 56) - breite), breite, rand)
+    static func spalte(_ w: CGFloat, seneca: Bool, frage: Bool = false) -> (links: CGFloat, breite: CGFloat, rand: CGFloat) {
+        let voll: CGFloat = seneca ? 760 : 720, luft: CGFloat = seneca ? 36 : 56
+        let rand: CGFloat = w - 40 - luft - 320 - 440 >= (frage ? 312 : seneca ? 200 : 252) ? (frage ? 312 : seneca ? 200 : 252) : 0
+        let breite = min(voll, max(360, w - 40 - (rand > 0 ? rand + luft : 0) - 320))
+        return (max(320, w - 40 - (rand > 0 ? rand + luft : 0) - breite), breite, rand)
+    }
+
+    static func mehrFrage(_ s: SenecaStand?, agent: String, id: String?) -> SenecaStand.Frage? {
+        guard let s, let id else { return nil }
+        let name = s.team?.first { $0.id == agent }?.name ?? ""
+        return GL.fragen(s, von: name).first { $0.id == id }
     }
 
     private var agent: String { gegenueber.ziel?.agentId ?? Hauptagent.id }
     private var istSeneca: Bool { agent == Hauptagent.id }
     private var stand: SenecaStand? { modell.store.stand }
     private var mitglied: SenecaStand.Mitglied? { stand?.team?.first { $0.id == agent } }
-    private var mehrFrage: SenecaStand.Frage? { stand.flatMap { s in GL.fragen(s, von: mitglied?.name ?? "").first { $0.id == modell.mehrFrage } } }
+    private var mehrFrage: SenecaStand.Frage? { Self.mehrFrage(stand, agent: agent, id: modell.mehrFrage) }
+    private var fragen: [SenecaStand.Frage] { stand.map { Self.fragen($0, name: mitglied?.name ?? gegenueber.name) } ?? [] }
+
+    static func fragen(_ s: SenecaStand, name: String) -> [SenecaStand.Frage] {
+        s.alleFragen.filter { $0.von == name && ($0.antwort == nil || ($0.antwort?.zeit ?? 0) > s.jetzt - 600_000) }
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
         GeometryReader { g in
-            let (links, breite, rand) = Self.spalte(g.size.width, seneca: istSeneca)
+            let (links, breite, rand) = Self.spalte(g.size.width, seneca: istSeneca, frage: mehrFrage != nil)
             ZStack(alignment: .topLeading) {
                 SnGespraechLeiste(stand: stand, aktiv: agent, waehle: { id in modell.gegenueber.oeffneChat(key: "agent:\(id):main", agentId: id) },
                                   neu: { modell.gegenueber.oeffneChat(key: "agent:\(agent):main", agentId: agent) }, zieht: ziehtZiel, fragt: mehrFrage,
@@ -222,50 +254,46 @@ struct SnChatSeite: View {
                     .padding(.leading, 40).padding(.top, 108).padding(.bottom, 40).frame(height: g.size.height, alignment: .top)
                 VStack(alignment: .leading, spacing: 24) {
                     if !store.isConnected { SnNichtErreichbar { await modell.verbinde() } }
-                    if let s = stand, let f = mehrFrage {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text(GL.mehrSeite(f, s)).font(Schrift.mono(11, .medium)).kerning(1.3).foregroundStyle(TafelFarbe.leise)
-                            SnFrageMehr(frage: f, stand: s, antworte: { modell.store.antworte(frage: f.id, wahl: $0) }, zuruecknehmen: { modell.store.handle("rueckgaengig", ziel: f.id) },
-                                        andereZeit: { steuerung.eingabe = "Andere Zeit: "; steuerung.fokussiere() })
-                        }
-                    }
-                    VerlaufView(verlauf: chat.speicher, chat: chat, lauf: laufKopf, name: gegenueber.name,
-                                leerSatz: leerSatz, hinweis: steuerung.hinweis, gesendet: steuerung.gesendet, erneut: { steuerung.sende($0) },
-                                stand: stand, agent: agent, neuLaden: neuLaden,
-                                zuruecklegen: { z in modell.store.handle("termin.zuruecklegen", ziel: z.uid, wert: ["start": .zahl(z.start), "ende": .zahl(z.ende)]) },
-                                bearbeiten: { steuerung.eingabe = $0; steuerung.fokussiere() },
-                                vorschlag: { merken in
-                                    if merken, let v = stand?.todo_vorschlag { modell.store.handle("todo.anlegen", ziel: nil, wert: ["titel": .text(v.titel)].merging(v.bereich.map { ["bereich": .text($0)] } ?? [:]) { a, _ in a }) }
-                                    modell.store.handle("todo.vorschlag_weg", ziel: nil, wert: [:])
-                                })
+                    SnVerlauf(verlauf: chat.speicher, chat: chat, lauf: laufKopf, name: gegenueber.name, leerSatz: leerSatz, hinweis: steuerung.hinweis,
+                              gesendet: steuerung.gesendet, erneut: { steuerung.sende($0) }, stand: stand, agent: agent, fragen: fragen, markiert: mehrFrage?.id,
+                              tun: SnFrageTun(antworte: { modell.store.antworte(frage: $0, wahl: $1) }, zuruecknehmen: { modell.store.handle("rueckgaengig", ziel: $0) },
+                                              mehr: { modell.mehrFrage = $0 }),
+                              neuLaden: neuLaden,
+                              zuruecklegen: { z in modell.store.handle("termin.zuruecklegen", ziel: z.uid, wert: ["start": .zahl(z.start), "ende": .zahl(z.ende)]) },
+                              bearbeiten: { steuerung.eingabe = $0; steuerung.fokussiere() },
+                              vorschlag: { merken in
+                                  if merken, let v = stand?.todo_vorschlag { modell.store.handle("todo.anlegen", ziel: nil, wert: ["titel": .text(v.titel)].merging(v.bereich.map { ["bereich": .text($0)] } ?? [:]) { a, _ in a }) }
+                                  modell.store.handle("todo.vorschlag_weg", ziel: nil, wert: [:])
+                              })
                         .equatable()
                         .verlaufRein()
-                    if let s = stand, !istSeneca {
-                        if let f = mehrFrage, let g = GL.gehaltenSatz(f, s) {
-                            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                                Text(HeuteTafelLogik.uhr(g.um)).font(Schrift.mono(11)).foregroundStyle(TafelFarbe.aus).frame(width: 52, alignment: .leading)
-                                Text(g.satz).font(Schrift.grotesk(13)).foregroundStyle(TafelFarbe.leise)
-                            }
-                        }
-                        ForEach(GL.fragen(s, von: mitglied?.name ?? "").filter { $0.id != mehrFrage?.id }) { f in
-                            SnGespraechFrage(frage: f, fokus: s.ruhe?.grund == "fokus", antworte: { modell.store.antworte(frage: f.id, wahl: $0) }, mehr: { modell.mehrFrage = f.id })
-                        }
-                        if let m = mitglied, m.zustand == "arbeitet", !GL.fragen(s, von: m.name).isEmpty { SnGespraechLauf(mitglied: m) }
-                        else if let m = mitglied, let st = GL.station(s, m) {
-                            SnAuftragKarte(station: st, ansehen: { modell.teamOffen = true; modell.gehe(Route.heute) }, anstupsen: { steuerung.sende("Wo hängst du gerade?") })
-                        }
-                        if let f = mehrFrage { SnFrageMehrFuss(frage: f) { steuerung.sende($0) } }
-                    }
+                        .layoutPriority(1)
+                    if let c = SeiteLogik.chip(seitenModell.seiten, besitzer: agent, angesehen: seitenModell.angesehen) { SnSeitenChip(titel: c.titel) { seitenModell.oeffne(c.id, store: store, modell: modell) } }
+                    if live == nil, let m = mitglied, !istSeneca, m.zustand == "arbeitet" { SnGespraechLauf(mitglied: m).transition(.opacity) }
                 }
-                .frame(width: breite).padding(.leading, links).padding(.top, 92).padding(.bottom, 128).frame(height: g.size.height)
-                SnGespraechRand(stand: stand, agent: agent, frage: mehrFrage, zuProjekten: { modell.gehe(.projekte) })
+                .frame(width: breite).padding(.leading, links).padding(.top, 92).padding(.bottom, SnDock.freiraum(dockHoehe: steuerung.dockHoehe)).frame(height: g.size.height)
+                if rand > 0 {
+                    Group {
+                        if !anzeigen.isEmpty && mehrFrage == nil {
+                            SnGespraechAnzeigen(anzeigen: anzeigen) { id in
+                                anzeigen.removeAll { $0.id == id }
+                                modell.store.handle("anzeige.weg", ziel: id)
+                            }
+                            .frame(width: rand, height: max(0, g.size.height - 108 - 128), alignment: .topLeading)
+                        } else {
+                            SnGespraechRand(stand: stand, agent: agent, frage: mehrFrage, verbunden: store.isConnected && store.getrenntSeit == nil, zuProjekten: { modell.gehe(.projekte) },
+                                            antworten: { modell.gehe(Route(.entscheidungen, id: $0)) })
+                                .frame(height: max(0, g.size.height - 108 - 20), alignment: .top)
+                        }
+                    }
                     .padding(.leading, g.size.width - 40 - rand).padding(.top, 108)
+                }
             }
             }
             SnBildGross(buehne: buehne) { t, png in steuerung.sende(t, anhaenge: [ChatAnhang.ausDaten(png, mime: "image/png")].compactMap { $0 }) }
             if ziehtZiel {
                 GeometryReader { g in
-                    let (links, breite, _) = Self.spalte(g.size.width, seneca: istSeneca)
+                    let (links, breite, _) = Self.spalte(g.size.width, seneca: istSeneca, frage: mehrFrage != nil)
                     SnZiehHinweis(satz: ziehSatz).frame(width: breite + 32, height: g.size.height - 82).padding(.leading, links - 16).padding(.top, 62)
                 }
                 .allowsHitTesting(false)
@@ -277,6 +305,7 @@ struct SnChatSeite: View {
         .animation(Kurve.sn(0.15), value: ziehtZiel)
         .animation(Kurve.sn(0.2), value: buehne.offen)
         .environment(\.bildBuehne, buehne)
+        .task(id: "\(key)|\(store.stand?.revision ?? 0)") { anzeigen = await GespraechAnzeige.lade(store, sitzung: key) }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onAppear {
             chat.isShowing = true
@@ -364,7 +393,7 @@ struct SnChatEingabe: View {
     var body: some View {
         VStack(spacing: 8) {
             if !steuerung.anhaenge.isEmpty {
-                SnAnhangReihe(anhaenge: steuerung.anhaenge, entferne: { steuerung.entferne($0) }, standbild: { steuerung.standbild($0) }).padding(.top, 4)
+                SnAnhangReihe(anhaenge: steuerung.anhaenge, uebertragung: steuerung.uebertragung, entferne: { steuerung.entferne($0) }, standbild: { steuerung.standbild($0) }).padding(.top, 4)
             }
             zeile
         }
@@ -384,20 +413,34 @@ struct SnChatEingabe: View {
                              einfuegenAnhang: { steuerung.versucheAnhangAusZwischenablage($0) })
                 .overlay(alignment: .topLeading) {
                     if stand.text.isEmpty {
-                        SnAnZeile.platzhalter(seneca: seneca, anhang: !steuerung.anhaenge.isEmpty).allowsHitTesting(false)
+                        SnAnZeile.platzhalter(name: gegenueber.name, anhang: !steuerung.anhaenge.isEmpty).allowsHitTesting(false)
                     }
                 }
-            if laeuft {
-                Button { Task { await chat.stop(steuerung.partner) } } label: {
+            SnSendeKnopf(laeuft: laeuft, leer: leer, senden: { steuerung.sendeEingabe() }, stoppe: { Task { await chat.stop(steuerung.partner) } })
+        }
+        .padding(.leading, 20).padding(.trailing, 16).padding(.vertical, 14)
+    }
+}
+
+struct SnSendeKnopf: View {
+    var laeuft: Bool
+    var leer: Bool
+    var senden: () -> Void
+    var stoppe: () -> Void
+
+    var body: some View {
+        let stoppt = laeuft && leer
+        ZStack {
+            if stoppt {
+                Button(action: stoppe) {
                     Image(systemName: "stop.fill").font(.system(size: 14)).foregroundStyle(Color.white)
                         .frame(width: 34, height: 34).background(Circle().fill(Color.white.opacity(0.12)))
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut(".", modifiers: .command)
-                .accessibilityLabel("Stopp")
-            }
-            if !laeuft || !leer {
-                Button { steuerung.sendeEingabe() } label: {
+                .accessibilityLabel("Anhalten")
+                .transition(.opacity)
+            } else {
+                Button(action: senden) {
                     Image(systemName: "arrow.up").font(.system(size: 14, weight: .medium)).foregroundStyle(leer ? Color.white : TafelFarbe.aufHimmel)
                         .frame(width: 34, height: 34).background(Circle().fill(leer ? Color.white.opacity(0.12) : TafelFarbe.himmel))
                 }
@@ -405,19 +448,22 @@ struct SnChatEingabe: View {
                 .disabled(leer)
                 .accessibilityLabel("Senden")
                 .accessibilityIdentifier("senden")
+                .transition(.opacity)
             }
         }
-        .padding(.leading, 20).padding(.trailing, 16).padding(.vertical, 14)
+        .frame(width: 34, height: 34)
+        .animation(Kurve.sn(0.15), value: stoppt)
+        .background { if laeuft { Button("", action: stoppe).keyboardShortcut(".", modifiers: .command).opacity(0) } }
     }
 }
 
 struct SnAnZeile: View {
     var name: String
     var seneca: Bool
-    var body: some View { Text("an \(name)").font(Schrift.mono(12)).foregroundStyle(seneca ? TafelFarbe.himmel : TafelFarbe.gruen).fixedSize() }
+    var body: some View { EmptyView() }
 
-    static func platzhalter(seneca: Bool, anhang: Bool = false) -> some View {
-        Text(anhang ? "Dazu schreiben …" : seneca ? "Schreib oder halte die rechte ⌘-Taste zum Sprechen …" : "Antworte oder gib einen neuen Auftrag …")
+    static func platzhalter(name: String, anhang: Bool = false) -> some View {
+        Text(anhang ? "Dazu schreiben …" : "An \(name) …")
             .font(Schrift.grotesk(16)).foregroundStyle(TafelFarbe.leise).lineLimit(1)
     }
 }

@@ -65,7 +65,7 @@ struct AufgabeBearbeiten: View {
                         Text(gesichert.map { "GESICHERT · \(HeuteTafelLogik.uhr($0.timeIntervalSince1970 * 1000))" } ?? " ").mono(11)
                     }
                     .foregroundStyle(TafelFarbe.leise).padding(.leading, 40).padding(.top, 6).padding(.bottom, 10)
-                    feld("WANN") {
+                    feld("Wann") {
                         wahl(geplant.map { "Heute \(HeuteTafelLogik.uhr($0))" } ?? "Heute", an: tag == heute) {
                             if tag == heute, geplant != nil { geplant = nil; sichere(["geplant_von": .leer, "geplant_bis": .leer]) } else { setzeTag(heute) }
                         }
@@ -80,13 +80,13 @@ struct AufgabeBearbeiten: View {
                         DatePicker("", selection: Binding(get: { d }, set: { datumWahl = $0; setzeTag(AufgabeWort.tag($0)) }), displayedComponents: .date)
                             .datePickerStyle(.graphical).environment(\.locale, AufgabeWort.de).tint(TafelFarbe.himmel)
                     }
-                    feld("BIS WANN") {
+                    feld("Bis wann") {
                         let woche = AufgabeWort.endeDerWoche(jetzt).timeIntervalSince1970 * 1000
                         wahl("Keine", an: bis == nil) { bis = nil; sichere(["bis_wann": .leer]) }
                         wahl("Ende der Woche", an: bis == woche) { bis = woche; sichere(["bis_wann": .zahl(woche)]) }
                         if let b = bis, b != woche { wahl(AufgabeWort.wochentagDatum(HeuteTafelLogik.datum(b)), an: true) {} }
                     } hinweis: { nil }
-                    feld("DAUER") {
+                    feld("Dauer") {
                         ForEach([5, 15, 30, 60], id: \.self) { m in
                             Button { dauer = m; sichere(["dauer_min": .zahl(Double(m)), "geschaetzt": .leer]) } label: {
                                 TafelWahl(titel: AufgabeWort.dauer(m), an: dauer == m && todo.geschaetzt == nil, geschaetzt: dauer == m && todo.geschaetzt != nil)
@@ -94,9 +94,9 @@ struct AufgabeBearbeiten: View {
                             .buttonStyle(.plain)
                         }
                     } hinweis: { todo.geschaetzt == nil ? nil : "Gestrichelt: geschätzt von Seneca." }
-                    zeile("Bereich", bereich ?? "ohne") {
+                    zeile("Bereich", TafelFarbe.bereichWort(bereich) ?? "–") {
                         Menu {
-                            ForEach(bereiche, id: \.self) { b in Button(b) { bereich = b; sichere(["bereich": .text(b)]) } }
+                            ForEach(bereiche, id: \.self) { b in Button(TafelFarbe.bereichWort(b) ?? b) { bereich = b; sichere(["bereich": .text(b)]) } }
                         } label: { Text("ändern").font(Sundartha.grotesk(14)).foregroundStyle(TafelFarbe.himmel) }
                     }
                     zeile("Wichtig", "steht dann oben in Heute") { schalter($wichtig) { sichere(["wichtig": .zahl($0 ? 1 : 0)]) } }
@@ -132,7 +132,7 @@ struct AufgabeBearbeiten: View {
         }
     }
 
-    private var bereiche: [String] { Array(Set((stand.todos ?? []).compactMap(\.bereich) + ["Privat"])).sorted() }
+    private let bereiche = ["unternehmertum", "wachstum", "soziales"]
 
     private var notizZeile: String {
         let erste = notiz.split(separator: "\n").first.map(String.init) ?? ""
@@ -214,7 +214,7 @@ struct AufgabeNeu: View {
     @State private var verstanden: Verstanden?
     @FocusState private var fokus: Bool
 
-    private var bereiche: [String] { Array(Set((stand.todos ?? []).compactMap(\.bereich) + [verstanden?.bereich].compactMap { $0 })).sorted() }
+    private let bereiche = ["unternehmertum", "wachstum", "soziales"]
     private var v: Verstanden {
         var v = verstanden ?? Verstanden(erkannt: false, titel: satz.trimmingCharacters(in: .whitespaces), hinweis: "Du bekommst es auf die Uhr.")
         if let d = dauerWahl { v.dauer_min = d; v.geschaetzt?.removeAll { $0 == "dauer" } }
@@ -225,7 +225,7 @@ struct AufgabeNeu: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("DU HAST GESAGT").mono(11, abstand: 1).foregroundStyle(TafelFarbe.leise).padding(.top, 24)
+            Text("Du hast gesagt").mono(11, abstand: 1).foregroundStyle(TafelFarbe.leise).padding(.top, 24)
             TextField("", text: $satz, prompt: Text("Einfach hinschreiben").foregroundColor(TafelFarbe.aus), axis: .vertical)
                 .font(Sundartha.grotesk(22)).foregroundStyle(.white).lineLimit(1...5).focused($fokus).padding(.top, 8)
             if v.erkannt {
@@ -237,16 +237,16 @@ struct AufgabeNeu: View {
                 }
                 .padding(.top, 20).padding(.bottom, 10)
                 Fliess(abstand: 8) {
-                    kachel("WANN", wannText, an: true)
-                    if let b = v.bis { kachel("BIS WANN", "\(AufgabeWort.wochentag[Calendar.current.component(.weekday, from: HeuteTafelLogik.datum(b)) - 1]) \(HeuteTafelLogik.uhr(b).replacing(/^0/, with: ""))", an: false) }
+                    kachel("Wann", wannText, an: true)
+                    if let b = v.bis { kachel("Bis wann", "\(AufgabeWort.wochentag[Calendar.current.component(.weekday, from: HeuteTafelLogik.datum(b)) - 1]) \(HeuteTafelLogik.uhr(b).replacing(/^0/, with: ""))", an: false) }
                     Menu { ForEach([5, 15, 30, 40, 60], id: \.self) { m in Button(AufgabeWort.dauer(m)) { dauerWahl = m } } } label: {
-                        kachel("DAUER", v.dauer_min.map(AufgabeWort.dauer) ?? "offen", an: false)
+                        kachel("Dauer", v.dauer_min.map(AufgabeWort.dauer) ?? "offen", an: false)
                     }
-                    Menu { ForEach(bereiche, id: \.self) { b in Button(b) { bereichWahl = b } } } label: { kachel("BEREICH", v.bereich ?? "offen", an: false) }
-                    kachel("WIEDERHOLEN", v.wiederkehrend == nil ? "nie" : "jeden Tag", an: false)
+                    Menu { ForEach(bereiche, id: \.self) { b in Button(TafelFarbe.bereichWort(b) ?? b) { bereichWahl = b } } } label: { kachel("Bereich", TafelFarbe.bereichWort(v.bereich) ?? "offen", an: false) }
+                    kachel("Wiederholen", v.wiederkehrend == nil ? "nie" : "jeden Tag", an: false)
                 }
             }
-            Text("WER ERLEDIGT ES").mono(11, abstand: 1).foregroundStyle(TafelFarbe.leise).padding(.top, 22).padding(.bottom, 8)
+            Text("Wer erledigt es").mono(11, abstand: 1).foregroundStyle(TafelFarbe.leise).padding(.top, 22).padding(.bottom, 8)
             HStack(spacing: 4) {
                 segment("Ich")
                 segment("Seneca")

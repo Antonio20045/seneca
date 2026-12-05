@@ -13,7 +13,11 @@ struct ChatAnhang: Identifiable, Equatable, Sendable, Codable {
 
     static func base64Groesse(_ bytes: Int) -> Int { (bytes + 2) / 3 * 4 }
     static var maxBase64: Int { maxFrame - frameRand }
-    static var hoechstens: String { "Höchstens " + ByteCountFormatter.string(fromByteCount: Int64(maxBase64 / 4 * 3), countStyle: .file) + "." }
+    static let zuGross = "zu groß"
+    nonisolated(unsafe) static var ablage: AblageWeg?
+    static var hoechstens: String {
+        "Höchstens " + ByteCountFormatter.string(fromByteCount: Int64(ablage?.hoechstGroesse ?? maxBase64 / 4 * 3), countStyle: .file) + "."
+    }
 
     let id = UUID()
     let url: URL
@@ -24,15 +28,29 @@ struct ChatAnhang: Identifiable, Equatable, Sendable, Codable {
 
     var istBild: Bool { mime.hasPrefix("image/") }
 
+    var ueberFrame: Bool { Self.base64Groesse(groesse) > Self.maxBase64 }
+    var viaAblage: Bool { ueberFrame && problem == nil }
+
     var problem: String? {
         if groesse == 0 { return "Datei ist leer" }
-        if Self.base64Groesse(groesse) > Self.maxBase64 { return "zu groß" }
-        return nil
+        guard ueberFrame else { return nil }
+        guard let weg = Self.ablage else { return Self.zuGross }
+        return weg.problem(endung: url.pathExtension, groesse: groesse)
+    }
+
+    static func ueberAblage(text: String, anhaenge: [ChatAnhang]) async throws -> (text: String, rest: [ChatAnhang]) {
+        guard let weg = ablage, anhaenge.contains(where: \.viaAblage) else { return (text, anhaenge) }
+        var zeilen: [String] = []
+        for a in anhaenge where a.viaAblage {
+            let pfad = try await weg.uebergib(a.url, name: a.name)
+            zeilen.append("[Anhang: \(a.name) – liegt in der Ablage unter \(pfad). Bitte öffne die Datei dort selbst.]")
+        }
+        return (([text] + zeilen).filter { !$0.isEmpty }.joined(separator: "\n"), anhaenge.filter { !$0.viaAblage })
     }
 
     static func problem(anhaenge: [ChatAnhang], text: String) -> String? {
         if let p = anhaenge.compactMap(\.problem).first { return p }
-        let summe = anhaenge.reduce(text.utf8.count) { $0 + base64Groesse($1.groesse) }
+        let summe = anhaenge.filter { !$0.viaAblage }.reduce(text.utf8.count) { $0 + base64Groesse($1.groesse) }
         return summe > maxBase64 ? "Anhänge zusammen zu groß für eine Nachricht" : nil
     }
 
@@ -133,13 +151,18 @@ struct ChatAnhang: Identifiable, Equatable, Sendable, Codable {
 
     static func hinweis(_ name: String) -> String { "[media attached: \(name)]" }
 
-    static func zerlege(_ text: String) -> (text: String, namen: [String]) {
-        guard text.contains("[media attached") else { return (text, []) }
-        let ns = text as NSString
-        let treffer = muster.matches(in: text, range: NSRange(location: 0, length: ns.length))
-        guard !treffer.isEmpty else { return (text, []) }
-        let namen = treffer.map { anzeigeName(ns.substring(with: $0.range(at: 1))) }
-        let rest = muster.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: ns.length), withTemplate: "")
+    private static let ablageMuster = try! NSRegularExpression(pattern: #"\n?\[Anhang:\s*([^\]]+?)\s+–\s+liegt in der Ablage unter [^\]]*\]"#)
+
+    static func zerlege(_ text: String, nurMedien: Bool = false) -> (text: String, namen: [String]) {
+        guard text.contains("[media attached") || (!nurMedien && text.contains("[Anhang:")) else { return (text, []) }
+        var rest = text, namen: [String] = []
+        for m in nurMedien ? [muster] : [muster, ablageMuster] {
+            let ns = rest as NSString, bereich = NSRange(location: 0, length: ns.length)
+            let treffer = m.matches(in: rest, range: bereich)
+            namen += treffer.map { anzeigeName(ns.substring(with: $0.range(at: 1))) }
+            rest = m.stringByReplacingMatches(in: rest, range: bereich, withTemplate: "")
+        }
+        guard !namen.isEmpty else { return (text, []) }
         return (rest.trimmingCharacters(in: .whitespacesAndNewlines), namen)
     }
 

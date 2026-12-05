@@ -365,7 +365,7 @@ struct HierKarte: View {
                     Button("Neue Frage") { modell.neueFrage() }.buttonStyle(SnTafelKnopf(art: .rand, groesse: 13))
                     Button("Kopieren") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) }.buttonStyle(SnTafelKnopf(art: .leise, groesse: 13))
                     Spacer()
-                    if let d = modell.dauer { Text((modell.schritte > 0 ? "▸ \(modell.schritte) \(modell.schritte == 1 ? "Schritt" : "Schritte") · " : "") + String(format: "%d:%02d", Int(d) / 60, Int(d) % 60)).font(Schrift.mono(11)).foregroundStyle(TafelFarbe.leise) }
+                    if let d = modell.dauer { Text((modell.schritte > 0 ? VerlaufLogik.arbeitsschritte(modell.schritte) + ", " : "") + VerlaufLogik.dauerWort(d * 1000)).font(Schrift.grotesk(12)).foregroundStyle(TafelFarbe.leise) }
                 }
             }
         }
