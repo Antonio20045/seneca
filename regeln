@@ -325,6 +325,8 @@ zustaendig_wort_min 6
 zustaendig_treffer_min 3
 zustaendig_gespraech_gewicht 3
 zustaendig_stopp anpassen,machen,erstellen,schicken,senden,vorbereitung,vorbereiten,nächste,nächsten,nächster,mittwoch,donnerstag,montag,dienstag,freitag,klären,prüfen,besprechen,abstimmen,meeting,antonio,wolfgang,robert,oleg,damit,werden,müssen,sollen,wieder,heute,morgen,woche,wochen,termin,nochmal
+anstoss_min 30 kette
+anstoss_max 3 kette
 frei_modell_gemini_flash gemini-2.5-flash
 frei_modell_gemini_lite gemini-flash-lite-latest
 frei_modell_gemini_3 gemini-3-flash-preview
