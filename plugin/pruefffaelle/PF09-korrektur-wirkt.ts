@@ -7,29 +7,20 @@ import { faelligeAuftraegeJob } from "../src/arbeitsdienst/jobs.ts";
 import { rundgangVorbereiten } from "../src/arbeitsdienst/rundgang.ts";
 import { anlaesseJob } from "../src/lernen/anlass.ts";
 import { auftraege, fragen, hole, laeufe } from "../src/register/lesen.ts";
+import { regelListe, regelText } from "../src/regeln.ts";
 import { anzeigeSetzen, eintragSetzen } from "../src/register/schreiben.ts";
 import { auftragVonAntonio, ladePlugin, nurWach, spaeter, um } from "./aufbau.ts";
 
 const S = "agent:seneca:main";
 
-test("PF09 Skill steht im Start-Kontext des Laufs", async () => {
+test("PF09 Skill und Satz beim Nachbessern stehen im Kontext des Laufs", async () => {
   const p = ladePlugin();
   um("10:00");
-  const zustand = mkdtempSync(join(tmpdir(), "seneca-zustand-")), werkstatt = join(zustand, "agents", "produkt", "agent", "workshop-skills", "mail-an-kunden");
+  nurWach(p.db, "produkt");
+  const zustand = mkdtempSync(join(tmpdir(), "seneca-zustand-")), werkstatt = join(zustand, "agents", "produkt", "agent", "workshop-skills", "recherchieren");
   mkdirSync(werkstatt, { recursive: true });
   writeFileSync(join(werkstatt, "SKILL.md"), "Schritt 3: kurz, immer mit Link.");
   process.env.OPENCLAW_STATE_DIR = zustand;
-  const a = auftragVonAntonio(p.db, "Mail an Kunden zum Angebot", { arbeitsart: "mail_an_kunden" });
-  spaeter(6000);
-  nurWach(p.db, "produkt");
-  await faelligeAuftraegeJob(p.db, p.starte);
-  assert.ok(p.kontext(String(laeufe(p.db, a)[0].sitzung))?.includes("Schritt 3: kurz, immer mit Link."));
-});
-
-test("PF09 Satz beim Nachbessern steht im Kontext des nächsten Laufs", async () => {
-  const p = ladePlugin();
-  um("10:00");
-  nurWach(p.db, "produkt");
   const a = auftragVonAntonio(p.db, "Recherche zu Boardinghouse-Preisen", { arbeitsart: "recherchieren" });
   spaeter(6000);
   await faelligeAuftraegeJob(p.db, p.starte);
@@ -72,4 +63,12 @@ test("PF09 Statistik von selbst: zweite Standfrage, neue Datenart und neues Proj
   assert.ok(fragen(p.db, "offen").some((f) => f.text === "Kann die Anzeige „Wochen-km“ weg?"));
   p.methode("seneca.handeln", { kennung: "sa1", geraet: "mac", art: "anzeige.angesehen", ziel: id });
   assert.equal(hole(p.db, "anzeige", id).zustand, "aktiv");
+});
+
+test("PF09 Sperre: jede Alltagsaufgabe hat genau einen Weg; ein weiterer Weg und der Griff in die Registerdatei sind zu", () => {
+  const p = ladePlugin(), wege = regelListe("alltag_wege").map((e) => e.split(":")), eigene = wege.map((w) => w[1]).filter((n) => n.startsWith("seneca_"));
+  assert.deepEqual([new Set(wege.map((w) => w[0])).size, new Set(wege.map((w) => w[1])).size, wege.filter((w) => w[2] === "ausgang").every((w) => regelText("aussen_werkzeuge").includes(w[1]))], [wege.length, wege.length, true]);
+  assert.deepEqual(p.namen().filter((n) => n.startsWith("seneca_")).sort(), eigene.sort());
+  const zu = (werkzeug: string, params = {}) => p.aufruf(S, werkzeug, params)?.block;
+  assert.deepEqual([zu("seneca_zweiter_weg"), zu("write", { path: "/h/.openclaw/seneca/register.sqlite" }), zu("exec", { command: "python3 -c 'x' /h/.openclaw/seneca/register.sqlite" }), zu("mcp__openclaw__seneca_todo"), zu("mcp__fremd__seneca_todo"), zu("seneca_zweiter_seneca_todo")], [true, true, true, undefined, true, true]);
 });
