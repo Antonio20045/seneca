@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync, statfsSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, rmdirSync, rmSync, statfsSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { aktiveLaeufe, auftraege, claudeLaeufeNachArt, freiStandard, modellSicht, ereignisse, faelligeAuftraege, faelligeWirkungen, fragen, hole, naechsteFaelligkeit, termineAm, todos, uhr, vorschlagDaten, wert, werte, type Zeile } from "../register/lesen.ts";
 import type { Register } from "../register/schema.ts";
@@ -192,8 +192,8 @@ function arbeitVerfallen(db: Register): void {
   const ablage = regelText("ablage_pfad"), wurzel = join(ablage, "_arbeit");
   if (!existsSync(wurzel)) return;
   const grenze = uhr.jetzt() - regelMs("arbeitsdateien_tage");
-  const eintraege = readdirSync(wurzel, { recursive: true, withFileTypes: true }).map((d) => ({ pfad: join(d.parentPath, d.name), datei: d.isFile() }));
-  const alt = eintraege.filter((e) => e.datei && statSync(e.pfad).mtimeMs < grenze).map((e) => relative(ablage, e.pfad));
+  const eintraege: { pfad: string; datei: boolean }[] = [], geh = (d: string): void => readdirSync(d, { withFileTypes: true }).forEach((x) => (eintraege.push({ pfad: join(d, x.name), datei: !x.isDirectory() }), x.isDirectory() && geh(join(d, x.name)))); geh(wurzel);
+  const alt = eintraege.filter((e) => e.datei && lstatSync(e.pfad).mtimeMs < grenze).map((e) => relative(ablage, e.pfad));
   if (!alt.length) return;
   const verweise = [...auftraege(db, ZUSTAENDE).map((a) => a.ergebnis), ...ereignisse(db, {}).map((e) => e.beleg), ...["offen", "erledigt"].flatMap((z) => todos(db, z).map((t) => t.anhang))].join("\n");
   const weg = alt.filter((rel) => !verweise.includes(rel));

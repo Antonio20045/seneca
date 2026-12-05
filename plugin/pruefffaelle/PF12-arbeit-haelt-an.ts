@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -292,7 +292,7 @@ test("PF12 Arbeitsdateien verfallen nach Frist, verknüpfte bleiben; Sicherung e
   datei("_arbeit/produkt/tmp/roh.txt", true);
   datei("_arbeit/produkt/ergebnis.md", true);
   datei("_arbeit/produkt/neu.txt", false);
-  datei("sundartha/alt.md", true);
+  datei("sundartha/alt.md", true); symlinkSync(join(ablage, "sundartha"), join(ablage, "_arbeit/produkt/verweis")); symlinkSync(join(ablage, "_arbeit"), join(ablage, "_arbeit/produkt/schleife"));
   const a = auftragVonAntonio(p.db, "Etwas bauen");
   auftragSetzen(p.db, a, { ergebnis: "Siehe _arbeit/produkt/ergebnis.md" });
   const befehle: string[][] = [], befehl = async (argv: string[]) => (befehle.push(argv), { code: 0, stderr: "" });
